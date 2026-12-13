@@ -1,6 +1,6 @@
 # Hosting WeatherHub on Cloudflare (free tier)
 
-One Cloudflare Worker serves the site and the `/api/climate` endpoint. Cloudflare deploys it
+One Cloudflare Worker serves the site, the `/api/climate` and `/api/recent` endpoints, and accounts. Cloudflare deploys it
 automatically on every push to `main`, the same way as stackUp. No API keys are needed.
 
 ## One-time setup (Cloudflare dashboard)
@@ -19,6 +19,11 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
    the free tier allows 10,000 a day and 600 a minute. KV stores each ~25 km grid cell forever, so
    every zip code in that cell after the first is free.
    Pull request previews use a separate namespace, `weatherhub-climate-preview`, set under `previews`.
+6. Accounts live in the D1 database `weatherhub` (US East), already created; its ID is in
+   `wrangler.jsonc` under `d1_databases`. Previews use `weatherhub-preview`. Tables are created on
+   first use by `worker/accounts.js`, so there's no migration step. Passwords are hashed with
+   PBKDF2 (100,000 rounds), the same as stackUp. Free-plan Workers get 10 ms of CPU per request, and
+   a password check is the heaviest step; if sign-ins ever fail with error 1102, Workers Paid lifts it.
 
 ## Day to day
 

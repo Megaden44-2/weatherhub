@@ -8,6 +8,7 @@
 // CLIMATE KV namespace bound, a cell is fetched once ever; without it, the edge cache keeps each
 // zip's answer for 30 days at each Cloudflare location.
 
+import { accounts } from "./accounts.js";
 import { buildClimate, buildRecent, DAILY_VARS, DATA_VERSION, SCORE_VERSION } from "./climate.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
@@ -19,6 +20,8 @@ const GRID = 0.25; // ERA5 resolution in degrees
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const account = await accounts(request, env);
+    if (account) return account;
     const handler = { "/api/climate": climate, "/api/recent": recent }[url.pathname];
     if (handler) {
       try {

@@ -1,0 +1,251 @@
+// Accounts, the same way stackUp does them: email and password (PBKDF2), a session cookie, and
+// a saved profile in the D1 database bound as DB. The profile holds saved places, score
+// preferences and units. Tables are created on first use, so there's no migration step.
+
+const SESSION_DAYS = 30;
+const PBKDF2_ITERATIONS = 100000; // the most Workers' WebCrypto allows
+const enc = new TextEncoder();
+
+// ---- schema: created on first use, so there is no migration step to run ----
+let ready = null;
+function init(db) {
+  ready ??= db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      pw TEXT NOT NULL,
+      profile TEXT,
+      created INTEGER NOT NULL,
+      updated INTEGER)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires INTEGER NOT NULL)`),
+    db.prepare('CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS attempts (k TEXT NOT NULL, t INTEGER NOT NULL)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS attempts_k ON attempts(k, t)'),
+  ]).catch(e => { ready = null; throw e; });
+  return ready;
+}
+
+// ---- helpers ----
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const b64url = buf => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rand = n => crypto.getRandomValues(new Uint8Array(n));
+const now = () => Date.now();
+async function sha256(s) { return b64(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
+
+async function pbkdf2(pw, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256));
+}
+async function hashPw(pw) {
+  const salt = rand(16);
+  return `pbkdf2_sha256$${PBKDF2_ITERATIONS}$${b64(salt)}$${b64(await pbkdf2(pw, salt, PBKDF2_ITERATIONS))}`;
+}
+async function checkPw(pw, stored) {
+  const [, iter, salt, hash] = String(stored).split('$');
+  const got = await pbkdf2(pw, unb64(salt), Number(iter));
+  const want = unb64(hash);
+  if (got.length !== want.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got[i] ^ want[i];
+  return diff === 0;
+}
+// Unknown emails still pay for one hash, so timing doesn't reveal which emails exist.
+const DUMMY = `pbkdf2_sha256$${PBKDF2_ITERATIONS}$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=`;
+
+function cookieName(req) { return new URL(req.url).protocol === 'https:' ? '__Host-weatherhub' : 'weatherhub_sid'; }
+function cookie(req, value, maxAge) {
+  const secure = new URL(req.url).protocol === 'https:' ? '; Secure' : '';
+  return `${cookieName(req)}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`;
+}
+function cookieToken(req) {
+  const m = (req.headers.get('Cookie') || '').match(new RegExp(`(?:^|;\\s*)${cookieName(req)}=([^;]+)`));
+  return m ? m[1] : null;
+}
+
+async function newSession(db, req, userId) {
+  const raw = b64url(rand(32));
+  await db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)')
+    .bind(await sha256(raw), userId, now() + SESSION_DAYS * 864e5).run();
+  return cookie(req, raw, SESSION_DAYS * 86400);
+}
+async function currentUser(db, req) {
+  const raw = cookieToken(req);
+  if (!raw) return null;
+  const t = await sha256(raw);
+  const s = await db.prepare('SELECT user_id, expires FROM sessions WHERE token = ?').bind(t).first();
+  if (!s) return null;
+  if (s.expires < now()) { await db.prepare('DELETE FROM sessions WHERE token = ?').bind(t).run(); return null; }
+  if (s.expires - now() < (SESSION_DAYS - 1) * 864e5)
+    await db.prepare('UPDATE sessions SET expires = ? WHERE token = ?').bind(now() + SESSION_DAYS * 864e5, t).run();
+  return db.prepare('SELECT * FROM users WHERE id = ?').bind(s.user_id).first();
+}
+
+// Per-IP limits on sign-in, sign-up and password checks, kept in D1 so they hold across isolates.
+async function limited(db, key, max, windowMs) {
+  const since = now() - windowMs;
+  const [, , row] = await db.batch([
+    db.prepare('DELETE FROM attempts WHERE t < ?').bind(now() - 864e5),
+    db.prepare('INSERT INTO attempts (k, t) VALUES (?, ?)').bind(key, now()),
+    db.prepare('SELECT COUNT(*) AS n FROM attempts WHERE k = ? AND t >= ?').bind(key, since),
+  ]);
+  return row.results[0].n > max;
+}
+
+// The saved profile: places, score preferences and units. Anything else is refused.
+const PLACE_KEYS = { zip: 's', city: 's', state: 's', avg: 'n', peak: 'n', bestStart: 'n', bestEnd: 'n' };
+function cleanPlace(p) {
+  if (!p || typeof p !== 'object' || !/^\d{5}$/.test(p.zip)) return null;
+  const out = {};
+  for (const [k, t] of Object.entries(PLACE_KEYS)) {
+    const v = p[k];
+    if (t === 's' && typeof v === 'string' && v.length <= 80) out[k] = v;
+    else if (t === 'n' && typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+  }
+  return out;
+}
+function cleanPrefs(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  const out = {};
+  if (p.weights && typeof p.weights === 'object') {
+    out.weights = {};
+    for (const k of ['temperature', 'humidity', 'rain', 'clouds', 'wind']) {
+      const v = Number(p.weights[k]);
+      if (Number.isFinite(v)) out.weights[k] = Math.max(0, Math.min(10, v));
+    }
+  }
+  for (const k of ['idealLoF', 'idealHiF']) {
+    const v = Number(p[k]);
+    if (p[k] != null && Number.isFinite(v)) out[k] = Math.max(20, Math.min(110, v));
+  }
+  return out;
+}
+function cleanProfile(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  const out = {};
+  if (p.places != null) {
+    if (!Array.isArray(p.places) || p.places.length > 100) return null;
+    out.places = p.places.map(cleanPlace).filter(Boolean);
+  }
+  if (p.prefs != null) out.prefs = cleanPrefs(p.prefs);
+  if (p.units === 'us' || p.units === 'metric') out.units = p.units;
+  const json = JSON.stringify(out);
+  return json.length <= 16384 ? json : null;
+}
+const validEmail = e => typeof e === 'string' && e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const validPw = p => typeof p === 'string' && p.length >= 8 && p.length <= 200;
+const me = u => ({ email: u.email, profile: u.profile ? JSON.parse(u.profile) : null, updated: u.updated || null });
+
+function json(code, body, setCookie) {
+  const h = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  if (setCookie) h['Set-Cookie'] = setCookie;
+  return new Response(body === undefined ? null : JSON.stringify(body), { status: code, headers: h });
+}
+async function body(req) {
+  const text = await req.text();
+  if (text.length > 32768) throw Object.assign(new Error('too big'), { status: 413 });
+  try { return text ? JSON.parse(text) : {}; } catch { throw Object.assign(new Error('bad json'), { status: 400 }); }
+}
+const TOO_MANY = 'Too many tries. Wait 15 minutes and try again.';
+
+const routes = {
+    // 200 either way so signed-out visitors don't see an error in the console.
+  'GET /api/me': async (req, db) => {
+    const u = await currentUser(db, req);
+    return json(200, u ? me(u) : { email: null });
+  },
+
+  'POST /api/signup': async (req, db, ip) => {
+    if (await limited(db, 'signup:' + ip, 5, 3600e3)) return json(429, { error: 'Too many new accounts from here. Try again later.' });
+    const { email, password, profile } = await body(req);
+    if (!validEmail(email)) return json(400, { error: 'Enter a valid email address.' });
+    if (!validPw(password)) return json(400, { error: 'Use a password of at least 8 characters.' });
+    const addr = email.trim();
+    if (await db.prepare('SELECT 1 FROM users WHERE email = ?').bind(addr).first())
+      return json(409, { error: 'There is already an account with that email. Sign in instead.' });
+    const prof = profile ? cleanProfile(profile) : null;
+    const u = await db.prepare('INSERT INTO users (email, pw, profile, created) VALUES (?, ?, ?, ?) RETURNING *')
+      .bind(addr, await hashPw(password), prof, now()).first();
+    return json(201, me(u), await newSession(db, req, u.id));
+  },
+
+  'POST /api/login': async (req, db, ip) => {
+    if (await limited(db, 'login:' + ip, 10, 15 * 60e3)) return json(429, { error: TOO_MANY });
+    const { email, password } = await body(req);
+    const u = validEmail(email) ? await db.prepare('SELECT * FROM users WHERE email = ?').bind(email.trim()).first() : null;
+    const ok = await checkPw(String(password || ''), u ? u.pw : DUMMY);
+    if (!u || !ok) return json(401, { error: 'That email and password don’t match an account.' });
+    return json(200, me(u), await newSession(db, req, u.id));
+  },
+
+  'POST /api/logout': async (req, db) => {
+    const raw = cookieToken(req);
+    if (raw) await db.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha256(raw)).run();
+    return json(204, undefined, cookie(req, '', 0));
+  },
+
+  'PUT /api/profile': async (req, db) => {
+    const u = await currentUser(db, req);
+    if (!u) return json(401, { error: 'Not signed in' });
+    const prof = cleanProfile((await body(req)).profile);
+    if (!prof) return json(400, { error: 'Profile is not valid.' });
+    const t = now();
+    await db.prepare('UPDATE users SET profile = ?, updated = ? WHERE id = ?').bind(prof, t, u.id).run();
+    return json(200, { ok: true, updated: t });
+  },
+
+  'POST /api/password': async (req, db, ip) => {
+    const u = await currentUser(db, req);
+    if (!u) return json(401, { error: 'Not signed in' });
+    if (await limited(db, 'login:' + ip, 10, 15 * 60e3)) return json(429, { error: TOO_MANY });
+    const { password, newPassword } = await body(req);
+    if (!(await checkPw(String(password || ''), u.pw))) return json(401, { error: 'Your current password is not right.' });
+    if (!validPw(newPassword)) return json(400, { error: 'Use a new password of at least 8 characters.' });
+    await db.batch([
+      db.prepare('UPDATE users SET pw = ? WHERE id = ?').bind(await hashPw(newPassword), u.id),
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
+    ]);
+    return json(200, { ok: true }, await newSession(db, req, u.id));
+  },
+
+  'POST /api/delete-account': async (req, db, ip) => {
+    const u = await currentUser(db, req);
+    if (!u) return json(401, { error: 'Not signed in' });
+    if (await limited(db, 'login:' + ip, 10, 15 * 60e3)) return json(429, { error: TOO_MANY });
+    const { password } = await body(req);
+    if (!(await checkPw(String(password || ''), u.pw))) return json(401, { error: 'Your password is not right.' });
+    await db.batch([
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
+      db.prepare('DELETE FROM users WHERE id = ?').bind(u.id),
+    ]);
+    return json(204, undefined, cookie(req, '', 0));
+  },
+};
+
+
+// Handles /api/me, /api/signup, /api/login, /api/logout, /api/profile, /api/password,
+// /api/delete-account. Returns null for any other path.
+export async function accounts(req, env) {
+  const url = new URL(req.url);
+  const route = routes[`${req.method} ${url.pathname}`];
+  if (!route) return null;
+  if (!env.DB) return json(503, { error: 'Accounts are not set up on this server.' });
+  if (req.method !== 'GET') {
+    // Same-origin JSON only: a cross-site form or fetch can't reach these routes.
+    const origin = req.headers.get('Origin');
+    if (origin && origin !== url.origin) return json(403, { error: 'Cross-site request refused' });
+    if (!/^application\/json\b/.test(req.headers.get('Content-Type') || '')) return json(415, { error: 'Send JSON' });
+  }
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  try {
+    await init(env.DB);
+    return await route(req, env.DB, ip);
+  } catch (e) {
+    if (e.status) return json(e.status, { error: 'Bad request' });
+    console.error(e);
+    return json(500, { error: 'Something went wrong on our end.' });
+  }
+}

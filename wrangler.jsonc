@@ -1,5 +1,5 @@
 // Cloudflare Workers config: one Worker serves the static site in public/ (Workers Static Assets)
-// and the climate API at /api/*. Deploys on every push to main through Cloudflare's Git integration.
+// and the climate and accounts API at /api/*. Deploys on every push to main through Cloudflare's Git integration.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "weatherhub",
@@ -15,8 +15,12 @@
   "kv_namespaces": [{ "binding": "CLIMATE", "id": "ff97f0c36c814e00ba0db7c1625241fd" }],
   // Pull request previews use their own KV namespace "weatherhub-climate-preview",
   // so a preview build can never write into the live site's stored results.
+  // D1 database "weatherhub": accounts (email, password hash, saved places and score settings).
+  // Tables are created on first use by worker/accounts.js.
+  "d1_databases": [{ "binding": "DB", "database_name": "weatherhub", "database_id": "5a9ee9fb-2f53-4fda-b852-4b9996849315" }],
   "previews": {
-    "kv_namespaces": [{ "binding": "CLIMATE", "id": "b313fdaf04e1406bb3a16a391f77f4f2" }]
+    "kv_namespaces": [{ "binding": "CLIMATE", "id": "b313fdaf04e1406bb3a16a391f77f4f2" }],
+    "d1_databases": [{ "binding": "DB", "database_name": "weatherhub-preview", "database_id": "7f7be30e-ee94-46e0-bbe5-0dd723074951" }]
   },
   // Custom domain: Cloudflare creates the DNS record and certificate on deploy.
   "routes": [{ "pattern": "weather.megaden.cc", "custom_domain": true }],
