@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayIndex, smooth, ratings, niceScore, band, buildClimate, bestStretch } from "../climate.js";
+import { dayIndex, smooth, buildClimate, bestStretch } from "../climate.js";
+import { ratings, niceScore, band, factorPoints, WEIGHTS } from "../../public/score.js";
 
 test("dayIndex maps dates onto a 365-day year and skips Feb 29", () => {
   assert.equal(dayIndex("2023-01-01"), 0);
@@ -41,6 +42,14 @@ test("score matches the step 1 mockup for Seattle in July and January", () => {
   assert.equal(band(july), "Great");
   assert.equal(band(jan), "Poor");
   assert.equal(niceScore({ feelsF: 72, dewF: 50, wetPct: 0, cloudPct: 20, windMph: 5 }), 100);
+});
+
+test("factor points add up to the score and never exceed each weight", () => {
+  const input = { feelsF: 77, dewF: 52, wetPct: 13, cloudPct: 35, windMph: 7 };
+  const pts = factorPoints(input);
+  const sum = Object.values(pts).reduce((a, b) => a + b, 0);
+  assert.equal(Math.round(sum), niceScore(input));
+  for (const [k, v] of Object.entries(pts)) assert.ok(v <= WEIGHTS[k] * 10, k);
 });
 
 test("bestStretch finds the run of days near the peak, across New Year", () => {

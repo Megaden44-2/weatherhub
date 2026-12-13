@@ -1,7 +1,9 @@
 // Turns 10 years of daily Open-Meteo history into an average year, and scores how nice each day is.
 // Pure functions only, so they run the same in the Worker and in tests.
 
-export const SCORE_VERSION = 1;
+import { SCORE_VERSION, cToF, kmhToMph, niceScore } from "../public/score.js";
+
+export { SCORE_VERSION };
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
@@ -32,56 +34,6 @@ export function smooth(values, window = SMOOTH_DAYS) {
     }
     return count ? sum / count : null;
   });
-}
-
-const cToF = (c) => (c * 9) / 5 + 32;
-const kmhToMph = (k) => k / 1.609344;
-const clamp10 = (x) => Math.max(0, Math.min(10, x));
-
-// Each factor is rated 0 to 10. Inputs are in °F, %, and mph. See the README for the reasoning.
-export const ratings = {
-  // Feels-like daytime high: ideal 68 to 80°F, zero at 45°F and 95°F.
-  temperature(f) {
-    if (f >= 68 && f <= 80) return 10;
-    return f < 68 ? clamp10(((f - 45) / 23) * 10) : clamp10(((95 - f) / 15) * 10);
-  },
-  // Dew point: 55°F or less is ideal, 75°F or more is oppressive.
-  humidity(dewF) {
-    return clamp10(((75 - dewF) / 20) * 10);
-  },
-  // Chance of a wet day: 0% is ideal, 60% or more scores zero.
-  rain(wetPct) {
-    return clamp10(10 * (1 - wetPct / 60));
-  },
-  // Cloud cover: a few clouds (10 to 30%) is ideal, clear is nearly as good, overcast still scores 3.
-  clouds(pct) {
-    if (pct < 10) return 8 + pct / 5;
-    if (pct <= 30) return 10;
-    return 10 - (7 * (pct - 30)) / 70;
-  },
-  // Mean wind: calm to 10 mph is ideal, 30 mph or more scores zero.
-  wind(mph) {
-    return mph <= 10 ? 10 : clamp10(((30 - mph) / 20) * 10);
-  },
-};
-
-export const WEIGHTS = { temperature: 3.5, humidity: 1.5, rain: 2.5, clouds: 1.5, wind: 1 };
-
-export function niceScore({ feelsF, dewF, wetPct, cloudPct, windMph }) {
-  const s =
-    WEIGHTS.temperature * ratings.temperature(feelsF) +
-    WEIGHTS.humidity * ratings.humidity(dewF) +
-    WEIGHTS.rain * ratings.rain(wetPct) +
-    WEIGHTS.clouds * ratings.clouds(cloudPct) +
-    WEIGHTS.wind * ratings.wind(windMph);
-  return Math.round(s);
-}
-
-export function band(score) {
-  if (score >= 80) return "Great";
-  if (score >= 60) return "Nice";
-  if (score >= 40) return "Fair";
-  return "Poor";
 }
 
 // The Open-Meteo daily variables this module reads.
