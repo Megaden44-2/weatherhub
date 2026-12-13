@@ -9,6 +9,7 @@
 // zip's answer for 30 days at each Cloudflare location.
 
 import { accounts } from "./accounts.js";
+import { leaderboard, recordPlace, seedNext } from "./board.js";
 import { buildClimate, buildRecent, DAILY_VARS, DATA_VERSION, SCORE_VERSION } from "./climate.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
@@ -22,7 +23,7 @@ export default {
     const url = new URL(request.url);
     const account = await accounts(request, env);
     if (account) return account;
-    const handler = { "/api/climate": climate, "/api/recent": recent }[url.pathname];
+    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/leaderboard": leaderboard }[url.pathname];
     if (handler) {
       try {
         return await handler(request, url, env, ctx);
@@ -32,6 +33,11 @@ export default {
       }
     }
     return env.ASSETS.fetch(request);
+  },
+
+  // Hourly cron (wrangler.jsonc): loads the next big city onto the leaderboard.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
   },
 };
 
@@ -48,12 +54,22 @@ async function climate(request, url, env, ctx) {
   if (!place) return json({ error: `We couldn't find zip code ${zip}. Try a nearby one.` }, 404);
   const [lat, lon, city, state] = place;
 
+  const got = await getCell(env, ctx, lat, lon);
+  if (got.error) return got.error;
+  if (env.DB) ctx.waitUntil(recordPlace(env, { zip, city, state, lat, lon, source: "search" }, got).catch((err) => console.error("board", err)));
+  return respond(cacheKey, ctx, zip, { city, state, lat, lon }, got.cell);
+}
+
+// The averaged year for the 0.25° grid cell around lat, lon: from KV, or fetched and stored.
+// Returns { cell, key, lastYear, fresh } or { error: Response }.
+export async function getCell(env, ctx, lat, lon) {
   const lastYear = new Date().getUTCFullYear() - 1;
   const cellLat = snap(lat);
   const cellLon = snap(lon);
-  const kvKey = `v${SCORE_VERSION}.${DATA_VERSION}:${lastYear}:${cellLat.toFixed(2)},${cellLon.toFixed(2)}`;
+  const key = `${cellLat.toFixed(2)},${cellLon.toFixed(2)}`;
+  const kvKey = `v${SCORE_VERSION}.${DATA_VERSION}:${lastYear}:${key}`;
   const stored = env.CLIMATE ? await env.CLIMATE.get(kvKey, "json") : null;
-  if (stored) return respond(cacheKey, ctx, zip, { city, state, lat, lon }, stored);
+  if (stored) return { cell: stored, key, lastYear, fresh: false };
 
   const params = new URLSearchParams({
     latitude: String(cellLat),
@@ -65,11 +81,11 @@ async function climate(request, url, env, ctx) {
     timezone: "auto",
   });
   const upstream = await archive(params);
-  if (upstream.error) return upstream.error;
+  if (upstream.error) return { error: upstream.error };
   const data = upstream.data;
   const cell = { elevation: data.elevation, years: [lastYear - YEARS + 1, lastYear], ...buildClimate(data.daily, cellLat, data.elevation) };
   if (env.CLIMATE) ctx.waitUntil(env.CLIMATE.put(kvKey, JSON.stringify(cell)));
-  return respond(cacheKey, ctx, zip, { city, state, lat, lon }, cell);
+  return { cell, key, lastYear, fresh: true };
 }
 
 // GET /api/recent?zip=98101: this calendar year so far, to lay over the averages.
