@@ -1,0 +1,157 @@
+// City guide pages, the sitemap and robots.txt, with KV, D1, the edge cache and Open-Meteo faked out.
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import worker from "../index.js";
+import { DAILY_VARS } from "../climate.js";
+import { bestMonths, cityPath, stretchText, visitSummary } from "../../public/visit.js";
+
+const PUBLIC = new URL("../../public/", import.meta.url);
+let kv, cached, waits, upstreamCalls, boardRows;
+const ctx = { waitUntil: (p) => waits.push(p) };
+
+const env = {
+  ASSETS: {
+    async fetch(req) {
+      const path = new URL(req.url ?? req).pathname.slice(1);
+      try {
+        return new Response(await readFile(new URL(path, PUBLIC)));
+      } catch {
+        return new Response("not found", { status: 404 });
+      }
+    },
+  },
+  CLIMATE: {
+    get: async (k, type) => (kv.has(k) ? (type === "json" ? JSON.parse(kv.get(k)) : kv.get(k)) : null),
+    put: async (k, v) => kv.set(k, v),
+  },
+  DB: {
+    prepare: (sql) => ({
+      bind: () => ({ all: async () => ({ results: /FROM board/.test(sql) ? boardRows : [] }), run: async () => ({}) }),
+      run: async () => ({}),
+      all: async () => ({ results: [] }),
+    }),
+  },
+};
+
+// A seasonal climate: warm in summer, cold in winter, wetter in spring.
+function fakeArchive(url) {
+  const u = new URL(url);
+  const start = Date.parse(u.searchParams.get("start_date"));
+  const end = Date.parse(u.searchParams.get("end_date"));
+  const daily = { time: [] };
+  for (const v of DAILY_VARS) daily[v] = [];
+  for (let t = start; t <= end; t += 86400000) {
+    const d = new Date(t);
+    const season = -Math.cos(((d.getUTCMonth() * 30 + d.getUTCDate() - 15) / 365) * 2 * Math.PI); // -1 Jan, 1 Jul
+    daily.time.push(d.toISOString().slice(0, 10));
+    const v = {
+      temperature_2m_max: 15 + 12 * season, temperature_2m_min: 5 + 10 * season, apparent_temperature_max: 15 + 12 * season,
+      precipitation_sum: d.getUTCDate() % (season < 0 ? 2 : 6) === 0 ? 5 : 0, wind_speed_10m_mean: 12,
+      dew_point_2m_mean: 5 + 8 * season, relative_humidity_2m_mean: 70, cloud_cover_mean: 50 - 25 * season,
+      snowfall_sum: season < -0.8 && d.getUTCDate() % 5 === 0 ? 3 : 0, shortwave_radiation_sum: 15,
+    };
+    for (const k of DAILY_VARS) daily[k].push(v[k]);
+  }
+  return { latitude: 47.5, longitude: -122.25, elevation: 72, daily };
+}
+
+beforeEach(() => {
+  kv = new Map();
+  cached = new Map();
+  waits = [];
+  upstreamCalls = [];
+  boardRows = [];
+  globalThis.caches = { default: { match: async (r) => cached.get(r.url)?.clone(), put: async (r, res) => cached.set(r.url, res) } };
+  globalThis.fetch = async (url) => {
+    upstreamCalls.push(String(url));
+    return new Response(JSON.stringify(fakeArchive(String(url))), { status: 200 });
+  };
+});
+
+const get = (path) => worker.fetch(new Request(`https://weather.megaden.cc${path}`), env, ctx);
+
+async function loadSeattle() {
+  const res = await get("/api/climate?zip=98121");
+  assert.equal(res.status, 200);
+  await Promise.all(waits);
+  boardRows = [
+    { zip: "98121", city: "Seattle", state: "WA", avg: 55, nice: 120, poor: 90, updated: Date.UTC(2026, 11, 13) },
+    { zip: "99223", city: "Spokane", state: "WA", avg: 50, nice: 100, poor: 120, updated: Date.UTC(2026, 11, 12) },
+    { zip: "92123", city: "San Diego", state: "CA", avg: 78, nice: 300, poor: 2, updated: Date.UTC(2026, 11, 12) },
+  ];
+  upstreamCalls = [];
+}
+
+test("city page renders from stored data without calling Open-Meteo", async () => {
+  await loadSeattle();
+  const res = await get("/weather/wa/seattle");
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("Content-Type"), /text\/html/);
+  const html = await res.text();
+  assert.equal(upstreamCalls.length, 0);
+  assert.match(html, /<title>Best Time to Visit Seattle, WA: Weather by Month \| WeatherHub<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/weather.megaden.cc\/weather\/wa\/seattle">/);
+  assert.match(html, /"@type":"FAQPage"/);
+  assert.match(html, /"@type":"BreadcrumbList"/);
+  assert.match(html, /Best time to visit Seattle, WA/);
+  assert.match(html, /Seattle weather by month/);
+  assert.match(html, /href="\/weather\/wa\/spokane"/, "links to other cities in the state");
+  assert.match(html, /href="\/weather\/ca\/san-diego"/, "links to cities with a similar score");
+  assert.match(html, /href="\/\?zip=98121"/, "links to the interactive app");
+  assert.doesNotMatch(html, /noindex/);
+  assert.equal((html.match(/<article class="mcard">/g) || []).length, 12);
+  // JSON-LD must parse.
+  for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(m[1]);
+});
+
+test("a city that isn't loaded yet is a noindex 404 and never triggers a lookup", async () => {
+  const res = await get("/weather/tx/austin");
+  assert.equal(res.status, 404);
+  const html = await res.text();
+  assert.match(html, /noindex/);
+  assert.match(html, /href="\/\?zip=78703"/);
+  assert.equal(upstreamCalls.length, 0);
+  assert.equal((await get("/weather/tx/nowhere")).status, 404);
+  assert.equal((await get("/weather/zz")).status, 404);
+});
+
+test("non-canonical paths redirect", async () => {
+  const res = await get("/weather/WA/Seattle/");
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get("Location"), "https://weather.megaden.cc/weather/wa/seattle");
+});
+
+test("index page and sitemap list loaded cities only", async () => {
+  await loadSeattle();
+  const index = await (await get("/weather")).text();
+  assert.match(index, /href="\/weather\/ca\/san-diego"/);
+  assert.match(index, /Washington/);
+  assert.match(index, /3 of the 300 biggest/);
+  const res = await get("/sitemap.xml");
+  assert.match(res.headers.get("Content-Type"), /xml/);
+  const xml = await res.text();
+  assert.match(xml, /<loc>https:\/\/weather.megaden.cc\/weather\/wa\/seattle<\/loc><lastmod>2026-12-13<\/lastmod>/);
+  assert.equal((xml.match(/<url>/g) || []).length, 5);
+  assert.doesNotMatch(xml, /austin/);
+});
+
+test("robots.txt points to the sitemap", async () => {
+  const txt = await (await get("/robots.txt")).text();
+  assert.match(txt, /Sitemap: https:\/\/weather.megaden.cc\/sitemap.xml/);
+  assert.match(txt, /Disallow: \/api\//);
+});
+
+test("visit wording", () => {
+  assert.equal(cityPath("St. Paul", "MN"), "/weather/mn/st-paul");
+  assert.equal(cityPath("Winston-Salem", "NC"), "/weather/nc/winston-salem");
+  assert.equal(stretchText({ start: 110, end: 160, peak: 130 }), "late April to early June");
+  assert.equal(stretchText({ start: 130, end: 130, peak: 130 }), "around mid May");
+  const months = [40, 45, 55, 70, 82, 80, 60, 50, 78, 65, 50, 35].map((score) => ({ score, hi: 20, lo: 10, dew: 10, wet: 30, cloud: 50, wind: 10, snowDays: 0 }));
+  const b = bestMonths(months);
+  assert.deepEqual(b.best, [4, 5, 8]);
+  assert.deepEqual(b.avoid, [11, 0]);
+  const text = visitSummary("Testville", months, { start: 120, end: 170, peak: 140 });
+  assert.match(text, /best time to visit Testville is early May to mid June/);
+  assert.match(text, /January and December are the least pleasant/);
+});

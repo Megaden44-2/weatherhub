@@ -29,6 +29,11 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
    about 260 Open-Meteo calls, so ~6,200 of the 10,000 free daily calls. All 300 cities take about
    12 days. Cities already stored in KV cost nothing. Cron logs are under Logs, filtered to "scheduled".
 
+8. City guide pages (`worker/pages.js`): `/weather`, `/weather/<state>/<city>` and `/sitemap.xml` are
+   rendered by the Worker from the climate already stored in KV, so crawlers never cause Open-Meteo calls.
+   A city gets its page (and a sitemap entry) once the hourly cron has loaded it. After deploying, add
+   `https://weather.megaden.cc/sitemap.xml` in Google Search Console and Bing Webmaster Tools.
+
 ## Day to day
 
 - Logs: Workers & Pages > weatherhub > **Logs**.

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 <div class="page">
@@ -108,6 +108,13 @@
           </div>
         </section>
 
+        <section class="card span4" aria-labelledby="visitTitle">
+          <h2 class="label" id="visitTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Best time to visit</h2>
+          <p id="visitSummary" class="summary"></p>
+          <div id="visitMonths" class="visit-months"></div>
+          <a id="visitLink" class="visit-link" hidden></a>
+        </section>
+
         <section class="card span2 today-card">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="todayTitle">Today</span></h2>
           <div id="todayScore" class="big"></div>
@@ -191,7 +198,7 @@
 
   <footer class="foot">
     <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. UV is estimated from sun angle and measured sunshine, since the history has no UV readings. The standard score weighs feels-like temperature 35%, rain 25%, humidity 15%, clouds 15% and wind 10%, and you can personalize it.</p>
-    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Zip code locations from the US Census Bureau</p>
+    <p><a href="/weather">Best time to visit: city guides</a> · <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Zip code locations from the US Census Bureau</p>
   </footer>
 </div>
 <div id="scrim" class="scrim" hidden></div>
@@ -266,6 +273,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>

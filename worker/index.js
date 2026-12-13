@@ -10,6 +10,7 @@
 
 import { accounts } from "./accounts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
+import { pages } from "./pages.js";
 import { buildClimate, buildRecent, DAILY_VARS, DATA_VERSION, SCORE_VERSION } from "./climate.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
@@ -31,6 +32,13 @@ export default {
         console.error(url.pathname, "failed", err);
         return json({ error: "Something went wrong loading the weather data. Please try again." }, 500);
       }
+    }
+    try {
+      const page = await pages(request, url, env, ctx);
+      if (page) return page;
+    } catch (err) {
+      console.error(url.pathname, "page failed", err);
+      return new Response("Something went wrong. Please try again.", { status: 500 });
     }
     return env.ASSETS.fetch(request);
   },

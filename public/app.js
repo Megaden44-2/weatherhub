@@ -1,4 +1,5 @@
 import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=4";
+import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 
 // WeatherHub front end: looks up /api/climate?zip=… and draws the widgets.
 // The API returns metric values; everything shown is converted here for the °F/°C toggle.
@@ -337,6 +338,7 @@ function render() {
   });
 
   renderToday();
+  renderVisit(months, best);
 
   // Temperature: Apple-style range bars per month, today's typical high marked in this month's row
   const lows = months.map((m) => m.lo);
@@ -807,6 +809,33 @@ $("topList").addEventListener("click", (e) => {
     go(link.dataset.zip);
   }
 });
+
+// ---------- Best time to visit ----------
+// Uses the (possibly personalized) months. Links to the city guide when that city's page is ready,
+// which is when the cron has put it on the leaderboard.
+let guides = null; // Set of "City|ST" with a guide page, or a promise while loading
+function renderVisit(months, best) {
+  const c = climate;
+  const name = c.place.city || `zip ${c.zip}`;
+  const pick = bestMonths(months);
+  $("visitSummary").textContent = visitSummary(name, months, best) + (personal ? " Based on your personalized score." : "");
+  $("visitMonths").innerHTML = months.map((m, i) =>
+    `<div class="${pick.best.includes(i) ? "best" : ""}" style="background:${BAND_COLORS[band(m.score)]}" title="${MONTHS[i]}: ${m.score} (${band(m.score)})">` +
+    `<span>${MONTHS[i].slice(0, 3)}</span><b>${m.score}</b></div>`).join("");
+  const link = $("visitLink");
+  link.hidden = true;
+  if (!c.place.city) return;
+  const show = () => {
+    if (climate !== c || !(guides instanceof Set) || !guides.has(`${c.place.city}|${c.place.state}`)) return;
+    link.href = cityPath(c.place.city, c.place.state);
+    link.textContent = `${c.place.city} travel weather guide, month by month →`;
+    link.hidden = false;
+  };
+  if (!guides) {
+    guides = fetch("/api/leaderboard").then((r) => (r.ok ? r.json() : { places: [] })).catch(() => ({ places: [] }))
+      .then((b) => { guides = new Set(b.places.filter((p) => p.city_seed).map((p) => `${p.city}|${p.state}`)); show(); });
+  } else show();
+}
 
 // ---------- Top 10 leaderboard ----------
 let board = null; // { total, cities, places: [{ zip, city, state, avg, nice, poor, inputs }] } or "loading"

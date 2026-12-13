@@ -8,7 +8,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/weather", "/weather/*", "/sitemap.xml"]
   },
   // KV namespace "weatherhub-climate": stores each weather grid cell's averaged year forever,
   // so Open-Meteo is called once per cell.
