@@ -340,3 +340,17 @@ a:hover { color: #dbe8ff; }
   .vs-charts { grid-template-columns: minmax(0, 1fr); }
   .vs-place .num { font-size: 44px; }
 }
+
+/* "Best time to visit" card in the app */
+.visit-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.visit-months div {
+  border-radius: 10px; padding: 8px 0; text-align: center; color: #1d3d6e; font-size: 12px; font-weight: 600;
+  display: flex; flex-direction: column; gap: 2px; opacity: 0.8;
+}
+.visit-months div.best { opacity: 1; box-shadow: 0 0 0 2px #fff; }
+.visit-months div b { font-size: 15px; }
+.visit-link { display: inline-block; margin-top: 12px; font-weight: 600; font-size: 15px; }
+
+@media (max-width: 520px) {
+  .visit-months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}

@@ -1,0 +1,387 @@
+// Server-rendered city pages for search engines: /weather (all cities), /weather/tx/austin
+// ("Best time to visit Austin, TX" and Austin's weather by month), and /sitemap.xml.
+//
+// Pages only use climate data already stored in KV by the leaderboard's hourly cron (worker/board.js),
+// so a crawler can never trigger an Open-Meteo lookup. A city shows up here (and in the sitemap) once
+// the cron has loaded it; until then its page is a 404 that points to the interactive app.
+
+import { SCORE_VERSION, DATA_VERSION } from "./climate.js";
+import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
+
+const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
+const PAGE_SECONDS = 6 * 3600;
+const GRID = 0.25;
+const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
+
+export const STATES = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
+  DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",
+  IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana",
+  NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York",
+  NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania",
+  RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
+  VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming", PR: "Puerto Rico",
+};
+
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const F = (c) => Math.round((c * 9) / 5 + 32);
+const C = (c) => Math.round(c);
+const inch = (mm) => (mm / 25.4).toFixed(1);
+const mph = (kmh) => Math.round(kmh / 1.609344);
+const snap = (deg) => Math.round(deg / GRID) * GRID;
+
+// GET routes handled here, or null to fall through to static assets.
+export async function pages(request, url, env, ctx) {
+  const path = url.pathname;
+  if (path === "/sitemap.xml") return cached(request, ctx, () => sitemap(url, env));
+  if (path !== "/weather" && !path.startsWith("/weather/")) return null;
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+
+  // Canonical form: lowercase, no trailing slash.
+  const clean = path.toLowerCase().replace(/\/+$/, "") || "/";
+  if (clean !== path) return Response.redirect(`${url.origin}${clean}`, 301);
+
+  if (path === "/weather") return cached(request, ctx, () => indexPage(url, env));
+  const m = path.match(/^\/weather\/([a-z]{2})\/([a-z0-9-]+)$/);
+  if (!m) return notFound(url, null);
+  return cached(request, ctx, () => cityPage(url, env, m[1].toUpperCase(), m[2]));
+}
+
+async function cached(request, ctx, build) {
+  const key = new Request(new URL(request.url).toString().split("?")[0] + `?v=${VERSION}`);
+  const hit = await caches.default.match(key);
+  if (hit) return hit;
+  const res = await build();
+  if (res.status === 200) ctx.waitUntil(caches.default.put(key, res.clone()));
+  return res;
+}
+
+async function asset(env, path) {
+  const res = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
+  return res.ok ? res.json() : null;
+}
+
+// The stored average year for a grid cell, from KV only. Falls back to last year's data around
+// New Year, while the cron reloads cities with the year that just ended.
+async function storedCell(env, lat, lon) {
+  if (!env.CLIMATE) return null;
+  const key = `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
+  const lastYear = new Date().getUTCFullYear() - 1;
+  for (const y of [lastYear, lastYear - 1]) {
+    const cell = await env.CLIMATE.get(`v${VERSION}:${y}:${key}`, "json");
+    if (cell) return cell;
+  }
+  return null;
+}
+
+// Big cities the cron has loaded, from the leaderboard table: [{ zip, city, state, avg, nice, updated }].
+async function loadedCities(env) {
+  if (!env.DB) return [];
+  const lastYear = new Date().getUTCFullYear() - 1;
+  try {
+    const { results } = await env.DB.prepare(
+      "SELECT zip, city, state, avg, nice, poor, updated FROM board WHERE source = 'city' AND version = ? AND last_year >= ? ORDER BY avg DESC"
+    ).bind(VERSION, lastYear - 1).all();
+    return results.filter((r) => r.city && STATES[r.state]);
+  } catch {
+    return []; // table not created yet
+  }
+}
+
+// ---------- city page ----------
+async function cityPage(url, env, state, citySlug) {
+  const cities = (await asset(env, "/data/cities.json")) || [];
+  const entry = cities.find(([, city, st]) => st === state && slug(city) === citySlug);
+  if (!entry) return notFound(url, null);
+  const [zip, city] = entry;
+  const shard = await asset(env, `/data/zips/${zip.slice(0, 3)}.json`);
+  const place = shard?.[zip];
+  const cell = place ? await storedCell(env, place[0], place[1]) : null;
+  if (!cell) return notFound(url, { zip, city, state });
+
+  const others = await loadedCities(env);
+  const name = `${city}, ${state}`;
+  const stateName = STATES[state] || state;
+  const months = cell.months;
+  const avg = Math.round(cell.days.score.reduce((a, b) => a + b, 0) / cell.days.score.length);
+  const { best, avoid } = bestMonths(months);
+  const hottest = months.reduce((b, m, i) => (m.hi > months[b].hi ? i : b), 0);
+  const coldest = months.reduce((b, m, i) => (m.lo < months[b].lo ? i : b), 0);
+  const wettest = months.reduce((b, m, i) => (m.precip > months[b].precip ? i : b), 0);
+  const driest = months.reduce((b, m, i) => (m.precip < months[b].precip ? i : b), 0);
+  const snowIn = (cell.year.snow || 0) / 2.54;
+  const nice = cell.counts ? cell.counts.year.great + cell.counts.year.nice : null;
+  const summary = visitSummary(city, months, cell.best);
+  const path = cityPath(city, state);
+  const canonical = `${url.origin}${path}`;
+  const title = `Best Time to Visit ${name}: Weather by Month | WeatherHub`;
+  const description = `The best time to visit ${city} is ${stretchText(cell.best)}. Average highs, lows, rain, humidity, wind, clouds and a nice weather score for every month in ${name}.`;
+
+  const faq = [
+    [`When is the best time to visit ${city}?`, summary],
+    [`What is the hottest month in ${city}?`,
+      `${MONTHS[hottest]} is the hottest month in ${city}, with average highs of ${F(months[hottest].hi)}°F (${C(months[hottest].hi)}°C) and lows of ${F(months[hottest].lo)}°F.`],
+    [`What is the coldest month in ${city}?`,
+      `${MONTHS[coldest]} is the coldest, with average lows of ${F(months[coldest].lo)}°F (${C(months[coldest].lo)}°C) and highs of ${F(months[coldest].hi)}°F.`],
+    [`What is the rainiest month in ${city}?`,
+      `${MONTHS[wettest]} gets the most precipitation, about ${inch(months[wettest].precip)} inches on average. ${MONTHS[driest]} is the driest, with about ${inch(months[driest].precip)} inches.`],
+    [`Does it snow in ${city}?`, snowIn >= 1
+      ? `Yes. ${city} averages about ${Math.round(snowIn)} inches of snow a year, on roughly ${cell.year.snowDays} days with measurable snowfall.`
+      : `Rarely. ${city} averages less than an inch of snow a year.`],
+  ];
+  if (nice != null) {
+    faq.push([`How many nice days a year does ${city} get?`,
+      `About ${nice} days a year rate nice or great (a nice weather score of 60 or more), and about ${cell.counts.year.poor} rate poor, based on ${cell.years[0]} to ${cell.years[1]}.`]);
+  }
+
+  const sameState = others.filter((o) => o.state === state && o.zip !== zip).slice(0, 8);
+  const similar = others.filter((o) => o.zip !== zip && o.state !== state)
+    .sort((a, b) => Math.abs(a.avg - avg) - Math.abs(b.avg - avg)).slice(0, 6);
+
+  const ld = [
+    {
+      "@context": "https://schema.org", "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "WeatherHub", item: `${url.origin}/` },
+        { "@type": "ListItem", position: 2, name: "City weather guides", item: `${url.origin}/weather` },
+        { "@type": "ListItem", position: 3, name, item: canonical },
+      ],
+    },
+    {
+      "@context": "https://schema.org", "@type": "FAQPage",
+      mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+    },
+  ];
+
+  const monthCards = months.map((m, i) => {
+    const b = band(m.score);
+    const tag = best.includes(i) ? `<span class="tag best">Best</span>` : avoid.includes(i) ? `<span class="tag avoid">Least nice</span>` : "";
+    return `<article class="mcard">
+  <h3>${MONTHS[i]} ${tag}</h3>
+  <div class="mscore"><span class="dot" style="background:${BAND_COLORS[b]}"></span>${m.score} <small>${b}</small></div>
+  <p>${cap(monthFeel(m))}. Highs around ${F(m.hi)}°F, lows ${F(m.lo)}°F. ${inch(m.precip)}″ of precipitation, with ${m.wet}% of days wet${m.snowDays >= 1 ? ` and about ${Math.round(m.snowDays)} snowy days` : ""}.</p>
+</article>`;
+  }).join("\n");
+
+  const rows = months.map((m, i) => `<tr${best.includes(i) ? ' class="best"' : ""}>
+  <th scope="row">${MONTHS[i]}</th><td>${F(m.hi)}° / ${F(m.lo)}°</td><td>${inch(m.precip)}″</td><td>${m.wet}%</td>
+  <td>${F(m.dew)}°</td><td>${mph(m.wind)}</td><td>${m.cloud}%</td><td>${(m.snow / 2.54).toFixed(1)}″</td>
+  <td><span class="chip" style="background:${BAND_COLORS[band(m.score)]}">${m.score}</span></td></tr>`).join("\n");
+
+  const body = `
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">WeatherHub</a> › <a href="/weather">City guides</a> › ${esc(stateName)}</nav>
+<section class="hero">
+  <h1>Best time to visit ${esc(name)}</h1>
+  <div class="hero-score">${avg}</div>
+  <div class="hero-label">Year-round nice weather score · ${band(avg)}</div>
+  <div class="hero-best">Nicest ${esc(stretchText(cell.best))}</div>
+  <a class="cta" href="/?zip=${zip}">Open the interactive year for ${esc(city)} →</a>
+</section>
+
+<div class="grid">
+  <section class="card span4">
+    <h2 class="label">When to go</h2>
+    <p class="lead">${esc(summary)}</p>
+    <div class="visit-row">
+      <div><small>Best months</small><strong>${esc(listMonths(best))}</strong></div>
+      ${avoid.length ? `<div><small>Least nice</small><strong>${esc(listMonths(avoid))}</strong></div>` : ""}
+      ${nice != null ? `<div><small>Nice days a year</small><strong>${nice}</strong></div>` : ""}
+      <div><small>Precipitation a year</small><strong>${inch(cell.year.precip)}″${snowIn >= 1 ? ` · ${Math.round(snowIn)}″ snow` : ""}</strong></div>
+    </div>
+  </section>
+
+  <section class="card span2">
+    <h2 class="label">Nice weather score by month</h2>
+    ${scoreChart(months, best)}
+  </section>
+  <section class="card span2">
+    <h2 class="label">Average high and low · °F</h2>
+    ${tempChart(months)}
+  </section>
+
+  <section class="card span4">
+    <h2 class="label">${esc(city)} weather by month</h2>
+    <div class="table-wrap"><table class="months">
+      <thead><tr><th scope="col">Month</th><th scope="col">High / low</th><th scope="col">Precip</th><th scope="col">Wet days</th>
+      <th scope="col">Dew point</th><th scope="col">Wind mph</th><th scope="col">Clouds</th><th scope="col">Snow</th><th scope="col">Score</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <p class="note">Monthly averages of daily data for ${cell.years[0]} to ${cell.years[1]}. A wet day has 0.04″ (1 mm) or more of rain or melted snow. Dew point is the best gauge of how humid it feels: under 55°F is comfortable, over 65°F is muggy.</p>
+  </section>
+</div>
+
+<h2 class="section">Month by month</h2>
+<div class="mgrid">${monthCards}</div>
+
+<section class="card faq">
+  <h2 class="label">Questions</h2>
+  ${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("\n  ")}
+</section>
+
+${linkList(sameState.length ? `More in ${stateName}` : "", sameState)}
+${linkList(similar.length ? `Places with a similar score` : "", similar)}
+
+<section class="card how">
+  <h2 class="label">How the score works</h2>
+  <p>The nice weather score rates each day from 0 to 100 on feels-like temperature (35%), chance of rain (25%), humidity (15%), cloud cover (15%) and wind (10%). The ideal day has a feels-like high between 68 and 80°F, a dew point under 55°F, no rain, a few clouds and a light breeze. 80 or more is great, 60 to 79 nice, 40 to 59 fair, and under 40 poor. <a href="/?zip=${zip}">Personalize the weights</a> in the app.</p>
+</section>`;
+
+  return html(page({ title, description, canonical, ld, body }));
+}
+
+function cap(s) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function linkList(title, list) {
+  if (!title) return "";
+  return `<section class="card links"><h2 class="label">${esc(title)}</h2><ul>${list.map((o) =>
+    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`;
+}
+
+// Bars for each month's score, colored by band, best months outlined.
+function scoreChart(months, best) {
+  const w = 360, h = 180, top = 18, bottom = 22, bw = w / 12;
+  const bars = months.map((m, i) => {
+    const bh = ((h - top - bottom) * m.score) / 100;
+    const x = i * bw + 3;
+    const y = h - bottom - bh;
+    return `<rect x="${x}" y="${y}" width="${bw - 6}" height="${bh}" rx="4" fill="${BAND_COLORS[band(m.score)]}"${best.includes(i) ? ' stroke="#fff" stroke-width="2"' : ""}/>` +
+      `<text x="${x + (bw - 6) / 2}" y="${y - 5}" text-anchor="middle" font-size="10">${m.score}</text>` +
+      `<text x="${x + (bw - 6) / 2}" y="${h - 6}" text-anchor="middle" font-size="10">${MONTHS[i][0]}</text>`;
+  }).join("");
+  return `<svg class="mchart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Nice weather score by month">${bars}</svg>`;
+}
+
+// Floating bars from the average low to the average high.
+function tempChart(months) {
+  const w = 360, h = 180, top = 18, bottom = 22, bw = w / 12;
+  const lo = Math.min(...months.map((m) => F(m.lo))) - 5;
+  const hi = Math.max(...months.map((m) => F(m.hi))) + 5;
+  const y = (f) => top + ((hi - f) / (hi - lo)) * (h - top - bottom);
+  const color = (f) => (f < 40 ? "#9cc9ff" : f < 60 ? "#a5e8e0" : f < 80 ? "#ffd27a" : "#ff9a76");
+  const bars = months.map((m, i) => {
+    const x = i * bw + 7;
+    const yh = y(F(m.hi));
+    const yl = y(F(m.lo));
+    return `<defs><linearGradient id="t${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color(F(m.hi))}"/><stop offset="1" stop-color="${color(F(m.lo))}"/></linearGradient></defs>` +
+      `<rect x="${x}" y="${yh}" width="${bw - 14}" height="${Math.max(2, yl - yh)}" rx="5" fill="url(#t${i})"/>` +
+      `<text x="${x + (bw - 14) / 2}" y="${yh - 5}" text-anchor="middle" font-size="10">${F(m.hi)}</text>` +
+      `<text x="${x + (bw - 14) / 2}" y="${yl + 12}" text-anchor="middle" font-size="10" opacity=".75">${F(m.lo)}</text>` +
+      `<text x="${x + (bw - 14) / 2}" y="${h - 4}" text-anchor="middle" font-size="10">${MONTHS[i][0]}</text>`;
+  }).join("");
+  return `<svg class="mchart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Average high and low temperature by month">${bars}</svg>`;
+}
+
+// ---------- index page ----------
+async function indexPage(url, env) {
+  const loaded = await loadedCities(env);
+  const total = ((await asset(env, "/data/cities.json")) || []).length;
+  const byState = {};
+  for (const c of loaded) (byState[c.state] ||= []).push(c);
+  const states = Object.keys(byState).sort((a, b) => STATES[a].localeCompare(STATES[b]));
+  const top = loaded.slice(0, 12);
+  const canonical = `${url.origin}/weather`;
+  const body = `
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">WeatherHub</a> › City guides</nav>
+<section class="hero">
+  <h1>Best time to visit US cities</h1>
+  <p class="intro">Month-by-month weather and the nicest time of year for ${loaded.length} of the ${total} biggest US cities, from 10 years of daily weather history. More cities are added every hour. For anywhere else, <a href="/">look up a zip code</a>.</p>
+</section>
+${top.length ? `<section class="card links"><h2 class="label">Nicest weather year-round</h2><ol class="ranked">${top.map((o) =>
+    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ol></section>` : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}
+${states.map((st) => `<section class="card links"><h2 class="label">${esc(STATES[st])}</h2><ul>${byState[st]
+    .sort((a, b) => a.city.localeCompare(b.city))
+    .map((o) => `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`).join("\n")}`;
+  return html(page({
+    title: "Best Time to Visit US Cities: Weather by Month | WeatherHub",
+    description: "When the weather is nicest in the biggest US cities: average temperature, rain, humidity, wind and clouds by month, with a nice weather score.",
+    canonical,
+    ld: [{
+      "@context": "https://schema.org", "@type": "ItemList", name: "Nicest weather year-round",
+      itemListElement: top.map((o, i) => ({ "@type": "ListItem", position: i + 1, url: `${url.origin}${cityPath(o.city, o.state)}`, name: `${o.city}, ${o.state}` })),
+    }],
+    body,
+  }), PAGE_SECONDS / 6);
+}
+
+// ---------- sitemap ----------
+async function sitemap(url, env) {
+  const loaded = await loadedCities(env);
+  const day = (t) => new Date(t).toISOString().slice(0, 10);
+  const newest = loaded.reduce((a, c) => Math.max(a, c.updated || 0), 0);
+  const entries = [
+    `<url><loc>${url.origin}/</loc></url>`,
+    `<url><loc>${url.origin}/weather</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`,
+    ...loaded.map((c) => `<url><loc>${url.origin}${cityPath(c.city, c.state)}</loc>${c.updated ? `<lastmod>${day(c.updated)}</lastmod>` : ""}</url>`),
+  ];
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join("\n")}\n</urlset>\n`, {
+    headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" },
+  });
+}
+
+// ---------- shared ----------
+function notFound(url, city) {
+  const body = city
+    ? `<section class="hero"><h1>${esc(city.city)}, ${esc(city.state)} is on its way</h1>
+<p class="intro">We're still loading this city's 10-year weather history. Its guide will be ready within a day or two. Meanwhile, <a href="/?zip=${city.zip}">see ${esc(city.city)}'s year in the app</a>, or <a href="/weather">browse the cities that are ready</a>.</p></section>`
+    : `<section class="hero"><h1>Page not found</h1><p class="intro"><a href="/weather">Browse city guides</a> or <a href="/">look up a zip code</a>.</p></section>`;
+  return html(page({ title: "Not found | WeatherHub", description: "", canonical: null, ld: [], body, noindex: true }), 300, 404);
+}
+
+function page({ title, description, canonical, ld, body, noindex = false }) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+${description ? `<meta name="description" content="${esc(description)}">` : ""}
+${noindex ? `<meta name="robots" content="noindex">` : ""}
+${canonical ? `<link rel="canonical" href="${canonical}">` : ""}
+<meta name="theme-color" content="#1d3d6e">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="WeatherHub">
+<meta property="og:title" content="${esc(title.replace(/ \| WeatherHub$/, ""))}">
+${description ? `<meta property="og:description" content="${esc(description)}">` : ""}
+${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%23ffcf6e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css?v=7">
+<link rel="stylesheet" href="/city.css?v=1">
+${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
+</head>
+<body class="guide">
+<div class="page">
+  <header class="top">
+    <a class="brand" href="/">WeatherHub</a>
+    <a class="toplink" href="/weather">City guides</a>
+    <form class="search" action="/" method="get">
+      <label for="zip" class="sr-only">US zip code</label>
+      <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
+      <button type="submit">Show year</button>
+    </form>
+  </header>
+  <main>
+${body}
+  </main>
+  <footer class="foot">
+    <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Precipitation from reanalysis can run higher than local station records.</p>
+    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a></p>
+  </footer>
+</div>
+</body>
+</html>`;
+}
+
+function html(text, maxAge = PAGE_SECONDS, status = 200) {
+  return new Response(text, {
+    status,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${maxAge}` },
+  });
+}

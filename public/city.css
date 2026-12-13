@@ -1,0 +1,72 @@
+/* City guide pages (/weather, /weather/tx/austin), on top of styles.css. */
+.guide main { display: flex; flex-direction: column; gap: 20px; }
+.toplink { color: #fff; font-weight: 600; font-size: 15px; text-decoration: none; opacity: 0.9; }
+.toplink:hover { text-decoration: underline; }
+
+.crumbs { font-size: 14px; color: var(--muted); }
+.crumbs a { color: var(--muted); }
+
+.guide .hero { gap: 6px; padding-top: 0; }
+.guide .hero h1 { font-size: 38px; text-align: center; }
+.intro { font-size: 17px; color: var(--muted); max-width: 640px; text-align: center; line-height: 1.5; margin: 6px auto 0; }
+.cta {
+  margin-top: 12px; display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 22px;
+  background: #fff; color: #1d3d6e; font-weight: 600; text-decoration: none;
+}
+.cta:hover { color: #1d3d6e; background: #e9f1ff; }
+
+.lead { font-size: 17px; line-height: 1.55; margin: 10px 0 16px; }
+.visit-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.visit-row > div {
+  flex: 1 1 160px; background: rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.visit-row small { font-size: 13px; color: var(--muted); }
+.visit-row strong { font-size: 18px; font-weight: 600; }
+
+.mchart { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
+.mchart text { fill: rgba(255, 255, 255, 0.88); font-family: Inter, sans-serif; }
+
+.table-wrap { overflow-x: auto; margin-top: 12px; }
+table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.months th, .months td { padding: 9px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.months th:first-child { text-align: left; }
+.months thead th { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.months tbody th { font-weight: 500; }
+.months tr.best { background: rgba(255, 255, 255, 0.1); }
+.chip {
+  display: inline-block; min-width: 34px; padding: 2px 8px; border-radius: 10px; color: #1d3d6e;
+  font-weight: 700; font-size: 13px; text-align: center;
+}
+
+.section { font-size: 22px; font-weight: 500; margin: 8px 0 -4px; }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.mcard {
+  background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; padding: 14px 16px;
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.mcard h3 { margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.mcard p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.mscore { font-size: 28px; font-weight: 400; margin-top: 6px; display: flex; align-items: center; gap: 8px; }
+.mscore small { font-size: 14px; color: var(--muted); }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.tag { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 8px; border-radius: 8px; }
+.tag.best { background: #7fe3a5; color: #1d3d6e; }
+.tag.avoid { background: rgba(255, 255, 255, 0.18); color: #fff; }
+
+.faq h3 { font-size: 17px; font-weight: 600; margin: 18px 0 4px; }
+.faq p, .how p { font-size: 15px; line-height: 1.55; margin: 0; color: var(--muted); }
+.how p { margin-top: 10px; }
+
+.links ul, .links ol { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 20px; }
+.links ol { counter-reset: rank; }
+.links li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.links ol li::before { counter-increment: rank; content: counter(rank); color: var(--muted); width: 22px; font-variant-numeric: tabular-nums; }
+.links ol li a { margin-right: auto; }
+.links a { text-decoration: none; font-weight: 500; }
+.links a:hover { text-decoration: underline; }
+
+@media (max-width: 520px) {
+  .guide .hero h1 { font-size: 28px; }
+  .toplink { order: 2; }
+}
