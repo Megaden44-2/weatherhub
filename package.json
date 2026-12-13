@@ -1,0 +1,15 @@
+{
+  "name": "weatherhub",
+  "private": true,
+  "description": "Annual weather trends and a nice weather score for any US zip code, on Cloudflare Workers",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test worker/test/*.test.js",
+    "zips": "python3 scripts/build-zips.py"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}

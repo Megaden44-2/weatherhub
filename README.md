@@ -1,1 +1,48 @@
-# weatherhub
+# WeatherHub
+
+What the weather is like all year for any US zip code: temperature, precipitation, humidity, wind and
+cloud cover through an average year, plus a 0 to 100 "nice weather" score for every day.
+Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md)).
+
+## How it works
+
+- `public/` is the static site: plain HTML, CSS and JavaScript, no build step. `app.js` draws the
+  widgets as SVG and handles the °F/°C toggle (saved in the browser).
+- `worker/index.js` is a Cloudflare Worker. It serves `public/` and answers `GET /api/climate?zip=98101`:
+  1. Looks up the zip's coordinates and city in `public/data/zips/<first 3 digits>.json`.
+  2. Fetches the last 10 full years of daily weather from the
+     [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api), ERA5 model only.
+  3. Averages each day of the year, smooths over 31 days, and scores it (`worker/climate.js`).
+  4. Stores the result per ERA5 grid cell (0.25°, about 25 km) in the optional `CLIMATE` KV namespace,
+     and caches each zip's answer at Cloudflare's edge for 30 days.
+
+## Nice weather score
+
+Adapted from the Holiday Climate Index (Scott et al., 2016), with humidity split out. Each factor is
+rated 0 to 10 and weighted:
+
+| Factor | Weight | Rated 10 | Rated 0 |
+| --- | --- | --- | --- |
+| Feels-like daytime high | 35% | 68 to 80°F | 45°F or below, 95°F or above |
+| Dew point | 15% | 55°F or below | 75°F or above |
+| Chance of a wet day (1 mm / 0.04 in) | 25% | 0% | 60% or more |
+| Cloud cover | 15% | 10 to 30% | never (overcast 3, clear 8) |
+| Mean wind | 10% | 10 mph or less | 30 mph or more |
+
+Bands: Great 80+, Nice 60 to 79, Fair 40 to 59, Poor under 40. To change the formula, edit `ratings`
+and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results refresh.
+
+## Data and licensing
+
+- Weather: Open-Meteo, [CC BY 4.0](https://open-meteo.com/en/licence). The free API is for
+  non-commercial use only: no ads or subscriptions on this site without a paid Open-Meteo plan.
+  Free limits are 600 calls a minute and 10,000 a day, and a 10-year request counts as about 260 calls.
+  That means roughly 38 never-seen grid cells a day, which is why results are stored per cell in KV.
+- Zip codes: US Census Bureau 2024 ZCTA Gazetteer and 2020 ZCTA relationship files (public domain).
+  Rebuild with `npm run zips`. PO-box-only zips aren't in the Census data, so they return "not found".
+
+## Develop
+
+    npm install
+    npm run dev      # http://localhost:8787
+    npm test         # unit tests for the score and the API (no network needed)
