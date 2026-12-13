@@ -131,3 +131,12 @@ test("uvEstimate is high on clear summer days and low in winter and under clouds
   assert.ok(uvEstimate(180, 40, 0, 8) < uvEstimate(180, 40, 0, 28), "clouds cut UV");
   assert.equal(uvEstimate(180, 40, 0, null), null);
 });
+
+test("sampleInputs keeps 52 weekly samples of each score input, in °F, %, and mph", async () => {
+  const { sampleInputs } = await import("../board.js");
+  const c = buildClimate(syntheticDaily());
+  const s = sampleInputs(c.days);
+  assert.equal(s.length, 5);
+  assert.ok(s.every((a) => a.length === 52 && a.every(Number.isInteger)));
+  assert.ok(s[0][28] > s[0][2], "feels-like is warmer in July than January");
+});

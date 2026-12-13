@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <div class="page">
@@ -26,6 +26,10 @@
       <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
       <button type="submit">Show year</button>
     </form>
+    <button type="button" id="topBtn" class="places-btn" aria-controls="drawer" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></svg>
+      <span>Top 10</span>
+    </button>
     <button type="button" id="placesBtn" class="places-btn" aria-controls="drawer" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
       <span>My places</span><span id="placesCount" class="count" hidden></span>
@@ -60,7 +64,15 @@
           <button type="button" id="saveBtn" class="save" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span>Save</span>
           </button>
+          <button type="button" id="vsBtn" class="save" aria-expanded="false" aria-controls="vsForm">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16M3 8l4-4 4 4M13 16l4 4 4-4"/></svg><span>Compare</span>
+          </button>
         </div>
+        <form id="vsForm" class="vs-form" autocomplete="off" hidden>
+          <label for="vsZip">Compare with zip code</label>
+          <input id="vsZip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
+          <button type="submit" class="pill solid">Compare</button>
+        </form>
         <div id="heroScore" class="hero-score"></div>
         <div id="heroScoreLabel" class="hero-label"></div>
         <div id="heroBest" class="hero-best"></div>
@@ -70,6 +82,8 @@
         </button>
         <p id="compareStatus" class="compare-status" role="status" aria-live="polite"></p>
       </section>
+
+      <section id="versus" class="card versus" hidden aria-labelledby="vsTitle"></section>
 
       <div class="grid">
         <section class="card span4">
@@ -181,13 +195,22 @@
   </footer>
 </div>
 <div id="scrim" class="scrim" hidden></div>
-<aside id="drawer" class="drawer" aria-label="My places" aria-hidden="true" inert>
+<aside id="drawer" class="drawer" aria-label="Places" aria-hidden="true" inert>
   <div class="drawer-head">
-    <h2>My places</h2>
-    <button type="button" id="drawerClose" class="remove" aria-label="Close my places">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabPlaces" aria-controls="panelPlaces" aria-selected="true">My places</button>
+      <button type="button" role="tab" id="tabTop" aria-controls="panelTop" aria-selected="false">Top 10</button>
+    </div>
+    <button type="button" id="drawerClose" class="remove" aria-label="Close">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
+  <div id="panelTop" role="tabpanel" aria-labelledby="tabTop" class="panel" hidden>
+    <p id="topHint" class="summary"></p>
+    <ol id="topList" class="saved-list"></ol>
+    <p id="topNote" class="note"></p>
+  </div>
+  <div id="panelPlaces" role="tabpanel" aria-labelledby="tabPlaces" class="panel">
   <div id="account" class="account">
     <p id="accountText">Sign in to keep your places and score settings on every device.</p>
     <div class="account-actions">
@@ -201,6 +224,7 @@
   <p id="savedHint" class="summary">Ranked by year-round average score. Tap a place to open it.</p>
   <ol id="savedList" class="saved-list"></ol>
   <p id="savedEmpty" class="note">No saved places yet. Look up a zip code and tap Save to add it here.</p>
+  </div>
 </aside>
 <dialog id="prefsDlg" class="dlg" aria-labelledby="prefsTitle">
   <form method="dialog" class="dlg-body">
@@ -242,6 +266,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

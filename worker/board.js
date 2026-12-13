@@ -1,0 +1,125 @@
+// The top 10 leaderboard. Every place lives in the D1 table `board`, one row per weather grid
+// cell (zip codes in the same ~25 km cell have the same weather). Rows come from two sources:
+// - "city": an hourly cron loads public/data/cities.json (the ~300 biggest US cities) one by one,
+//   so the daily Open-Meteo budget stays free for people's own lookups;
+// - "search": any zip anyone looks up joins too.
+// Each row keeps the standard score and 52 weekly samples of the score inputs, so the page can
+// re-rank everything with personalized weights without asking the server.
+
+import { SCORE_VERSION, DATA_VERSION } from "./climate.js";
+import { cToF, kmhToMph } from "../public/score.js";
+
+const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
+const BOARD_SECONDS = 600; // new places show up within 10 minutes
+
+let ready = null;
+function init(db) {
+  ready ??= db.prepare(`CREATE TABLE IF NOT EXISTS board (
+      cell TEXT PRIMARY KEY,
+      zip TEXT NOT NULL,
+      city TEXT,
+      state TEXT,
+      source TEXT NOT NULL,
+      version TEXT NOT NULL,
+      last_year INTEGER NOT NULL,
+      avg INTEGER NOT NULL,
+      peak INTEGER NOT NULL,
+      nice INTEGER,
+      poor INTEGER,
+      inputs TEXT NOT NULL,
+      updated INTEGER NOT NULL)`).run().catch((e) => {
+    ready = null;
+    throw e;
+  });
+  return ready;
+}
+
+// Weekly samples (days 3, 10, ... 360) of feels-like high °F, dew point °F, wet-day %, cloud %,
+// wind mph, rounded. The inputs are already smoothed over 31 days, so weekly loses almost nothing.
+export function sampleInputs(days) {
+  const pick = (arr, conv) => Array.from({ length: 52 }, (_, k) => Math.round(conv(arr[3 + 7 * k] ?? 0)));
+  const same = (v) => v;
+  return [pick(days.feels, cToF), pick(days.dew, cToF), pick(days.wet, same), pick(days.cloud, same), pick(days.wind, kmhToMph)];
+}
+
+function row(cell) {
+  const avg = Math.round(cell.days.score.reduce((a, b) => a + b, 0) / cell.days.score.length);
+  return {
+    avg,
+    peak: cell.best.score,
+    nice: cell.counts ? cell.counts.year.great + cell.counts.year.nice : null,
+    poor: cell.counts ? cell.counts.year.poor : null,
+    inputs: JSON.stringify(sampleInputs(cell.days)),
+  };
+}
+
+// Adds a place (or refreshes it when its stored data is out of date). A searched zip never
+// replaces a city's name for the same cell.
+export async function recordPlace(env, place, got) {
+  await init(env.DB);
+  const r = row(got.cell);
+  await env.DB.prepare(`INSERT INTO board (cell, zip, city, state, source, version, last_year, avg, peak, nice, poor, inputs, updated)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+      ON CONFLICT(cell) DO UPDATE SET
+        zip = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.zip ELSE excluded.zip END,
+        city = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.city ELSE excluded.city END,
+        state = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.state ELSE excluded.state END,
+        source = CASE WHEN board.source = 'city' THEN 'city' ELSE excluded.source END,
+        version = excluded.version, last_year = excluded.last_year, avg = excluded.avg, peak = excluded.peak,
+        nice = excluded.nice, poor = excluded.poor, inputs = excluded.inputs, updated = excluded.updated
+      WHERE board.version != excluded.version OR board.last_year != excluded.last_year OR excluded.source = 'city'`)
+    .bind(got.key, place.zip, place.city || "", place.state || "", place.source, VERSION, got.lastYear,
+      r.avg, r.peak, r.nice, r.poor, r.inputs, Date.now())
+    .run();
+}
+
+// Cron: load cities until one needs a fresh Open-Meteo lookup (about 260 calls), then stop.
+// Cities whose cell is already stored in KV cost nothing, so several can go in one run.
+export async function seedNext(env, ctx, getCell) {
+  if (!env.DB) return;
+  await init(env.DB);
+  const res = await env.ASSETS.fetch(new Request("https://assets.local/data/cities.json"));
+  const cities = await res.json();
+  const lastYear = new Date().getUTCFullYear() - 1;
+  const done = new Set(
+    (await env.DB.prepare("SELECT zip FROM board WHERE source = 'city' AND version = ? AND last_year = ?").bind(VERSION, lastYear).all())
+      .results.map((r) => r.zip)
+  );
+  for (const [zip, city, state] of cities) {
+    if (done.has(zip)) continue;
+    const shard = await env.ASSETS.fetch(new Request(`https://assets.local/data/zips/${zip.slice(0, 3)}.json`));
+    const place = shard.ok ? (await shard.json())[zip] : null;
+    if (!place) continue;
+    const got = await getCell(env, ctx, place[0], place[1]);
+    if (got.error) {
+      console.error("seed", zip, got.error.status);
+      return;
+    }
+    await recordPlace(env, { zip, city, state, source: "city" }, got);
+    console.log("seeded", zip, city, state, got.fresh ? "(fetched)" : "(from KV)");
+    if (got.fresh) return;
+  }
+}
+
+// GET /api/leaderboard: every place with current data, best first by the standard score.
+export async function leaderboard(request, url, env, ctx) {
+  const json = (body, status = 200, headers = {}) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
+  if (!env.DB) return json({ places: [], total: 0 });
+  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}`);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+  await init(env.DB);
+  const lastYear = new Date().getUTCFullYear() - 1;
+  const { results } = await env.DB.prepare(
+    "SELECT zip, city, state, source, avg, peak, nice, poor, inputs FROM board WHERE version = ? AND last_year = ? ORDER BY avg DESC"
+  ).bind(VERSION, lastYear).all();
+  const places = results.map((r) => ({
+    zip: r.zip, city: r.city, state: r.state, city_seed: r.source === "city",
+    avg: r.avg, peak: r.peak, nice: r.nice, poor: r.poor, inputs: JSON.parse(r.inputs),
+  }));
+  const response = json({ total: places.length, cities: places.filter((p) => p.city_seed).length, places }, 200,
+    { "Cache-Control": `public, max-age=${BOARD_SECONDS}` });
+  ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
+  return response;
+}

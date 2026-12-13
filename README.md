@@ -18,6 +18,13 @@ Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md))
      and caches each zip's answer at Cloudflare's edge for 30 days.
   5. Also counts actual days in each score band (nice and poor days a year), totals snowfall, and
      estimates the daily peak UV index from sun angle and measured sunshine (the history has no UV).
+- `GET /api/leaderboard` lists every place on the top 10 leaderboard (D1 table `board`, one row per
+  grid cell) with its standard score and 52 weekly samples of the score inputs, so the page can
+  re-rank with personalized weights. An hourly cron (`worker/board.js`) adds the next of the ~300
+  biggest US cities in `public/data/cities.json` (built by `scripts/build-cities.py` from Census
+  data), and any zip anyone looks up joins too.
+- Accounts work like stackUp's (`worker/accounts.js`): email and password, saved places and score
+  settings in D1.
 - `GET /api/recent?zip=98101` returns this calendar year so far (7-day averages, monthly rain and
   snow, band counts) for the "Compare with this year" overlay. It's about 25 Open-Meteo calls,
   stored per grid cell per day in KV and cached at the edge for 6 hours.

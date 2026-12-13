@@ -41,6 +41,7 @@ function setPrefs(next, { save = true } = {}) {
   viewCache = new WeakMap();
   render();
   renderSaved();
+  if (board && board !== "loading" && !board.error) renderTop();
   if (save) onProfileChange.forEach((f) => f());
   if ($("prefsDlg").open) $("prefsNote").textContent = personal ? `Saved ${account ? "to your account" : "in this browser"}.` : "These are the standard settings.";
 }
@@ -302,6 +303,7 @@ function render() {
   const { place } = c;
   const avg = average(days.score);
   renderCompare();
+  renderVersus();
 
   $("place").textContent = place.city ? `${place.city}, ${place.state}` : `Zip ${c.zip}`;
   $("heroScore").textContent = avg;
@@ -766,17 +768,96 @@ $("savedList").addEventListener("click", (e) => {
 });
 
 // ---------- My places drawer ----------
-function setDrawer(open) {
+let drawerTab = "places";
+let drawerOpener = "placesBtn";
+function setTab(tab) {
+  drawerTab = tab;
+  $("tabPlaces").setAttribute("aria-selected", String(tab === "places"));
+  $("tabTop").setAttribute("aria-selected", String(tab === "top"));
+  $("panelPlaces").hidden = tab !== "places";
+  $("panelTop").hidden = tab !== "top";
+  if (tab === "top") loadBoard();
+}
+function setDrawer(open, tab) {
   const drawer = $("drawer");
+  if (tab) setTab(tab);
   drawer.classList.toggle("open", open);
   drawer.setAttribute("aria-hidden", String(!open));
   drawer.inert = !open;
   $("scrim").hidden = !open;
-  $("placesBtn").setAttribute("aria-expanded", String(open));
+  $("placesBtn").setAttribute("aria-expanded", String(open && drawerTab === "places"));
+  $("topBtn").setAttribute("aria-expanded", String(open && drawerTab === "top"));
   if (open) $("drawerClose").focus();
-  else if (drawer.contains(document.activeElement)) $("placesBtn").focus();
+  else if (drawer.contains(document.activeElement)) $(drawerOpener).focus();
 }
-$("placesBtn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open")));
+const toggleDrawer = (tab, opener) => {
+  const isOpen = $("drawer").classList.contains("open");
+  drawerOpener = opener;
+  setDrawer(!(isOpen && drawerTab === tab), tab);
+};
+$("placesBtn").addEventListener("click", () => toggleDrawer("places", "placesBtn"));
+$("topBtn").addEventListener("click", () => toggleDrawer("top", "topBtn"));
+$("tabPlaces").addEventListener("click", () => setTab("places"));
+$("tabTop").addEventListener("click", () => setTab("top"));
+$("topList").addEventListener("click", (e) => {
+  const link = e.target.closest("[data-zip]");
+  if (link && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    if (window.innerWidth < 1400) setDrawer(false);
+    go(link.dataset.zip);
+  }
+});
+
+// ---------- Top 10 leaderboard ----------
+let board = null; // { total, cities, places: [{ zip, city, state, avg, nice, poor, inputs }] } or "loading"
+async function loadBoard(force) {
+  if (board && board !== "loading" && !force) return renderTop();
+  if (board === "loading") return;
+  board = "loading";
+  renderTop();
+  try {
+    const res = await fetch("/api/leaderboard");
+    board = res.ok ? await res.json() : { error: true };
+  } catch {
+    board = { error: true };
+  }
+  renderTop();
+}
+// A board place's year-round average with your preferences, from its 52 weekly samples.
+function boardScore(p) {
+  if (!personal) return p.avg;
+  const [feels, dew, wet, cloud, wind] = p.inputs;
+  let sum = 0;
+  for (let k = 0; k < 52; k++) sum += scorer.score({ feelsF: feels[k], dewF: dew[k], wetPct: wet[k], cloudPct: cloud[k], windMph: wind[k] });
+  return Math.round(sum / 52);
+}
+function renderTop() {
+  if (board === "loading" || !board) {
+    $("topHint").textContent = "Loading the leaderboard…";
+    $("topList").innerHTML = "";
+    $("topNote").textContent = "";
+    return;
+  }
+  if (board.error) {
+    $("topHint").textContent = "Couldn't load the leaderboard. Try again in a minute.";
+    return;
+  }
+  const ranked = board.places.map((p) => ({ ...p, score: boardScore(p) })).sort((a, b) => b.score - a.score || b.peak - a.peak);
+  $("topHint").textContent = board.total
+    ? `The nicest of ${board.total} places, ranked by ${personal ? "your personalized" : "the"} year-round average score.`
+    : "The leaderboard is just getting started.";
+  $("topList").innerHTML = ranked.slice(0, 10).map((p, n) => {
+    const name = p.city ? `${p.city}, ${p.state}` : `Zip ${p.zip}`;
+    const current = climate && climate.zip === p.zip ? " current" : "";
+    return `<li class="saved-row top-row${current}"><span class="rank">${n + 1}</span>` +
+      `<div class="saved-main"><a href="?zip=${p.zip}" data-zip="${p.zip}" class="saved-name"><strong>${esc(name)}</strong>` +
+      `<span>${p.zip}${p.nice != null ? ` · ${p.nice} nice days a year` : ""}</span></a>` +
+      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score}%;background:${BAND_COLORS[band(p.score)]}"></span></span></div>` +
+      `<span class="saved-score" aria-label="Average score ${p.score}">${p.score}</span><span></span></li>`;
+  }).join("");
+  $("topNote").textContent = `Includes ${board.cities} of the 300 biggest US cities so far (more are added every hour) and every zip code anyone has looked up. ` +
+    "Zip codes that share the same weather (within about 25 km) count once.";
+}
 $("drawerClose").addEventListener("click", () => setDrawer(false));
 $("scrim").addEventListener("click", () => setDrawer(false));
 document.addEventListener("keydown", (e) => {
@@ -821,6 +902,7 @@ async function load(zip) {
     render();
     renderSaved();
     loadRecent(zip);
+    loadVs();
   } catch (err) {
     if (zip !== lastZip) return;
     climate = null;
@@ -832,12 +914,159 @@ async function load(zip) {
 
 $("retry").addEventListener("click", () => load(lastZip));
 
-function go(zip) {
+function go(zip, vs = null) {
   $("zip").value = zip;
-  history.pushState(null, "", `?zip=${zip}`);
+  vsZip = vs && vs !== zip ? vs : null;
+  history.pushState(null, "", `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}`);
   window.scrollTo({ top: 0, behavior: "smooth" });
-  load(zip);
+  if (climate && climate.zip === zip && lastZip === zip) {
+    loadVs();
+    render();
+  } else load(zip);
 }
+
+// ---------- Compare two places ----------
+let vsZip = null;
+let vsClimate = null; // climate for vsZip, "loading", or { zip, error }
+const VS_COLOR = "#ffb86b";
+
+async function loadVs() {
+  if (!vsZip) {
+    vsClimate = null;
+    return renderVersus();
+  }
+  if (vsClimate && vsClimate !== "loading" && vsClimate.zip === vsZip) return renderVersus();
+  const want = vsZip;
+  vsClimate = "loading";
+  renderVersus();
+  try {
+    let c = loaded.get(want);
+    if (!c) {
+      const res = await fetch(`/api/climate?zip=${want}`);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Couldn't load that zip code.");
+      c = body;
+      loaded.set(want, c);
+    }
+    if (want !== vsZip) return;
+    vsClimate = c;
+  } catch (err) {
+    if (want !== vsZip) return;
+    vsClimate = { zip: want, error: err.message };
+  }
+  renderVersus();
+}
+
+function renderVersus() {
+  const box = $("versus");
+  $("vsBtn").querySelector("span").textContent = vsZip ? "Comparing" : "Compare";
+  $("vsBtn").setAttribute("aria-pressed", String(Boolean(vsZip)));
+  if (!vsZip || !climate) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  box.hidden = false;
+  if (vsClimate === "loading" || !vsClimate) {
+    box.innerHTML = `<p class="summary">Loading ${vsZip} to compare… The first lookup for an area takes a few seconds.</p>`;
+    return;
+  }
+  if (vsClimate.error) {
+    box.innerHTML = `<p class="summary">${esc(vsClimate.error)}</p><div class="vs-actions"><button type="button" class="pill" data-vs-close>Stop comparing</button></div>`;
+    return;
+  }
+  const A = scoredView(climate);
+  const B = scoredView(vsClimate);
+  const nameOf = (c) => (c.place.city ? `${c.place.city}, ${c.place.state}` : `Zip ${c.zip}`);
+  const avgOf = (c) => average(c.days.score);
+  const stretch = (c) => (c.best.start === c.best.end ? `around ${dayName(c.best.peak)}` : `${dayName(c.best.start)} to ${dayName(c.best.end)}`);
+  const head = (c, cls) =>
+    `<div class="vs-place"><h3><span class="${cls}"></span>${esc(nameOf(c))}</h3>` +
+    `<div class="num">${avgOf(c)}</div><div class="sub">${band(avgOf(c))} · best ${stretch(c)}</div></div>`;
+  const muggy = (c) => Math.round(c.days.dew.filter((d) => fmt.tempF(d) >= 65).length / 7);
+  const sunniest = (c) => {
+    let best = 0;
+    c.months.forEach((m, i) => { if (m.cloud < c.months[best].cloud) best = i; });
+    return `${MONTHS[best].slice(0, 3)}, ${c.months[best].cloud}% cloud`;
+  };
+  const niceDays = (c) => (c.counts ? c.counts.year.great + c.counts.year.nice : null);
+  // [label, value A, value B, shown(v), winner: 1 = higher is better, -1 = lower is better, 0 = none]
+  const rows = [
+    ["Average score", avgOf(A), avgOf(B), (v) => v, 1],
+    ["Nice or great days a year", niceDays(A), niceDays(B), (v) => v, 1],
+    ["Poor days a year", A.counts?.year.poor ?? null, B.counts?.year.poor ?? null, (v) => v, -1],
+    ["Summer high, July", A.months[6].hi, B.months[6].hi, (v) => `${fmt.temp(v)}°`, 0],
+    ["Winter low, January", A.months[0].lo, B.months[0].lo, (v) => `${fmt.temp(v)}°`, 0],
+    ["Rain a year", A.year.precip, B.year.precip, (v) => fmt.precip(v, 1), -1],
+    ["Snow a year", A.year.snow ?? null, B.year.snow ?? null, (v) => fmt.snow(v, 0), 0],
+    ["Muggy weeks a year", muggy(A), muggy(B), (v) => v, -1],
+    ["Average wind", A.year.wind, B.year.wind, (v) => `${fmt.wind(v)} ${fmt.windUnit()}`, -1],
+    ["Sunniest month", sunniest(A), sunniest(B), (v) => v, 0],
+    ["Peak UV (estimated)", A.days.uv ? Math.max(...A.days.uv) : null, B.days.uv ? Math.max(...B.days.uv) : null, (v) => Math.round(v), 0],
+  ];
+  const table = rows.filter(([, a, b]) => a != null && b != null).map(([label, a, b, show, better]) => {
+    const winA = better !== 0 && a !== b && (better > 0 ? a > b : a < b);
+    const winB = better !== 0 && a !== b && !winA;
+    return `<tr><td class="${winA ? "win" : ""}">${esc(show(a))}</td><th scope="row">${label}</th><td class="${winB ? "win" : ""}">${esc(show(b))}</td></tr>`;
+  }).join("");
+  box.innerHTML =
+    `<h2 id="vsTitle" class="label">Side by side</h2>` +
+    `<div class="vs-head">${head(A, "swatch-a")}<div class="vs-mid">vs</div>${head(B, "swatch-b")}</div>` +
+    `<table class="vs-table"><tbody>${table}</tbody></table>` +
+    `<div class="vs-charts">` +
+    `<div><h4>Nice weather score by day</h4><div id="vsScore" class="chart"></div></div>` +
+    `<div><h4>Daily highs</h4><div id="vsTemp" class="chart"></div></div>` +
+    `<div><h4>Chance of a wet day</h4><div id="vsWet" class="chart"></div></div>` +
+    `<div><h4>Humidity · dew point</h4><div id="vsDew" class="chart"></div></div>` +
+    `</div>` +
+    `<p id="vsReadout" class="readout"></p>` +
+    `<div class="vs-actions"><button type="button" class="pill" data-vs-swap>Open ${esc(nameOf(B))}</button>` +
+    `<button type="button" class="pill" data-vs-close>Stop comparing</button></div>`;
+  const lines = (values) => [
+    { values, color: "rgba(16,34,66,0.75)", width: 5 },
+    { values, color: VS_COLOR, width: 2.5 },
+  ];
+  const t = (arr) => arr.map((v) => (units === "us" ? fmt.tempF(v) : v));
+  const tAll = [...t(A.days.hi), ...t(B.days.hi)];
+  const dAll = [...t(A.days.dew), ...t(B.days.dew)];
+  const charts = [
+    ["vsScore", A.days.score, B.days.score, 0, 100, (i) => `scores ${A.days.score[i]} and ${B.days.score[i]}`],
+    ["vsTemp", t(A.days.hi), t(B.days.hi), Math.min(...tAll) - 5, Math.max(...tAll) + 5,
+      (i) => `highs ${fmt.temp(A.days.hi[i])}° and ${fmt.temp(B.days.hi[i])}°`],
+    ["vsWet", A.days.wet, B.days.wet, 0, Math.max(40, ...A.days.wet, ...B.days.wet) + 5,
+      (i) => `${A.days.wet[i]}% and ${B.days.wet[i]}% chance of rain`],
+    ["vsDew", t(A.days.dew), t(B.days.dew), Math.min(...dAll) - 5, Math.max(...dAll) + 5,
+      (i) => `dew points ${fmt.temp(A.days.dew[i])}° and ${fmt.temp(B.days.dew[i])}°`],
+  ];
+  const say = (i, text) => {
+    $("vsReadout").textContent = `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${nameOf(A)} and ${nameOf(B)}, ${text}`;
+  };
+  for (const [id, a, b, min, max, text] of charts) {
+    dailyChart($(id), { label: `${nameOf(A)} and ${nameOf(B)}`, values: a, min, max, height: 130, kind: "line", overlay: lines(b) },
+      (i) => say(i, text(i)));
+  }
+  say(TODAY, charts[0][5](TODAY));
+}
+
+$("versus").addEventListener("click", (e) => {
+  if (e.target.closest("[data-vs-close]")) go(climate.zip);
+  else if (e.target.closest("[data-vs-swap]") && vsClimate?.zip) go(vsClimate.zip, climate.zip);
+});
+$("vsBtn").addEventListener("click", () => {
+  if (vsZip) return go(climate.zip);
+  const form = $("vsForm");
+  form.hidden = !form.hidden;
+  $("vsBtn").setAttribute("aria-expanded", String(!form.hidden));
+  if (!form.hidden) $("vsZip").focus();
+});
+$("vsForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const z = $("vsZip").value.trim();
+  if (!/^\d{5}$/.test(z) || !climate) return;
+  $("vsForm").hidden = true;
+  $("vsBtn").setAttribute("aria-expanded", "false");
+  go(climate.zip, z);
+});
 
 function setUnits(next, { save = true } = {}) {
   const changed = next !== units;
@@ -861,10 +1090,16 @@ $("search").addEventListener("submit", (e) => {
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
 
 function fromUrl() {
-  const zip = new URLSearchParams(location.search).get("zip");
+  const params = new URLSearchParams(location.search);
+  const zip = params.get("zip");
+  const vs = params.get("vs");
+  vsZip = vs && /^\d{5}$/.test(vs) && vs !== zip ? vs : null;
   if (zip && /^\d{5}$/.test(zip)) {
     $("zip").value = zip;
-    load(zip);
+    if (climate && climate.zip === zip) {
+      loadVs();
+      render();
+    } else load(zip);
   } else {
     climate = null;
     $("results").hidden = true;
