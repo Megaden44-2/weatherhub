@@ -1,4 +1,4 @@
-import { band, factorPoints, WEIGHTS, cToF, kmhToMph } from "./score.js?v=2";
+import { band, factorPoints, WEIGHTS, cToF, kmhToMph } from "./score.js?v=3";
 
 // WeatherHub front end: looks up /api/climate?zip=… and draws the widgets.
 // The API returns metric values; everything shown is converted here for the °F/°C toggle.
@@ -7,12 +7,17 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
+const SAVED_KEY = "savedPlaces";
 
 const $ = (id) => document.getElementById(id);
 let units = localStorage.getItem("units") === "metric" ? "metric" : "us";
 let climate = null;
 let lastZip = "";
-let selectedDay = null;
+
+// Today's position on the 365-day calendar the API uses (Feb 29 counts as Feb 28).
+const now = new Date();
+const TODAY = MONTH_START[now.getMonth()] + Math.min(now.getDate(), MONTH_DAYS[now.getMonth()]) - 1;
+const THIS_MONTH = now.getMonth();
 
 // ---------- units ----------
 const fmt = {
@@ -35,6 +40,36 @@ function dayName(i) {
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
+
+const average = (arr) => Math.round(arr.reduce((a, b) => a + b, 0) / arr.length);
+
+function dewFeel(c) {
+  const f = fmt.tempF(c);
+  return f < 55 ? "dry" : f < 60 ? "comfortable" : f < 65 ? "humid" : f < 70 ? "muggy" : "oppressive";
+}
+
+// Wind categories, in mph (converted for metric).
+const WIND_BANDS = [
+  { from: 0, to: 4, label: "Calm" },
+  { from: 4, to: 8, label: "Light breeze" },
+  { from: 8, to: 13, label: "Breezy" },
+  { from: 13, to: 19, label: "Windy" },
+  { from: 19, to: 40, label: "Very windy" },
+];
+function windFeel(kmh) {
+  const mph = kmhToMph(kmh);
+  return (WIND_BANDS.find((b) => mph < b.to) ?? WIND_BANDS[4]).label.toLowerCase();
+}
+
+// Cloud categories, the same bands WeatherSpark uses.
+const CLOUD_BANDS = [
+  { from: 0, to: 20, label: "Clear" },
+  { from: 20, to: 40, label: "Mostly clear" },
+  { from: 40, to: 60, label: "Partly cloudy" },
+  { from: 60, to: 80, label: "Mostly cloudy" },
+  { from: 80, to: 100, label: "Overcast" },
+];
+const cloudFeel = (pct) => (CLOUD_BANDS.find((b) => pct < b.to) ?? CLOUD_BANDS[4]).label.toLowerCase();
 
 // Color for a temperature, by how it feels in °F.
 function tempColor(c) {
@@ -61,18 +96,27 @@ function monthTicks(h, k, short) {
     MONTH_START.slice(1).map((d) => `<line x1="${d * 2}" x2="${d * 2}" y1="0" y2="${h}" stroke="rgba(255,255,255,0.10)"/>`).join("");
 }
 
-// A 365-day chart. opts: values, min, max, height (CSS px), kind ("bars" | "line"), color(v,i), bands [{from,to,color}]
+// A 365-day chart.
+// opts: values, min, max, height (CSS px), kind ("bars" | "line"), color(v,i), label,
+//       bands [{from, to, color?, label?}] in the chart's units: shaded and/or labeled y-axis categories.
 // The SVG is 730 units wide (2 per day) and scales to the card, so text and height are sized by k.
+// onHover(i) runs for the day under the pointer, and for today when the pointer leaves.
 function dailyChart(el, opts, onHover) {
   const k = W / (el.clientWidth || W);
   const h = opts.height * k;
   const short = el.clientWidth < 320;
   const y = (v) => h - ((Math.max(opts.min, Math.min(opts.max, v)) - opts.min) / (opts.max - opts.min)) * h;
   let body = "";
-  if (opts.bands) {
-    body += opts.bands
-      .map((b) => `<rect x="0" width="${W}" y="${y(b.to)}" height="${Math.max(0, y(b.from) - y(b.to))}" fill="${b.color}"/>`)
-      .join("");
+  let labels = "";
+  for (const b of opts.bands || []) {
+    if (b.from >= opts.max || b.to <= opts.min) continue;
+    const top = y(Math.min(b.to, opts.max));
+    const bottom = y(Math.max(b.from, opts.min));
+    if (b.color) body += `<rect x="0" width="${W}" y="${top}" height="${Math.max(0, bottom - top)}" fill="${b.color}"/>`;
+    else if (b.to < opts.max) body += `<line x1="0" x2="${W}" y1="${top}" y2="${top}" stroke="rgba(255,255,255,0.18)" stroke-dasharray="${4 * k} ${4 * k}"/>`;
+    if (b.label && bottom - top >= 13 * k) {
+      labels += `<text x="${6 * k}" y="${(top + bottom) / 2}" dominant-baseline="middle" font-size="${11 * k}" class="ylabel">${b.label}</text>`;
+    }
   }
   if (opts.kind === "bars") {
     body += opts.values
@@ -83,9 +127,15 @@ function dailyChart(el, opts, onHover) {
     body += `<polygon points="1,${h} ${pts} ${W - 1},${h}" fill="rgba(255,255,255,0.12)"/>`;
     body += `<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
   }
+  const tx = TODAY * 2 + 1;
+  const anchor = TODAY > 330 ? "end" : TODAY < 30 ? "start" : "middle";
+  const today =
+    `<line x1="${tx}" x2="${tx}" y1="${14 * k}" y2="${h}" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` +
+    `<circle cx="${tx}" cy="${y(opts.values[TODAY])}" r="${4.5 * k}" fill="#fff" stroke="#1d3d6e" stroke-width="${2 * k}"/>` +
+    `<text x="${tx}" y="${9 * k}" text-anchor="${anchor}" font-size="${11 * k}" font-weight="600" class="today">Today</text>`;
   el.innerHTML =
-    `<svg viewBox="0 0 ${W} ${h + 22 * k}" role="img" aria-label="${esc(opts.label)}">` +
-    monthTicks(h, k, short) + body +
+    `<svg viewBox="0 ${-4 * k} ${W} ${h + 26 * k}" role="img" aria-label="${esc(opts.label)}">` +
+    monthTicks(h, k, short) + body + labels + today +
     `<line class="cursor" x1="0" x2="0" y1="0" y2="${h}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke" visibility="hidden"/>` +
     `<circle class="dot" r="${5 * k}" fill="#fff" visibility="hidden"/>` +
     `</svg>`;
@@ -107,10 +157,13 @@ function dailyChart(el, opts, onHover) {
   };
   svg.onpointermove = move;
   svg.onpointerdown = move;
-  svg.onpointerleave = () => {
+  svg.onpointerleave = (e) => {
+    if (e.pointerType === "touch") return; // keep a tapped day showing on phones
     cursor.setAttribute("visibility", "hidden");
     dot.setAttribute("visibility", "hidden");
+    onHover(TODAY);
   };
+  onHover(TODAY);
 }
 
 // ---------- render ----------
@@ -118,13 +171,16 @@ function render() {
   const c = climate;
   if (!c) return;
   const { days, months, best, place } = c;
+  const avg = average(days.score);
 
   $("place").textContent = place.city ? `${place.city}, ${place.state}` : `Zip ${c.zip}`;
-  $("heroScore").textContent = best.score;
+  $("heroScore").textContent = avg;
+  $("heroScoreLabel").textContent = `Year-round average nice weather score · ${band(avg)}`;
   $("heroBest").textContent = best.start === best.end
-    ? `Best around ${dayName(best.peak)}`
-    : `Best from ${dayName(best.start)} to ${dayName(best.end)}`;
-  $("heroNote").textContent = `Peak nice weather score, 0 to 100 · average of ${c.years[0]} to ${c.years[1]}`;
+    ? `Best around ${dayName(best.peak)}, peaking at ${best.score}`
+    : `Best from ${dayName(best.start)} to ${dayName(best.end)}, peaking at ${best.score}`;
+  $("heroNote").textContent = `Average of ${c.years[0]} to ${c.years[1]}, scored 0 to 100`;
+  updateSaveButton();
 
   // Nice weather score
   const ranked = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.score - a.score);
@@ -137,17 +193,16 @@ function render() {
     values: days.score, min: 0, max: 100, height: 200, kind: "bars",
     color: (v) => BAND_COLORS[band(v)],
   }, (i) => {
-    selectedDay = i;
     showBreakdown(i);
     $("scoreReadout").textContent =
-      `${dayName(i)}: ${days.score[i]} (${band(days.score[i])}) · ` +
+      `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${days.score[i]} (${band(days.score[i])}) · ` +
       `${fmt.temp(days.hi[i])}° / ${fmt.temp(days.lo[i])}° · ${days.wet[i]}% chance of rain · ` +
       `${days.cloud[i]}% cloud · ${fmt.wind(days.wind[i])} ${fmt.windUnit()} wind`;
   });
 
-  showBreakdown(selectedDay ?? best.peak);
+  renderToday();
 
-  // Temperature: Apple-style range bars per month
+  // Temperature: Apple-style range bars per month, today's typical high marked in this month's row
   const lows = months.map((m) => m.lo);
   const highs = months.map((m) => m.hi);
   const min = Math.min(...lows) - 2;
@@ -155,23 +210,30 @@ function render() {
   $("tempRows").innerHTML = months.map((m, i) => {
     const left = ((m.lo - min) / (max - min)) * 100;
     const width = ((m.hi - m.lo) / (max - min)) * 100;
-    return `<div class="temp-row"><span>${MONTHS[i].slice(0, 3)}</span>` +
+    const todayDot = i === THIS_MONTH
+      ? `<span class="now-dot" style="left:${((days.hi[TODAY] - min) / (max - min)) * 100}%" title="Today's typical high"></span>`
+      : "";
+    return `<div class="temp-row${i === THIS_MONTH ? " current" : ""}"><span>${i === THIS_MONTH ? "Now" : MONTHS[i].slice(0, 3)}</span>` +
       `<span class="lo">${fmt.temp(m.lo)}°</span>` +
-      `<div class="track"><div style="left:${left}%;width:${width}%;background:linear-gradient(90deg,${tempColor(m.lo)},${tempColor(m.hi)})"></div></div>` +
+      `<div class="track"><div style="left:${left}%;width:${width}%;background:linear-gradient(90deg,${tempColor(m.lo)},${tempColor(m.hi)})"></div>${todayDot}</div>` +
       `<span class="hi">${fmt.temp(m.hi)}°</span></div>`;
   }).join("");
 
-  // Precipitation
+  // Precipitation: average monthly totals
   $("precipBig").innerHTML = `${fmt.precip(c.year.precip, 1)} <small>per year</small>`;
-  $("wetThreshold").textContent = units === "us" ? "0.04″" : "1 mm";
-  const wetMax = Math.max(60, ...months.map((m) => m.wet));
+  const precipMax = Math.max(...months.map((m) => m.precip)) || 1;
   $("precipChart").innerHTML = months.map((m, i) =>
-    `<div><span>${m.wet}%</span><div class="bar" style="height:${Math.max(2, (m.wet / wetMax) * 120)}px" title="${MONTHS[i]}: ${fmt.precip(m.precip)}"></div><span class="m">${MONTHS[i][0]}</span></div>`
+    `<div class="${i === THIS_MONTH ? "current" : ""}" title="${MONTHS[i]}: ${fmt.precip(m.precip)}, wet ${m.wet}% of days">` +
+    `<span>${units === "us" ? (m.precip / 25.4).toFixed(1) : Math.round(m.precip)}</span>` +
+    `<div class="bar" style="height:${Math.max(2, (m.precip / precipMax) * 120)}px"></div>` +
+    `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`
   ).join("");
+  $("precipUnit").textContent = units === "us" ? "inches" : "millimeters";
   const byRain = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.precip - a.precip);
   const dry = byRain[11];
   $("precipNote").textContent =
-    `Wettest: ${MONTHS[byRain[0].i]}, ${fmt.precip(byRain[0].precip)}. Driest: ${MONTHS[dry.i]}, ${fmt.precip(dry.precip)}.`;
+    `Wettest: ${MONTHS[byRain[0].i]}, ${fmt.precip(byRain[0].precip)}. Driest: ${MONTHS[dry.i]}, ${fmt.precip(dry.precip)}. ` +
+    `In ${MONTHS[THIS_MONTH]}, ${months[THIS_MONTH].wet}% of days are wet.`;
 
   // Humidity: dew point over comfort bands (bands are defined in °F)
   const toUnit = (f) => (units === "us" ? f : ((f - 32) * 5) / 9);
@@ -184,38 +246,61 @@ function render() {
     label: "Average dew point for each day of the year",
     values: dewShown, min: toUnit(10), max: toUnit(80), height: 150, kind: "line",
     bands: [
-      { from: toUnit(55), to: toUnit(60), color: "rgba(159,224,201,0.18)" },
-      { from: toUnit(60), to: toUnit(65), color: "rgba(255,210,122,0.18)" },
-      { from: toUnit(65), to: toUnit(70), color: "rgba(255,176,79,0.22)" },
-      { from: toUnit(70), to: toUnit(80), color: "rgba(255,122,82,0.26)" },
+      { from: toUnit(10), to: toUnit(55), label: "Dry" },
+      { from: toUnit(55), to: toUnit(60), color: "rgba(159,224,201,0.18)", label: "Comfortable" },
+      { from: toUnit(60), to: toUnit(65), color: "rgba(255,210,122,0.18)", label: "Humid" },
+      { from: toUnit(65), to: toUnit(70), color: "rgba(255,176,79,0.22)", label: "Muggy" },
+      { from: toUnit(70), to: toUnit(80), color: "rgba(255,122,82,0.26)", label: "Oppressive" },
     ],
   }, (i) => {
-    const f = fmt.tempF(days.dew[i]);
-    const feel = f < 55 ? "dry" : f < 60 ? "comfortable" : f < 65 ? "humid" : f < 70 ? "muggy" : "oppressive";
-    $("humReadout").textContent = `${dayName(i)}: dew point ${fmt.temp(days.dew[i])}${fmt.deg()}, ${feel} · ${days.rh[i]}% relative humidity`;
+    $("humReadout").textContent =
+      `${i === TODAY ? "Today, " : ""}${dayName(i)}: dew point ${fmt.temp(days.dew[i])}${fmt.deg()}, ${dewFeel(days.dew[i])} · ${days.rh[i]}% relative humidity`;
   });
 
-  // Wind
+  // Wind, with category bands
   const windy = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.wind - a.wind)[0];
   $("windBig").innerHTML = `${fmt.wind(c.year.wind)} <small>${fmt.windUnit()} average</small>`;
   $("windSummary").textContent = `Windiest in ${MONTHS[windy.i]}`;
-  const windVals = days.wind.map(fmt.wind);
+  const toWind = (mph) => (units === "us" ? mph : mph * 1.609344);
+  const windShown = days.wind.map((kmh) => (units === "us" ? kmhToMph(kmh) : kmh));
+  const windTop = Math.max(toWind(13), ...windShown.map((v) => v * 1.15));
   dailyChart($("windChart"), {
     label: "Average wind speed for each day of the year",
-    values: days.wind.map((k) => (units === "us" ? k / 1.609344 : k)),
-    min: 0, max: Math.max(...windVals) * 1.25 || 1, height: 110, kind: "line",
-  }, (i) => { $("windReadout").textContent = `${dayName(i)}: ${fmt.wind(days.wind[i])} ${fmt.windUnit()}`; });
-  $("windReadout").textContent = "";
+    values: windShown, min: 0, max: windTop, height: 150, kind: "line",
+    bands: WIND_BANDS.map((b) => ({ from: toWind(b.from), to: toWind(b.to), label: b.label })),
+  }, (i) => {
+    $("windReadout").textContent =
+      `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${fmt.wind(days.wind[i])} ${fmt.windUnit()}, ${windFeel(days.wind[i])}`;
+  });
 
-  // Clouds
+  // Clouds, with category bands
   const clearest = months.map((m, i) => ({ ...m, i })).sort((a, b) => a.cloud - b.cloud)[0];
   $("cloudBig").innerHTML = `${clearest.cloud}% <small>in ${MONTHS[clearest.i]}</small>`;
   $("cloudSummary").textContent = `Clearest in ${MONTHS[clearest.i]}`;
   dailyChart($("cloudChart"), {
     label: "Average cloud cover for each day of the year",
-    values: days.cloud, min: 0, max: 100, height: 110, kind: "line",
-  }, (i) => { $("cloudReadout").textContent = `${dayName(i)}: ${days.cloud[i]}% cloud cover`; });
-  $("cloudReadout").textContent = "";
+    values: days.cloud, min: 0, max: 100, height: 150, kind: "line",
+    bands: CLOUD_BANDS,
+  }, (i) => {
+    $("cloudReadout").textContent = `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${days.cloud[i]}% cloud cover, ${cloudFeel(days.cloud[i])}`;
+  });
+}
+
+// "Today" card: what a typical day like today is like here.
+function renderToday() {
+  const { days } = climate;
+  const i = TODAY;
+  $("todayTitle").textContent = `Today, ${dayName(i)} · a typical day`;
+  $("todayScore").innerHTML = `${days.score[i]} <small>${band(days.score[i])}</small>`;
+  const items = [
+    ["High / low", `${fmt.temp(days.hi[i])}° / ${fmt.temp(days.lo[i])}°`],
+    ["Feels like", `${fmt.temp(days.feels[i])}° at the warmest`],
+    ["Chance of rain", `${days.wet[i]}%`],
+    ["Humidity", `dew point ${fmt.temp(days.dew[i])}°, ${dewFeel(days.dew[i])}`],
+    ["Wind", `${fmt.wind(days.wind[i])} ${fmt.windUnit()}, ${windFeel(days.wind[i])}`],
+    ["Clouds", `${days.cloud[i]}%, ${cloudFeel(days.cloud[i])}`],
+  ];
+  $("todayList").innerHTML = items.map(([key, v]) => `<div><dt>${key}</dt><dd>${esc(v)}</dd></div>`).join("");
 }
 
 // Why a day scores what it does: each factor's points out of its weight.
@@ -228,15 +313,14 @@ function showBreakdown(i) {
     cloudPct: days.cloud[i],
     windMph: kmhToMph(days.wind[i]),
   });
-  const f = fmt.tempF(days.dew[i]);
   const rows = [
     ["temperature", "Temperature", `feels like ${fmt.temp(days.feels[i])}° at the warmest`],
     ["rain", "Rain", `${days.wet[i]}% chance of a wet day`],
-    ["humidity", "Humidity", `dew point ${fmt.temp(days.dew[i])}°, ${f < 55 ? "dry" : f < 60 ? "comfortable" : f < 65 ? "humid" : f < 70 ? "muggy" : "oppressive"}`],
+    ["humidity", "Humidity", `dew point ${fmt.temp(days.dew[i])}°, ${dewFeel(days.dew[i])}`],
     ["clouds", "Clouds", `${days.cloud[i]}% cloud cover`],
     ["wind", "Wind", `${fmt.wind(days.wind[i])} ${fmt.windUnit()} average`],
   ];
-  $("whyTitle").textContent = `Why ${dayName(i)} scores ${days.score[i]}`;
+  $("whyTitle").textContent = `Why ${i === TODAY ? `today (${dayName(i)})` : dayName(i)} scores ${days.score[i]}`;
   $("whyRows").innerHTML = rows.map(([key, name, value]) => {
     const max = WEIGHTS[key] * 10;
     const got = pts[key];
@@ -245,6 +329,97 @@ function showBreakdown(i) {
       `<span class="pts">${Math.round(got)} of ${max}</span></div>`;
   }).join("");
 }
+
+// ---------- saved places, ranked by average score (kept in this browser) ----------
+function loadSaved() {
+  try {
+    const list = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((p) => p && /^\d{5}$/.test(p.zip) && Number.isFinite(p.avg)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function storeSaved(list) {
+  localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+  renderSaved();
+}
+
+function summary(c) {
+  return {
+    zip: c.zip,
+    city: c.place.city || "",
+    state: c.place.state || "",
+    avg: average(c.days.score),
+    peak: c.best.score,
+    bestStart: c.best.start,
+    bestEnd: c.best.end,
+  };
+}
+
+const isSaved = (zip) => loadSaved().some((p) => p.zip === zip);
+
+function updateSaveButton() {
+  const saved = Boolean(climate && isSaved(climate.zip));
+  const btn = $("saveBtn");
+  btn.setAttribute("aria-pressed", String(saved));
+  btn.querySelector("span").textContent = saved ? "Saved" : "Save";
+}
+
+function toggleSave() {
+  if (!climate) return;
+  const list = loadSaved();
+  const at = list.findIndex((p) => p.zip === climate.zip);
+  if (at >= 0) list.splice(at, 1);
+  else list.push(summary(climate));
+  storeSaved(list);
+  updateSaveButton();
+}
+
+// Keep a saved place's numbers fresh whenever it's viewed.
+function refreshSaved(c) {
+  const list = loadSaved();
+  const at = list.findIndex((p) => p.zip === c.zip);
+  if (at >= 0) {
+    list[at] = summary(c);
+    localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+  }
+}
+
+function renderSaved() {
+  const list = loadSaved().sort((a, b) => b.avg - a.avg || b.peak - a.peak);
+  $("saved").hidden = list.length === 0;
+  if (!list.length) return;
+  $("savedCount").textContent = list.length === 1 ? "1 place" : `${list.length} places`;
+  $("savedList").innerHTML = list.map((p, n) => {
+    const name = p.city ? `${p.city}, ${p.state}` : `Zip ${p.zip}`;
+    const current = climate && climate.zip === p.zip ? " current" : "";
+    return `<li class="saved-row${current}">` +
+      `<span class="rank">${n + 1}</span>` +
+      `<a href="?zip=${p.zip}" data-zip="${p.zip}" class="saved-name"><strong>${esc(name)}</strong>` +
+      `<span>${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}</span></a>` +
+      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.avg}%;background:${BAND_COLORS[band(p.avg)]}"></span></span>` +
+      `<span class="saved-score" aria-label="Average score ${p.avg}">${p.avg}</span>` +
+      `<button type="button" class="remove" data-remove="${p.zip}" aria-label="Remove ${esc(name)}">` +
+      `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
+      `</li>`;
+  }).join("");
+}
+
+$("savedList").addEventListener("click", (e) => {
+  const remove = e.target.closest("[data-remove]");
+  if (remove) {
+    storeSaved(loadSaved().filter((p) => p.zip !== remove.dataset.remove));
+    updateSaveButton();
+    return;
+  }
+  const link = e.target.closest("[data-zip]");
+  if (link && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    go(link.dataset.zip);
+  }
+});
+$("saveBtn").addEventListener("click", toggleSave);
 
 // ---------- loading ----------
 function showStatus(text, canRetry) {
@@ -255,7 +430,6 @@ function showStatus(text, canRetry) {
 
 async function load(zip) {
   lastZip = zip;
-  selectedDay = null;
   $("welcome").hidden = true;
   $("results").hidden = true;
   $("skeleton").hidden = false;
@@ -277,16 +451,26 @@ async function load(zip) {
     $("skeleton").hidden = true;
     $("results").hidden = false;
     document.title = `${body.place.city ? `${body.place.city}, ${body.place.state}` : zip} weather all year · WeatherHub`;
+    refreshSaved(body);
     render();
+    renderSaved();
   } catch (err) {
     if (zip !== lastZip) return;
     climate = null;
     $("skeleton").hidden = true;
     showStatus(err.message, Boolean(err.retry));
+    renderSaved();
   }
 }
 
 $("retry").addEventListener("click", () => load(lastZip));
+
+function go(zip) {
+  $("zip").value = zip;
+  history.pushState(null, "", `?zip=${zip}`);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  load(zip);
+}
 
 function setUnits(next) {
   units = next;
@@ -302,8 +486,7 @@ $("search").addEventListener("submit", (e) => {
     showStatus("Enter a 5-digit US zip code.", false);
     return;
   }
-  history.pushState(null, "", `?zip=${zip}`);
-  load(zip);
+  go(zip);
 });
 
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
@@ -320,6 +503,7 @@ function fromUrl() {
     $("status").hidden = true;
     $("welcome").hidden = false;
     document.title = "WeatherHub: what the weather is like all year, by zip code";
+    renderSaved();
   }
 }
 

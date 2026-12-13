@@ -82,7 +82,16 @@ a:hover { color: #dbe8ff; }
 
 .hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0 8px; }
 .hero h1 { font-size: 34px; font-weight: 500; margin: 0; }
+.hero-title { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.save {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.4); background: none; color: #fff; font: 600 14px Inter, sans-serif; cursor: pointer;
+}
+.save svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.save[aria-pressed="true"] { background: #fff; color: #1d3d6e; }
+.save[aria-pressed="true"] svg { fill: currentColor; }
 .hero-score { font-size: 88px; font-weight: 300; line-height: 1; }
+.hero-label { font-size: 15px; font-weight: 500; }
 .hero-best { font-size: 18px; font-weight: 500; }
 .hero-note { font-size: 15px; color: var(--muted); }
 
@@ -107,6 +116,39 @@ a:hover { color: #dbe8ff; }
 .chart { position: relative; touch-action: pan-y; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart text { fill: rgba(255, 255, 255, 0.82); font-family: Inter, sans-serif; }
+.chart text.ylabel { fill: rgba(255, 255, 255, 0.9); paint-order: stroke; stroke: rgba(29, 61, 110, 0.55); stroke-width: 3px; }
+.chart text.today { fill: #fff; }
+
+.today-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 4px 0 0; }
+.today-list div { border-top: 1px solid rgba(255, 255, 255, 0.14); padding-top: 8px; }
+.today-list dt { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.today-list dd { margin: 2px 0 0; font-size: 16px; font-weight: 500; }
+
+.temp-row.current { background: rgba(255, 255, 255, 0.1); border-radius: 8px; margin: 0 -8px; padding: 0 8px; font-weight: 600; }
+.now-dot {
+  position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  background: #fff; border: 2px solid #1d3d6e; box-sizing: border-box;
+}
+.month-bars > .current .bar { background: #fff; }
+.month-bars > .current { font-weight: 700; }
+
+.saved { display: flex; flex-direction: column; }
+.saved-list { list-style: none; margin: 0; padding: 0; }
+.saved-row {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(60px, 200px) 40px 44px; gap: 12px; align-items: center;
+  min-height: 56px; border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.saved-row.current { background: rgba(255, 255, 255, 0.08); border-radius: 10px; }
+.saved-row .rank { text-align: center; font-weight: 700; color: var(--muted); }
+.saved-name { text-decoration: none; display: flex; flex-direction: column; min-width: 0; padding: 6px 0; }
+.saved-name strong { font-size: 16px; }
+.saved-name span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.saved-bar { height: 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.18); overflow: hidden; }
+.saved-bar span { display: block; height: 100%; border-radius: 4px; }
+.saved-score { font-size: 20px; font-weight: 600; text-align: right; }
+.remove { width: 44px; height: 44px; border: none; background: none; color: var(--muted); cursor: pointer; border-radius: 22px; }
+.remove:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.remove svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; padding: 0; margin: 12px 0 0; font-size: 13px; }
 .legend li { display: flex; align-items: center; gap: 6px; }
@@ -144,6 +186,9 @@ a:hover { color: #dbe8ff; }
   .search input { flex: 1; width: auto; min-width: 0; }
   .card { padding: 16px; border-radius: 18px; }
   .why-row { grid-template-columns: minmax(0, 1fr) 64px 62px; gap: 10px; }
+  .saved-row { grid-template-columns: 22px minmax(0, 1fr) 36px 44px; gap: 8px; }
+  .saved-bar { display: none; }
+  .today-list dd { font-size: 15px; }
   .month-bars { gap: 3px; }
   .month-bars > div { font-size: 10px; }
 }
