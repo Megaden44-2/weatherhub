@@ -271,7 +271,8 @@ const yearLines = (...series) => series.filter(Boolean).flatMap((values) => [
   { values, color: YEAR_COLOR, width: 2.5 },
 ]);
 const yearText = (key, i, show) => {
-  const v = compare && recent?.days?.[key]?.[i];
+  if (!compare) return "";
+  const v = recent?.days?.[key]?.[i];
   return v == null ? "" : ` · ${THIS_YEAR}: ${show(v)}`;
 };
 
