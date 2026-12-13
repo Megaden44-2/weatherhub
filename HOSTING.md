@@ -18,6 +18,7 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
    Each first lookup costs about 260 Open-Meteo calls (it bills ~1 call per 2 weeks of history), and
    the free tier allows 10,000 a day and 600 a minute. KV stores each ~25 km grid cell forever, so
    every zip code in that cell after the first is free.
+   Pull request previews use a separate namespace, `weatherhub-climate-preview`, set under `previews`.
 
 ## Day to day
 
