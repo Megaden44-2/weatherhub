@@ -1,4 +1,4 @@
-import { band, factorPoints, WEIGHTS, cToF, kmhToMph } from "./score.js?v=3";
+import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=4";
 
 // WeatherHub front end: looks up /api/climate?zip=… and draws the widgets.
 // The API returns metric values; everything shown is converted here for the °F/°C toggle.
@@ -16,6 +16,58 @@ let lastZip = "";
 let recent = null; // this year so far, from /api/recent
 let compare = localStorage.getItem("compare") === "on";
 const THIS_YEAR = new Date().getFullYear();
+
+// ---------- personalized score ----------
+const PREFS_KEY = "prefs";
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
+    return p && typeof p === "object" ? p : null;
+  } catch {
+    return null;
+  }
+}
+let prefs = loadPrefs();
+let scorer = makeScorer(prefs);
+let personal = !isDefaultPrefs(prefs);
+const onProfileChange = []; // the accounts code listens here to save changes to the account
+
+function setPrefs(next, { save = true } = {}) {
+  prefs = next && !isDefaultPrefs(next) ? next : null;
+  if (prefs) localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  else localStorage.removeItem(PREFS_KEY);
+  scorer = makeScorer(prefs);
+  personal = Boolean(prefs);
+  viewCache = new WeakMap();
+  render();
+  renderSaved();
+  if (save) onProfileChange.forEach((f) => f());
+  if ($("prefsDlg").open) $("prefsNote").textContent = personal ? `Saved ${account ? "to your account" : "in this browser"}.` : "These are the standard settings.";
+}
+
+// The scored view of a climate: the API's standard scores, or recomputed with your preferences.
+let viewCache = new WeakMap();
+const dayInputs = (d, i) => ({
+  feelsF: cToF(d.feels[i]),
+  dewF: cToF(d.dew[i]),
+  wetPct: d.wet[i],
+  cloudPct: d.cloud[i],
+  windMph: kmhToMph(d.wind[i]),
+});
+function scoredView(c) {
+  if (!personal) return c;
+  let v = viewCache.get(c);
+  if (v) return v;
+  const score = c.days.score.map((_, i) => scorer.score(dayInputs(c.days, i)));
+  const months = c.months.map((m, k) => {
+    const from = MONTH_START[k];
+    const slice = score.slice(from, from + MONTH_DAYS[k]);
+    return { ...m, score: Math.round(slice.reduce((a, b) => a + b, 0) / slice.length) };
+  });
+  v = { ...c, days: { ...c.days, score }, months, best: bestStretch(score) };
+  viewCache.set(c, v);
+  return v;
+}
 
 // Today's position on the 365-day calendar the API uses (Feb 29 counts as Feb 28).
 const now = new Date();
@@ -223,6 +275,14 @@ const yearText = (key, i, show) => {
   return v == null ? "" : ` · ${THIS_YEAR}: ${show(v)}`;
 };
 
+// This year's daily scores: the API's, or recomputed from this year's 7-day averages with your preferences.
+function yearScores() {
+  const r = compare && recent?.days?.score?.length ? recent.days : null;
+  if (!r) return null;
+  if (!personal || !r.feels) return r.score;
+  return r.score.map((s, i) => (s == null || r.feels[i] == null ? null : scorer.score(dayInputs(r, i))));
+}
+
 // Normal count of days in each band from Jan 1 through day index `last`.
 function normalToDate(counts, last) {
   const out = { great: 0, nice: 0, fair: 0, poor: 0 };
@@ -237,13 +297,16 @@ function normalToDate(counts, last) {
 function render() {
   const c = climate;
   if (!c) return;
-  const { days, months, best, place } = c;
+  const { days, months, best } = scoredView(c);
+  const { place } = c;
   const avg = average(days.score);
   renderCompare();
 
   $("place").textContent = place.city ? `${place.city}, ${place.state}` : `Zip ${c.zip}`;
   $("heroScore").textContent = avg;
-  $("heroScoreLabel").textContent = `Year-round average nice weather score · ${band(avg)}`;
+  $("heroScoreLabel").innerHTML = `Year-round average nice weather score · ${band(avg)}` +
+    (personal ? ` <span class="hero-tag">Personalized</span>` : "");
+  $("scoreLabel").textContent = personal ? "Your nice weather score" : "Nice weather score";
   $("heroBest").textContent = best.start === best.end
     ? `Best around ${dayName(best.peak)}, peaking at ${best.score}`
     : `Best from ${dayName(best.start)} to ${dayName(best.end)}, peaking at ${best.score}`;
@@ -260,14 +323,14 @@ function render() {
     label: "Nice weather score for each day of the year",
     values: days.score, min: 0, max: 100, height: 200, kind: "bars",
     color: (v) => BAND_COLORS[band(v)],
-    overlay: yearLines(thisYear("score")),
+    overlay: yearLines(yearScores()),
   }, (i) => {
     showBreakdown(i);
     $("scoreReadout").textContent =
       `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${days.score[i]} (${band(days.score[i])}) · ` +
       `${fmt.temp(days.hi[i])}° / ${fmt.temp(days.lo[i])}° · ${days.wet[i]}% chance of rain · ` +
       `${days.cloud[i]}% cloud · ${fmt.wind(days.wind[i])} ${fmt.windUnit()} wind` +
-      yearText("score", i, (v) => `scored ${v} (7-day average)`);
+      (yearScores()?.[i] != null ? ` · ${THIS_YEAR}: scored ${yearScores()[i]} (7-day average)` : "");
   });
 
   renderToday();
@@ -415,7 +478,8 @@ function renderCounts() {
       `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
   }).join("");
   const best = counts.months.map((m, i) => ({ n: m.great + m.nice, i })).sort((a, b) => b.n - a.n)[0];
-  let note = `Most nice days in ${MONTHS[best.i]}, about ${Math.round(best.n)}. Numbers above the bars are nice or great days.`;
+  let note = `Most nice days in ${MONTHS[best.i]}, about ${Math.round(best.n)}. Numbers above the bars are nice or great days.` +
+    (personal ? " Counted with the standard score." : "");
   if (compare && recent?.counts && recent.through) {
     const last = dayIndexOf(recent.through);
     const normal = normalToDate(counts, last);
@@ -522,7 +586,7 @@ function renderSnowUv() {
 
 // "Today" card: what a typical day like today is like here.
 function renderToday() {
-  const { days } = climate;
+  const { days } = scoredView(climate);
   const i = TODAY;
   $("todayTitle").textContent = `Today, ${dayName(i)} · a typical day`;
   $("todayScore").innerHTML = `${days.score[i]} <small>${band(days.score[i])}</small>`;
@@ -541,14 +605,8 @@ function renderToday() {
 
 // Why a day scores what it does: each factor's points out of its weight.
 function showBreakdown(i) {
-  const { days } = climate;
-  const pts = factorPoints({
-    feelsF: cToF(days.feels[i]),
-    dewF: cToF(days.dew[i]),
-    wetPct: days.wet[i],
-    cloudPct: days.cloud[i],
-    windMph: kmhToMph(days.wind[i]),
-  });
+  const { days } = scoredView(climate);
+  const pts = scorer.points(dayInputs(days, i));
   const rows = [
     ["temperature", "Temperature", `feels like ${fmt.temp(days.feels[i])}° at the warmest`],
     ["rain", "Rain", `${days.wet[i]}% chance of a wet day`],
@@ -558,10 +616,10 @@ function showBreakdown(i) {
   ];
   $("whyTitle").textContent = `Why ${i === TODAY ? `today (${dayName(i)})` : dayName(i)} scores ${days.score[i]}`;
   $("whyRows").innerHTML = rows.map(([key, name, value]) => {
-    const max = WEIGHTS[key] * 10;
+    const max = Math.round(scorer.weights[key] * 10);
     const got = pts[key];
     return `<div class="why-row"><span><strong>${name}</strong><span class="val">${esc(value)}</span></span>` +
-      `<div class="why-bar" role="img" aria-label="${Math.round(got)} of ${max} points"><div style="width:${(got / max) * 100}%"></div></div>` +
+      `<div class="why-bar" role="img" aria-label="${Math.round(got)} of ${max} points"><div style="width:${max ? (got / max) * 100 : 0}%"></div></div>` +
       `<span class="pts">${Math.round(got)} of ${max}</span></div>`;
   }).join("");
 }
@@ -579,6 +637,48 @@ function loadSaved() {
 function storeSaved(list) {
   localStorage.setItem(SAVED_KEY, JSON.stringify(list));
   renderSaved();
+  onProfileChange.forEach((f) => f());
+}
+
+// Climates already loaded this visit, so saved places can be re-ranked with your preferences.
+const loaded = new Map();
+let fetching = false;
+async function fetchClimate(zip) {
+  if (loaded.has(zip)) return loaded.get(zip);
+  const res = await fetch(`/api/climate?zip=${zip}`);
+  if (!res.ok) throw new Error(String(res.status));
+  const c = await res.json();
+  loaded.set(zip, c);
+  return c;
+}
+// Fetch saved places this visit hasn't loaded yet, one at a time, then re-rank.
+async function fillSaved() {
+  if (fetching || !personal) return;
+  fetching = true;
+  try {
+    for (const p of loadSaved()) {
+      if (!personal) break;
+      if (loaded.has(p.zip)) continue;
+      try {
+        await fetchClimate(p.zip);
+      } catch {
+        loaded.set(p.zip, null);
+      }
+      renderSaved();
+    }
+  } finally {
+    fetching = false;
+  }
+}
+
+// What a place shows in the list: its standard numbers, or yours once its climate is loaded.
+function shownPlace(p) {
+  if (!personal) return { ...p, score: p.avg };
+  const c = loaded.get(p.zip);
+  if (c === null) return { ...p, score: p.avg }; // couldn't load it: fall back to the standard score
+  if (!c) return { ...p, score: null };
+  const v = scoredView(c);
+  return { ...p, score: average(v.days.score), bestStart: v.best.start, bestEnd: v.best.end, peak: v.best.score };
 }
 
 function summary(c) {
@@ -623,7 +723,13 @@ function refreshSaved(c) {
 }
 
 function renderSaved() {
-  const list = loadSaved().sort((a, b) => b.avg - a.avg || b.peak - a.peak);
+  const list = loadSaved().map(shownPlace)
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.peak - a.peak);
+  $("savedHint").textContent = personal
+    ? "Ranked by your personalized year-round average. Tap a place to open it."
+    : "Ranked by year-round average score. Tap a place to open it.";
+  $("prefsSummary").textContent = personal ? "Your score is personalized · Edit" : "Personalize your score";
+  if (personal && list.some((p) => p.score == null && !loaded.has(p.zip))) fillSaved();
   $("placesCount").hidden = list.length === 0;
   $("placesCount").textContent = list.length;
   $("savedEmpty").hidden = list.length > 0;
@@ -635,8 +741,8 @@ function renderSaved() {
       `<span class="rank">${n + 1}</span>` +
       `<div class="saved-main"><a href="?zip=${p.zip}" data-zip="${p.zip}" class="saved-name"><strong>${esc(name)}</strong>` +
       `<span>${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}</span></a>` +
-      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.avg}%;background:${BAND_COLORS[band(p.avg)]}"></span></span></div>` +
-      `<span class="saved-score" aria-label="Average score ${p.avg}">${p.avg}</span>` +
+      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score ?? 0}%;background:${BAND_COLORS[band(p.score ?? 0)]}"></span></span></div>` +
+      `<span class="saved-score" aria-label="Average score ${p.score ?? "loading"}">${p.score ?? "…"}</span>` +
       `<button type="button" class="remove" data-remove="${p.zip}" aria-label="Remove ${esc(name)}">` +
       `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
       `</li>`;
@@ -703,6 +809,7 @@ async function load(zip) {
     }
     if (zip !== lastZip) return; // a newer search started meanwhile
     climate = body;
+    loaded.set(zip, body);
     $("status").hidden = true;
     $("skeleton").hidden = true;
     $("results").hidden = false;
@@ -731,11 +838,13 @@ function go(zip) {
   load(zip);
 }
 
-function setUnits(next) {
+function setUnits(next, { save = true } = {}) {
+  const changed = next !== units;
   units = next;
   localStorage.setItem("units", units);
   document.querySelectorAll(".units button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.units === units)));
   render();
+  if (save && changed) onProfileChange.forEach((f) => f());
 }
 
 $("search").addEventListener("submit", (e) => {
@@ -772,5 +881,245 @@ window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(render, 150);
 });
-setUnits(units);
+// ---------- Personalize dialog ----------
+const FACTORS = [
+  ["temperature", "Temperature"],
+  ["rain", "Staying dry"],
+  ["humidity", "Low humidity"],
+  ["clouds", "Sunshine"],
+  ["wind", "Calm wind"],
+];
+const prefsDlg = $("prefsDlg");
+// Slider values are the raw weights you set (0 to 10); the score uses them as shares of the total.
+function rawWeights() {
+  return { ...DEFAULT_PREFS.weights, ...(prefs?.weights || {}) };
+}
+function fillPrefs() {
+  const raw = rawWeights();
+  const { weights } = normalizePrefs(prefs);
+  $("prefsWeights").innerHTML = FACTORS.map(([key, name]) =>
+    `<label class="weight-row"><span>${name}</span>` +
+    `<input type="range" min="0" max="10" step="0.5" value="${raw[key]}" data-weight="${key}" aria-describedby="w-${key}">` +
+    `<output id="w-${key}">${Math.round(weights[key] * 10)}%</output></label>`
+  ).join("");
+  const p = normalizePrefs(prefs);
+  const toShown = (f) => Math.round(units === "us" ? f : ((f - 32) * 5) / 9);
+  $("idealLo").value = toShown(p.idealLoF);
+  $("idealHi").value = toShown(p.idealHiF);
+  $("idealUnit").textContent = fmt.deg();
+  $("prefsNote").textContent = personal ? `Saved ${account ? "to your account" : "in this browser"}.` : "These are the standard settings.";
+}
+function readPrefs() {
+  const weights = {};
+  prefsDlg.querySelectorAll("[data-weight]").forEach((el) => { weights[el.dataset.weight] = Number(el.value); });
+  const toF = (v) => (units === "us" ? v : (v * 9) / 5 + 32);
+  let lo = Number($("idealLo").value);
+  let hi = Number($("idealHi").value);
+  const next = { weights };
+  if (Number.isFinite(lo) && Number.isFinite(hi) && $("idealLo").value !== "" && $("idealHi").value !== "") {
+    if (lo > hi) [lo, hi] = [hi, lo];
+    next.idealLoF = Math.round(toF(lo));
+    next.idealHiF = Math.round(toF(hi));
+  }
+  return next;
+}
+let prefsTimer;
+prefsDlg.addEventListener("input", (e) => {
+  const next = readPrefs();
+  const { weights } = normalizePrefs(next);
+  prefsDlg.querySelectorAll("[data-weight]").forEach((el) => {
+    $(`w-${el.dataset.weight}`).textContent = `${Math.round(weights[el.dataset.weight] * 10)}%`;
+  });
+  clearTimeout(prefsTimer);
+  prefsTimer = setTimeout(() => setPrefs(next), e.target.type === "number" ? 400 : 120);
+});
+$("prefsReset").addEventListener("click", () => {
+  setPrefs(null);
+  fillPrefs();
+});
+document.querySelectorAll("[data-open-prefs]").forEach((b) => b.addEventListener("click", () => {
+  fillPrefs();
+  prefsDlg.showModal();
+}));
+prefsDlg.addEventListener("close", () => {
+  clearTimeout(prefsTimer);
+  const next = readPrefs();
+  if (JSON.stringify(next) !== JSON.stringify(prefs || {}) && !(isDefaultPrefs(next) && !prefs)) setPrefs(next);
+});
+
+// ---------- Accounts (same approach as stackUp: email and password, profile saved in D1) ----------
+// The profile is your saved places, score settings and units. Signed out, they stay in this browser.
+let account = null; // { email } when signed in
+let acctMode = "login";
+let saveTimer = null;
+const acctDlg = $("acctDlg");
+
+async function api(method, url, body) {
+  const r = await fetch("/api" + url, {
+    method,
+    credentials: "same-origin",
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    /* not our API */
+  }
+  return { status: r.status, data };
+}
+
+const profileNow = () => ({ places: loadSaved(), prefs: prefs || null, units });
+
+function accountHeader() {
+  $("accountText").textContent = account
+    ? `Signed in as ${account.email}. Your places and score settings save to your account.`
+    : "Sign in to keep your places and score settings on every device.";
+  $("accountBtn").textContent = account ? "Account" : "Sign in";
+  $("signupBtn").hidden = Boolean(account);
+}
+
+// The account's copy wins when it has anything; otherwise it starts from this browser.
+function adopt(data) {
+  account = { email: data.email };
+  const p = data.profile;
+  if (p && ((p.places && p.places.length) || p.prefs)) {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(p.places || []));
+    if (p.units) setUnits(p.units, { save: false });
+    setPrefs(p.prefs || null, { save: false });
+    updateSaveButton();
+  } else {
+    pushNow();
+  }
+  accountHeader();
+}
+
+function pushNow() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!account) return;
+  api("PUT", "/profile", { profile: profileNow() }).then((r) => {
+    if (r.status === 401) {
+      account = null;
+      accountHeader();
+    }
+  }).catch(() => {});
+}
+function pushSoon() {
+  if (!account) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(pushNow, 800);
+}
+onProfileChange.push(pushSoon);
+addEventListener("pagehide", () => { if (saveTimer) pushNow(); });
+
+const MODES = {
+  login: { title: "Sign in", go: "Sign in", email: true, pw: "Password", pwAuto: "current-password",
+    lede: "Get your saved places and score settings back on any device.",
+    sw: 'No account yet? <button type="button" class="link" data-m="signup">Create one</button>' },
+  signup: { title: "Create an account", go: "Create account", email: true, pw: "Password (8 or more characters)", pwAuto: "new-password",
+    lede: "Your saved places and score settings will be saved to this account. There is no password reset yet, so keep your password somewhere safe.",
+    sw: 'Already have an account? <button type="button" class="link" data-m="login">Sign in</button>' },
+  manage: { title: "Your account", go: "Sign out", email: false, pw: null, lede: "",
+    sw: '<button type="button" class="link" data-m="password">Change password</button> · <button type="button" class="link" data-m="delete">Delete account</button>' },
+  password: { title: "Change password", go: "Change password", email: false, pw: "Current password", pwAuto: "current-password", newPw: true,
+    lede: "Other devices will be signed out.", sw: '<button type="button" class="link" data-m="manage">Back</button>' },
+  delete: { title: "Delete account", go: "Delete my account", email: false, pw: "Password", pwAuto: "current-password", danger: true,
+    lede: "This removes your account and its saved places and settings from our server for good.",
+    sw: '<button type="button" class="link" data-m="manage">Back</button>' },
+};
+function showAcct(m) {
+  acctMode = m;
+  const c = MODES[m];
+  $("acctTitle").textContent = c.title;
+  $("acctLede").textContent = m === "manage" ? `Signed in as ${account.email}. Your places and score settings save automatically.` : c.lede;
+  $("aEmail").hidden = $("aEmailLbl").hidden = !c.email;
+  $("aPw").hidden = $("aPwLbl").hidden = !c.pw;
+  if (c.pw) {
+    $("aPwLbl").textContent = c.pw;
+    $("aPw").autocomplete = c.pwAuto;
+  }
+  $("aNewWrap").hidden = !c.newPw;
+  $("aGo").textContent = c.go;
+  $("aGo").classList.toggle("danger", Boolean(c.danger));
+  $("aGo").classList.toggle("solid", !c.danger);
+  $("aSwitch").innerHTML = c.sw;
+  $("aErr").textContent = "";
+  $("aPw").value = "";
+  $("aNew").value = "";
+  const first = c.email ? $("aEmail") : c.pw ? $("aPw") : $("aGo");
+  setTimeout(() => first.focus(), 0);
+}
+$("aSwitch").addEventListener("click", (e) => {
+  const m = e.target.dataset?.m;
+  if (m) showAcct(m);
+});
+$("accountBtn").addEventListener("click", () => {
+  showAcct(account ? "manage" : "login");
+  acctDlg.showModal();
+});
+$("signupBtn").addEventListener("click", () => {
+  showAcct("signup");
+  acctDlg.showModal();
+});
+$("aCancel").addEventListener("click", () => acctDlg.close());
+
+$("acctForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("aEmail").value.trim();
+  const pw = $("aPw").value;
+  const err = $("aErr");
+  err.textContent = "";
+  if (MODES[acctMode].email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = "Enter a valid email address."; return; }
+  if (MODES[acctMode].pw && !pw) { err.textContent = "Enter your password."; return; }
+  if ((acctMode === "signup" && pw.length < 8) || (acctMode === "password" && $("aNew").value.length < 8)) {
+    err.textContent = "Use a password of at least 8 characters.";
+    return;
+  }
+  $("aGo").disabled = true;
+  try {
+    let r;
+    if (acctMode === "login") r = await api("POST", "/login", { email, password: pw });
+    else if (acctMode === "signup") r = await api("POST", "/signup", { email, password: pw, profile: profileNow() });
+    else if (acctMode === "manage") r = await api("POST", "/logout", {});
+    else if (acctMode === "password") r = await api("POST", "/password", { password: pw, newPassword: $("aNew").value });
+    else r = await api("POST", "/delete-account", { password: pw });
+    if (r.status >= 400) {
+      err.textContent = r.data?.error || "Something went wrong. Try again.";
+      return;
+    }
+    if (acctMode === "login" || acctMode === "signup") adopt(r.data);
+    else if (acctMode === "manage" || acctMode === "delete") {
+      // Signing out on a shared computer shouldn't leave your places behind.
+      account = null;
+      clearTimeout(saveTimer);
+      if (acctMode === "manage") {
+        localStorage.removeItem(SAVED_KEY);
+        setPrefs(null, { save: false });
+        updateSaveButton();
+      }
+      accountHeader();
+    } else if (acctMode === "password") {
+      showAcct("manage");
+      $("aErr").textContent = "Password changed.";
+      return;
+    }
+    acctDlg.close();
+  } catch {
+    err.textContent = "Couldn't reach the server. Check your connection and try again.";
+  } finally {
+    $("aGo").disabled = false;
+  }
+});
+
+// Turn accounts on only when the API answers like ours does.
+api("GET", "/me").then((r) => {
+  if (r.status === 200 && r.data?.email) adopt(r.data);
+  else if (r.status === 200 && r.data && "email" in r.data) accountHeader();
+  else $("account").hidden = true;
+}).catch(() => { $("account").hidden = true; });
+
+setUnits(units, { save: false });
 fromUrl();

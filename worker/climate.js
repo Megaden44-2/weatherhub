@@ -1,9 +1,9 @@
 // Turns 10 years of daily Open-Meteo history into an average year, and scores how nice each day is.
 // Pure functions only, so they run the same in the Worker and in tests.
 
-import { SCORE_VERSION, cToF, kmhToMph, niceScore, band } from "../public/score.js";
+import { SCORE_VERSION, cToF, kmhToMph, niceScore, band, bestStretch } from "../public/score.js";
 
-export { SCORE_VERSION };
+export { SCORE_VERSION, bestStretch };
 
 // Bump when the shape of stored results changes, so cached cells are rebuilt.
 export const DATA_VERSION = 2;
@@ -217,8 +217,9 @@ export function buildRecent(daily, lat = 40, elevation = 0) {
     wind: "wind_speed_10m_mean",
     dew: "dew_point_2m_mean",
     cloud: "cloud_cover_mean",
+    feels: "apparent_temperature_max",
   };
-  const raw = { score: new Array(365).fill(null), uv: new Array(365).fill(null) };
+  const raw = { score: new Array(365).fill(null), uv: new Array(365).fill(null), wet: new Array(365).fill(null) };
   for (const key of Object.keys(fields)) raw[key] = new Array(365).fill(null);
   const precip = new Array(12).fill(0);
   const snow = new Array(12).fill(0);
@@ -235,6 +236,7 @@ export function buildRecent(daily, lat = 40, elevation = 0) {
     const s = dayScore(daily, t);
     if (s == null) return; // ERA5 runs about 5 days behind; later days come back empty
     raw.score[i] = s;
+    raw.wet[i] = daily.precipitation_sum[t] >= WET_DAY_MM ? 100 : 0;
     raw.uv[i] = uvEstimate(i, lat, elevation, daily.shortwave_radiation_sum?.[t]);
     snow[Number(date.slice(5, 7)) - 1] += daily.snowfall_sum?.[t] || 0;
     count[BAND_KEYS[band(s)]]++;
@@ -246,7 +248,7 @@ export function buildRecent(daily, lat = 40, elevation = 0) {
   });
   const days = {};
   for (const [key, arr] of Object.entries(raw)) {
-    const digits = key === "score" || key === "cloud" ? 0 : 1; // uv keeps 1 decimal
+    const digits = key === "score" || key === "cloud" || key === "wet" ? 0 : 1; // uv keeps 1 decimal
     days[key] = centered(arr.slice(0, last + 1), 7).map((v) => round(v, digits));
   }
   return {
@@ -273,26 +275,6 @@ function centered(values, window) {
     }
     return sum / n;
   });
-}
-
-// The stretch of days around the year's peak that stay within 5 points of it.
-export function bestStretch(scores) {
-  const n = scores.length;
-  let peak = 0;
-  for (let i = 1; i < n; i++) if (scores[i] > scores[peak]) peak = i;
-  const floor = scores[peak] - 5;
-  let start = peak;
-  let end = peak;
-  let steps = 0;
-  while (steps < n - 1 && scores[(start - 1 + n) % n] >= floor) {
-    start = (start - 1 + n) % n;
-    steps++;
-  }
-  while (steps < n - 1 && scores[(end + 1) % n] >= floor) {
-    end = (end + 1) % n;
-    steps++;
-  }
-  return { peak, start, end, score: scores[peak] };
 }
 
 function round(v, digits) {

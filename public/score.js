@@ -63,3 +63,70 @@ export function band(score) {
   if (score >= 40) return "Fair";
   return "Poor";
 }
+
+// The stretch of days around the year's peak that stay within 5 points of it.
+export function bestStretch(scores) {
+  const n = scores.length;
+  let peak = 0;
+  for (let i = 1; i < n; i++) if (scores[i] > scores[peak]) peak = i;
+  const floor = scores[peak] - 5;
+  let start = peak;
+  let end = peak;
+  let steps = 0;
+  while (steps < n - 1 && scores[(start - 1 + n) % n] >= floor) {
+    start = (start - 1 + n) % n;
+    steps++;
+  }
+  while (steps < n - 1 && scores[(end + 1) % n] >= floor) {
+    end = (end + 1) % n;
+    steps++;
+  }
+  return { peak, start, end, score: scores[peak] };
+}
+
+// ---------- personalized scores ----------
+// prefs: { weights: { temperature, humidity, rain, clouds, wind } (any scale, 0 = ignore),
+//          idealLoF, idealHiF (the feels-like range that rates 10) }. Missing parts use the defaults.
+// Weights are rescaled to add up to 10, so a score still runs 0 to 100.
+export const DEFAULT_PREFS = { weights: { ...WEIGHTS }, idealLoF: 68, idealHiF: 80 };
+
+export function normalizePrefs(prefs) {
+  const w = { ...WEIGHTS, ...(prefs?.weights || {}) };
+  const total = Object.values(w).reduce((a, b) => a + Math.max(0, b), 0);
+  const weights = {};
+  for (const k of Object.keys(WEIGHTS)) weights[k] = total > 0 ? (Math.max(0, w[k]) / total) * 10 : WEIGHTS[k];
+  let lo = Number(prefs?.idealLoF ?? 68);
+  let hi = Number(prefs?.idealHiF ?? 80);
+  if (!(lo <= hi)) [lo, hi] = [68, 80];
+  return { weights, idealLoF: lo, idealHiF: hi };
+}
+
+export function isDefaultPrefs(prefs) {
+  if (!prefs) return true;
+  const n = normalizePrefs(prefs);
+  return n.idealLoF === 68 && n.idealHiF === 80 &&
+    Object.keys(WEIGHTS).every((k) => Math.abs(n.weights[k] - WEIGHTS[k]) < 0.01);
+}
+
+// Temperature rating for a custom ideal range: 10 inside it, falling to 0 at 23°F below and 15°F above,
+// the same slopes as the default 68 to 80°F range.
+function tempRating(f, lo, hi) {
+  if (f >= lo && f <= hi) return 10;
+  return f < lo ? clamp10(((f - (lo - 23)) / 23) * 10) : clamp10((((hi + 15) - f) / 15) * 10);
+}
+
+export function makeScorer(prefs) {
+  const { weights, idealLoF, idealHiF } = normalizePrefs(prefs);
+  const points = ({ feelsF, dewF, wetPct, cloudPct, windMph }) => ({
+    temperature: weights.temperature * tempRating(feelsF, idealLoF, idealHiF),
+    humidity: weights.humidity * ratings.humidity(dewF),
+    rain: weights.rain * ratings.rain(wetPct),
+    clouds: weights.clouds * ratings.clouds(cloudPct),
+    wind: weights.wind * ratings.wind(windMph),
+  });
+  return {
+    weights,
+    points,
+    score: (x) => Math.round(Object.values(points(x)).reduce((a, b) => a + b, 0)),
+  };
+}
