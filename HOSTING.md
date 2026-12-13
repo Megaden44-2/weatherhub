@@ -14,8 +14,7 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
    Cloudflare creates the DNS record and certificate on deploy. If that name already has a DNS record,
    delete it first.
 
-5. Recommended: **Storage & Databases** > **KV** > **Create** a namespace named `weatherhub-climate`.
-   Copy its ID into the commented `kv_namespaces` line in `wrangler.jsonc` and uncomment it.
+5. The KV namespace `weatherhub-climate` already exists and its ID is in `wrangler.jsonc`.
    Each first lookup costs about 260 Open-Meteo calls (it bills ~1 call per 2 weeks of history), and
    the free tier allows 10,000 a day and 600 a minute. KV stores each ~25 km grid cell forever, so
    every zip code in that cell after the first is free.

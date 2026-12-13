@@ -10,9 +10,9 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
-  // Optional but recommended: a KV namespace that stores each weather grid cell's averaged year
-  // forever, so Open-Meteo is called once per cell. Create it (see HOSTING.md), then uncomment:
-  // "kv_namespaces": [{ "binding": "CLIMATE", "id": "<namespace id>" }],
+  // KV namespace "weatherhub-climate": stores each weather grid cell's averaged year forever,
+  // so Open-Meteo is called once per cell.
+  "kv_namespaces": [{ "binding": "CLIMATE", "id": "ff97f0c36c814e00ba0db7c1625241fd" }],
   // Custom domain: Cloudflare creates the DNS record and certificate on deploy.
   "routes": [{ "pattern": "weather.megaden.cc", "custom_domain": true }],
   "observability": { "enabled": true }
