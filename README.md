@@ -7,7 +7,8 @@ Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md))
 ## How it works
 
 - `public/` is the static site: plain HTML, CSS and JavaScript, no build step. `app.js` draws the
-  widgets as SVG and handles the °F/°C toggle (saved in the browser).
+  widgets as SVG, marks today on every chart, and handles the °F/°C toggle and saved places
+  (both kept in the browser's localStorage, ranked by year-round average score).
 - `worker/index.js` is a Cloudflare Worker. It serves `public/` and answers `GET /api/climate?zip=98101`:
   1. Looks up the zip's coordinates and city in `public/data/zips/<first 3 digits>.json`.
   2. Fetches the last 10 full years of daily weather from the
