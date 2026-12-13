@@ -1005,8 +1005,9 @@ function renderVersus() {
     ["Peak UV (estimated)", A.days.uv ? Math.max(...A.days.uv) : null, B.days.uv ? Math.max(...B.days.uv) : null, (v) => Math.round(v), 0],
   ];
   const table = rows.filter(([, a, b]) => a != null && b != null).map(([label, a, b, show, better]) => {
-    const winA = better !== 0 && a !== b && (better > 0 ? a > b : a < b);
-    const winB = better !== 0 && a !== b && !winA;
+    const tie = show(a) === show(b); // values that round to the same number are a tie
+    const winA = better !== 0 && !tie && (better > 0 ? a > b : a < b);
+    const winB = better !== 0 && !tie && !winA;
     return `<tr><td class="${winA ? "win" : ""}">${esc(show(a))}</td><th scope="row">${label}</th><td class="${winB ? "win" : ""}">${esc(show(b))}</td></tr>`;
   }).join("");
   box.innerHTML =
