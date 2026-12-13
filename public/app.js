@@ -13,6 +13,9 @@ const $ = (id) => document.getElementById(id);
 let units = localStorage.getItem("units") === "metric" ? "metric" : "us";
 let climate = null;
 let lastZip = "";
+let recent = null; // this year so far, from /api/recent
+let compare = localStorage.getItem("compare") === "on";
+const THIS_YEAR = new Date().getFullYear();
 
 // Today's position on the 365-day calendar the API uses (Feb 29 counts as Feb 28).
 const now = new Date();
@@ -28,6 +31,9 @@ const fmt = {
   },
   wind: (kmh) => Math.round(units === "us" ? kmh / 1.609344 : kmh),
   windUnit: () => (units === "us" ? "mph" : "km/h"),
+  snow(cm, digits = 1) {
+    return units === "us" ? `${(cm / 2.54).toFixed(digits)}″` : `${Math.round(cm)} cm`;
+  },
   deg: () => (units === "us" ? "°F" : "°C"),
 };
 
@@ -49,12 +55,13 @@ function dewFeel(c) {
 }
 
 // Wind categories, in mph (converted for metric).
+// solid: the y-axis color strip; color: the faint shading across the chart.
 const WIND_BANDS = [
-  { from: 0, to: 4, label: "Calm" },
-  { from: 4, to: 8, label: "Light breeze" },
-  { from: 8, to: 13, label: "Breezy" },
-  { from: 13, to: 19, label: "Windy" },
-  { from: 19, to: 40, label: "Very windy" },
+  { from: 0, to: 4, label: "Calm", solid: "#7fe3a5", color: "rgba(127,227,165,0.16)" },
+  { from: 4, to: 8, label: "Light breeze", solid: "#c6ec74", color: "rgba(198,236,116,0.16)" },
+  { from: 8, to: 13, label: "Breezy", solid: "#ffcf6e", color: "rgba(255,207,110,0.20)" },
+  { from: 13, to: 19, label: "Windy", solid: "#ff9a76", color: "rgba(255,154,118,0.24)" },
+  { from: 19, to: 40, label: "Very windy", solid: "#ff6b6b", color: "rgba(255,107,107,0.30)" },
 ];
 function windFeel(kmh) {
   const mph = kmhToMph(kmh);
@@ -63,13 +70,23 @@ function windFeel(kmh) {
 
 // Cloud categories, the same bands WeatherSpark uses.
 const CLOUD_BANDS = [
-  { from: 0, to: 20, label: "Clear" },
-  { from: 20, to: 40, label: "Mostly clear" },
-  { from: 40, to: 60, label: "Partly cloudy" },
-  { from: 60, to: 80, label: "Mostly cloudy" },
-  { from: 80, to: 100, label: "Overcast" },
+  { from: 0, to: 20, label: "Clear", solid: "#ffd84d", color: "rgba(255,216,77,0.20)" },
+  { from: 20, to: 40, label: "Mostly clear", solid: "#ffe9a3", color: "rgba(255,233,163,0.14)" },
+  { from: 40, to: 60, label: "Partly cloudy", solid: "#d9e3ee", color: "rgba(217,227,238,0.08)" },
+  { from: 60, to: 80, label: "Mostly cloudy", solid: "#a4b3c6", color: "rgba(140,155,178,0.16)" },
+  { from: 80, to: 100, label: "Overcast", solid: "#7b8799", color: "rgba(80,92,112,0.28)" },
 ];
 const cloudFeel = (pct) => (CLOUD_BANDS.find((b) => pct < b.to) ?? CLOUD_BANDS[4]).label.toLowerCase();
+
+// UV index categories (WHO).
+const UV_BANDS = [
+  { from: 0, to: 3, label: "Low", solid: "#7fe3a5", color: "rgba(127,227,165,0.14)" },
+  { from: 3, to: 6, label: "Moderate", solid: "#ffe066", color: "rgba(255,224,102,0.16)" },
+  { from: 6, to: 8, label: "High", solid: "#ffad5c", color: "rgba(255,173,92,0.20)" },
+  { from: 8, to: 11, label: "Very high", solid: "#ff6b6b", color: "rgba(255,107,107,0.24)" },
+  { from: 11, to: 16, label: "Extreme", solid: "#c88cff", color: "rgba(200,140,255,0.28)" },
+];
+const uvFeel = (v) => (UV_BANDS.find((b) => v < b.to) ?? UV_BANDS[4]).label.toLowerCase();
 
 // Color for a temperature, by how it feels in °F.
 function tempColor(c) {
@@ -108,17 +125,39 @@ function dailyChart(el, opts, onHover) {
   const y = (v) => h - ((Math.max(opts.min, Math.min(opts.max, v)) - opts.min) / (opts.max - opts.min)) * h;
   let body = "";
   let labels = "";
+  const strip = 8 * k; // width of the colored y-axis strip
   for (const b of opts.bands || []) {
     if (b.from >= opts.max || b.to <= opts.min) continue;
     const top = y(Math.min(b.to, opts.max));
     const bottom = y(Math.max(b.from, opts.min));
     if (b.color) body += `<rect x="0" width="${W}" y="${top}" height="${Math.max(0, bottom - top)}" fill="${b.color}"/>`;
-    else if (b.to < opts.max) body += `<line x1="0" x2="${W}" y1="${top}" y2="${top}" stroke="rgba(255,255,255,0.18)" stroke-dasharray="${4 * k} ${4 * k}"/>`;
+    if (b.to < opts.max) body += `<line x1="0" x2="${W}" y1="${top}" y2="${top}" stroke="rgba(255,255,255,0.16)" stroke-dasharray="${4 * k} ${4 * k}"/>`;
+    if (b.solid) labels += `<rect x="0" width="${strip}" y="${top}" height="${Math.max(0, bottom - top)}" fill="${b.solid}"/>`;
     if (b.label && bottom - top >= 13 * k) {
-      labels += `<text x="${6 * k}" y="${(top + bottom) / 2}" dominant-baseline="middle" font-size="${11 * k}" class="ylabel">${b.label}</text>`;
+      const x = b.solid ? strip + 6 * k : 6 * k;
+      labels += `<text x="${x}" y="${(top + bottom) / 2}" dominant-baseline="middle" font-size="${11 * k}" font-weight="600" class="ylabel">${b.label}</text>`;
     }
   }
-  if (opts.kind === "bars") {
+  const line = (values, color, width) => {
+    const segs = [];
+    let cur = [];
+    values.forEach((v, i) => {
+      if (v == null) {
+        if (cur.length) segs.push(cur);
+        cur = [];
+      } else cur.push(`${i * 2 + 1},${y(v).toFixed(1)}`);
+    });
+    if (cur.length) segs.push(cur);
+    return segs.map((pts) =>
+      `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`
+    ).join("");
+  };
+  if (opts.range) {
+    const top = opts.range.hi.map((v, i) => `${i * 2 + 1},${y(v).toFixed(1)}`);
+    const bottom = opts.range.lo.map((v, i) => `${i * 2 + 1},${y(v).toFixed(1)}`).reverse();
+    body += `<polygon points="${top.join(" ")} ${bottom.join(" ")}" fill="rgba(255,255,255,0.18)"/>`;
+    body += line(opts.range.hi, "rgba(255,255,255,0.9)", 2) + line(opts.range.lo, "rgba(255,255,255,0.55)", 2);
+  } else if (opts.kind === "bars") {
     body += opts.values
       .map((v, i) => `<rect x="${i * 2}" width="2.2" y="${y(v)}" height="${h - y(v)}" fill="${opts.color(v, i)}"/>`)
       .join("");
@@ -133,9 +172,10 @@ function dailyChart(el, opts, onHover) {
     `<line x1="${tx}" x2="${tx}" y1="${14 * k}" y2="${h}" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` +
     `<circle cx="${tx}" cy="${y(opts.values[TODAY])}" r="${4.5 * k}" fill="#fff" stroke="#1d3d6e" stroke-width="${2 * k}"/>` +
     `<text x="${tx}" y="${9 * k}" text-anchor="${anchor}" font-size="${11 * k}" font-weight="600" class="today">Today</text>`;
+  const overlay = (opts.overlay || []).map((o) => line(o.values, o.color, o.width)).join("");
   el.innerHTML =
     `<svg viewBox="0 ${-4 * k} ${W} ${h + 26 * k}" role="img" aria-label="${esc(opts.label)}">` +
-    monthTicks(h, k, short) + body + labels + today +
+    monthTicks(h, k, short) + body + overlay + labels + today +
     `<line class="cursor" x1="0" x2="0" y1="0" y2="${h}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke" visibility="hidden"/>` +
     `<circle class="dot" r="${5 * k}" fill="#fff" visibility="hidden"/>` +
     `</svg>`;
@@ -166,12 +206,40 @@ function dailyChart(el, opts, onHover) {
   onHover(TODAY);
 }
 
+// ---------- this year so far ----------
+const YEAR_COLOR = "#ff8ad8";
+// This year's values for one field, converted with conv, when the comparison is on.
+function thisYear(key, conv = (v) => v) {
+  if (!compare || !recent?.days?.[key]?.length) return null;
+  return recent.days[key].map((v) => (v == null ? null : conv(v)));
+}
+// Overlay lines: a dark outline under the this-year color, so it reads on any background.
+const yearLines = (...series) => series.filter(Boolean).flatMap((values) => [
+  { values, color: "rgba(16,34,66,0.75)", width: 5 },
+  { values, color: YEAR_COLOR, width: 2.5 },
+]);
+const yearText = (key, i, show) => {
+  const v = compare && recent?.days?.[key]?.[i];
+  return v == null ? "" : ` · ${THIS_YEAR}: ${show(v)}`;
+};
+
+// Normal count of days in each band from Jan 1 through day index `last`.
+function normalToDate(counts, last) {
+  const out = { great: 0, nice: 0, fair: 0, poor: 0 };
+  counts.months.forEach((m, i) => {
+    const share = Math.max(0, Math.min(1, (last + 1 - MONTH_START[i]) / MONTH_DAYS[i]));
+    for (const key of Object.keys(out)) out[key] += m[key] * share;
+  });
+  return out;
+}
+
 // ---------- render ----------
 function render() {
   const c = climate;
   if (!c) return;
   const { days, months, best, place } = c;
   const avg = average(days.score);
+  renderCompare();
 
   $("place").textContent = place.city ? `${place.city}, ${place.state}` : `Zip ${c.zip}`;
   $("heroScore").textContent = avg;
@@ -192,12 +260,14 @@ function render() {
     label: "Nice weather score for each day of the year",
     values: days.score, min: 0, max: 100, height: 200, kind: "bars",
     color: (v) => BAND_COLORS[band(v)],
+    overlay: yearLines(thisYear("score")),
   }, (i) => {
     showBreakdown(i);
     $("scoreReadout").textContent =
       `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${days.score[i]} (${band(days.score[i])}) · ` +
       `${fmt.temp(days.hi[i])}° / ${fmt.temp(days.lo[i])}° · ${days.wet[i]}% chance of rain · ` +
-      `${days.cloud[i]}% cloud · ${fmt.wind(days.wind[i])} ${fmt.windUnit()} wind`;
+      `${days.cloud[i]}% cloud · ${fmt.wind(days.wind[i])} ${fmt.windUnit()} wind` +
+      yearText("score", i, (v) => `scored ${v} (7-day average)`);
   });
 
   renderToday();
@@ -219,16 +289,51 @@ function render() {
       `<span class="hi">${fmt.temp(m.hi)}°</span></div>`;
   }).join("");
 
+  renderCounts();
+  renderSnowUv();
+
+  // Daily highs and lows: the normal range, with this year's highs and lows laid over it
+  const tShown = (arr) => arr.map((v) => (units === "us" ? fmt.tempF(v) : v));
+  const yHi = thisYear("hi", (v) => (units === "us" ? fmt.tempF(v) : v));
+  const yLo = thisYear("lo", (v) => (units === "us" ? fmt.tempF(v) : v));
+  const tAll = [...tShown(days.hi), ...tShown(days.lo), ...(yHi || []), ...(yLo || [])].filter((v) => v != null);
+  const tPad = units === "us" ? 5 : 3;
+  $("dailyTempSummary").innerHTML = compare && yHi
+    ? `<span class="key"><i class="band"></i>Normal range</span><span class="key"><i class="this-year"></i>${THIS_YEAR} highs and lows</span>`
+    : `<span class="key"><i class="band"></i>Normal high to low, by day</span>`;
+  dailyChart($("dailyTempChart"), {
+    label: "Normal daily high and low temperature for each day of the year",
+    values: tShown(days.hi), min: Math.min(...tAll) - tPad, max: Math.max(...tAll) + tPad, height: 170, kind: "line",
+    range: { hi: tShown(days.hi), lo: tShown(days.lo) },
+    overlay: yearLines(yHi, yLo),
+  }, (i) => {
+    const y = compare && recent?.days?.hi?.[i] != null
+      ? ` · ${THIS_YEAR}: ${fmt.temp(recent.days.hi[i])}° / ${fmt.temp(recent.days.lo[i])}°`
+      : "";
+    $("dailyTempReadout").textContent =
+      `${i === TODAY ? "Today, " : ""}${dayName(i)}: normally ${fmt.temp(days.hi[i])}° / ${fmt.temp(days.lo[i])}°${y}`;
+  });
+
   // Precipitation: average monthly totals
   $("precipBig").innerHTML = `${fmt.precip(c.year.precip, 1)} <small>per year</small>`;
-  const precipMax = Math.max(...months.map((m) => m.precip)) || 1;
-  $("precipChart").innerHTML = months.map((m, i) =>
-    `<div class="${i === THIS_MONTH ? "current" : ""}" title="${MONTHS[i]}: ${fmt.precip(m.precip)}, wet ${m.wet}% of days">` +
-    `<span>${units === "us" ? (m.precip / 25.4).toFixed(1) : Math.round(m.precip)}</span>` +
-    `<div class="bar" style="height:${Math.max(2, (m.precip / precipMax) * 120)}px"></div>` +
-    `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`
-  ).join("");
-  $("precipUnit").textContent = units === "us" ? "inches" : "millimeters";
+  const yearPrecip = compare && recent?.precip?.length ? recent.precip : null;
+  const precipMax = Math.max(...months.map((m) => m.precip), ...(yearPrecip || []).filter((v) => v != null)) || 1;
+  const pNum = (mm) => (units === "us" ? (mm / 25.4).toFixed(1) : Math.round(mm));
+  const barH = (mm) => Math.max(2, (mm / precipMax) * 120);
+  $("precipChart").innerHTML = months.map((m, i) => {
+    const y = yearPrecip?.[i];
+    const title = `${MONTHS[i]}: normally ${fmt.precip(m.precip)}, wet ${m.wet}% of days` +
+      (y != null ? `. ${THIS_YEAR}: ${fmt.precip(y)}${i === THIS_MONTH ? " so far" : ""}` : "");
+    const bars = yearPrecip
+      ? `<div class="pair"><div class="bar" style="height:${barH(m.precip)}px"></div>` +
+        (y != null ? `<div class="bar this-year" style="height:${barH(y)}px"></div>` : `<div class="bar this-year" style="height:0"></div>`) + `</div>`
+      : `<div class="bar" style="height:${barH(m.precip)}px"></div>`;
+    return `<div class="${i === THIS_MONTH ? "current" : ""}" title="${title}">` +
+      `<span>${pNum(m.precip)}</span>${bars}` +
+      `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
+  }).join("");
+  $("precipUnit").textContent = (units === "us" ? "inches" : "millimeters") +
+    (yearPrecip ? `. Pink bars show ${THIS_YEAR}` : "");
   const byRain = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.precip - a.precip);
   const dry = byRain[11];
   $("precipNote").textContent =
@@ -252,9 +357,11 @@ function render() {
       { from: toUnit(65), to: toUnit(70), color: "rgba(255,176,79,0.22)", label: "Muggy" },
       { from: toUnit(70), to: toUnit(80), color: "rgba(255,122,82,0.26)", label: "Oppressive" },
     ],
+    overlay: yearLines(thisYear("dew", (v) => (units === "us" ? fmt.tempF(v) : v))),
   }, (i) => {
     $("humReadout").textContent =
-      `${i === TODAY ? "Today, " : ""}${dayName(i)}: dew point ${fmt.temp(days.dew[i])}${fmt.deg()}, ${dewFeel(days.dew[i])} · ${days.rh[i]}% relative humidity`;
+      `${i === TODAY ? "Today, " : ""}${dayName(i)}: dew point ${fmt.temp(days.dew[i])}${fmt.deg()}, ${dewFeel(days.dew[i])} · ${days.rh[i]}% relative humidity` +
+      yearText("dew", i, (v) => `${fmt.temp(v)}${fmt.deg()}`);
   });
 
   // Wind, with category bands
@@ -263,14 +370,17 @@ function render() {
   $("windSummary").textContent = `Windiest in ${MONTHS[windy.i]}`;
   const toWind = (mph) => (units === "us" ? mph : mph * 1.609344);
   const windShown = days.wind.map((kmh) => (units === "us" ? kmhToMph(kmh) : kmh));
-  const windTop = Math.max(toWind(13), ...windShown.map((v) => v * 1.15));
+  const yearWind = thisYear("wind", (kmh) => (units === "us" ? kmhToMph(kmh) : kmh));
+  const windTop = Math.max(toWind(13), ...windShown.map((v) => v * 1.15), ...(yearWind || []).filter((v) => v != null).map((v) => v * 1.05));
   dailyChart($("windChart"), {
     label: "Average wind speed for each day of the year",
     values: windShown, min: 0, max: windTop, height: 150, kind: "line",
-    bands: WIND_BANDS.map((b) => ({ from: toWind(b.from), to: toWind(b.to), label: b.label })),
+    bands: WIND_BANDS.map((b) => ({ ...b, from: toWind(b.from), to: toWind(b.to) })),
+    overlay: yearLines(yearWind),
   }, (i) => {
     $("windReadout").textContent =
-      `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${fmt.wind(days.wind[i])} ${fmt.windUnit()}, ${windFeel(days.wind[i])}`;
+      `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${fmt.wind(days.wind[i])} ${fmt.windUnit()}, ${windFeel(days.wind[i])}` +
+      yearText("wind", i, (v) => `${fmt.wind(v)} ${fmt.windUnit()}`);
   });
 
   // Clouds, with category bands
@@ -281,8 +391,132 @@ function render() {
     label: "Average cloud cover for each day of the year",
     values: days.cloud, min: 0, max: 100, height: 150, kind: "line",
     bands: CLOUD_BANDS,
+    overlay: yearLines(thisYear("cloud")),
   }, (i) => {
-    $("cloudReadout").textContent = `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${days.cloud[i]}% cloud cover, ${cloudFeel(days.cloud[i])}`;
+    $("cloudReadout").textContent = `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${days.cloud[i]}% cloud cover, ${cloudFeel(days.cloud[i])}` +
+      yearText("cloud", i, (v) => `${v}%`);
+  });
+}
+
+// Nice and poor day counts, by month, stacked by band.
+function renderCounts() {
+  const counts = climate.counts;
+  if (!counts) return;
+  const nice = counts.year.great + counts.year.nice;
+  $("niceDays").textContent = nice;
+  $("poorDays").textContent = counts.year.poor;
+  const order = ["great", "nice", "fair", "poor"]; // bottom to top
+  const colors = { great: BAND_COLORS.Great, nice: BAND_COLORS.Nice, fair: BAND_COLORS.Fair, poor: BAND_COLORS.Poor };
+  $("countChart").innerHTML = counts.months.map((m, i) => {
+    const segs = order.map((key) => `<div style="height:${(m[key] / 31) * 120}px;background:${colors[key]}"></div>`).join("");
+    const title = `${MONTHS[i]}: about ${Math.round(m.great + m.nice)} nice or great days, ${Math.round(m.fair)} fair, ${Math.round(m.poor)} poor`;
+    return `<div class="${i === THIS_MONTH ? "current" : ""}" title="${title}">` +
+      `<span>${Math.round(m.great + m.nice)}</span><div class="stack" style="height:120px;justify-content:flex-start">${segs}</div>` +
+      `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
+  }).join("");
+  const best = counts.months.map((m, i) => ({ n: m.great + m.nice, i })).sort((a, b) => b.n - a.n)[0];
+  let note = `Most nice days in ${MONTHS[best.i]}, about ${Math.round(best.n)}. Numbers above the bars are nice or great days.`;
+  if (compare && recent?.counts && recent.through) {
+    const last = dayIndexOf(recent.through);
+    const normal = normalToDate(counts, last);
+    const yNice = recent.counts.great + recent.counts.nice;
+    note = `So far in ${THIS_YEAR} (through ${dayName(last)}): ${yNice} nice or great days and ${recent.counts.poor} poor days. ` +
+      `A normal year has about ${Math.round(normal.great + normal.nice)} and ${Math.round(normal.poor)} by now.`;
+  }
+  $("countNote").textContent = note;
+}
+
+function dayIndexOf(iso) {
+  const m = Number(iso.slice(5, 7)) - 1;
+  return MONTH_START[m] + Math.min(Number(iso.slice(8, 10)), MONTH_DAYS[m]) - 1;
+}
+
+// The "Compare with this year" button and its status line.
+function renderCompare() {
+  const btn = $("compareBtn");
+  btn.setAttribute("aria-pressed", String(compare));
+  $("compareText").textContent = compare ? `Showing ${THIS_YEAR} on the charts` : `Compare with ${THIS_YEAR}`;
+  let status = "";
+  if (compare) {
+    if (recent === "loading") status = `Loading ${THIS_YEAR} so far…`;
+    else if (recent?.error) status = recent.error;
+    else if (recent?.through) status = `Pink lines show ${THIS_YEAR} through ${dayName(dayIndexOf(recent.through))}, averaged over 7 days.`;
+    else if (recent) status = `No ${THIS_YEAR} data yet. Check back in a week.`;
+  }
+  $("compareStatus").textContent = status;
+}
+
+async function loadRecent(zip) {
+  if (!compare || !zip) return;
+  if (recent && recent !== "loading" && recent.zip === zip) return;
+  recent = "loading";
+  renderCompare();
+  try {
+    const res = await fetch(`/api/recent?zip=${encodeURIComponent(zip)}`);
+    const body = await res.json().catch(() => ({}));
+    if (zip !== lastZip) return;
+    recent = res.ok ? body : { zip, error: body.error || `Couldn't load ${THIS_YEAR} so far. Try again later.` };
+  } catch {
+    if (zip !== lastZip) return;
+    recent = { zip, error: `Couldn't load ${THIS_YEAR} so far. Check your connection.` };
+  }
+  render();
+}
+
+$("compareBtn").addEventListener("click", () => {
+  compare = !compare;
+  localStorage.setItem("compare", compare ? "on" : "off");
+  if (recent?.error) recent = null; // let a failed load try again
+  render();
+  if (climate) loadRecent(climate.zip);
+});
+
+// Snowfall by month, and the estimated UV index through the year.
+function renderSnowUv() {
+  const c = climate;
+  const { days, months } = c;
+  if (!days.uv) return;
+  const snowTotal = c.year.snow || 0;
+  $("snowBig").innerHTML = `${fmt.snow(snowTotal, snowTotal < 25 ? 1 : 0)} <small>per year</small>`;
+  const yearSnow = compare && recent?.snow?.length ? recent.snow : null;
+  const snowMax = Math.max(...months.map((m) => m.snow), ...(yearSnow || []).filter((v) => v != null), 0.1);
+  const sNum = (cm) => (units === "us" ? (cm / 2.54).toFixed(cm / 2.54 < 10 ? 1 : 0) : Math.round(cm));
+  const barH = (cm) => Math.max(cm > 0 ? 2 : 0, (cm / snowMax) * 120);
+  $("snowChart").innerHTML = months.map((m, i) => {
+    const y = yearSnow?.[i];
+    const title = `${MONTHS[i]}: normally ${fmt.snow(m.snow)}, about ${Math.round(m.snowDays)} snow days` +
+      (y != null ? `. ${THIS_YEAR}: ${fmt.snow(y)}` : "");
+    const bars = yearSnow
+      ? `<div class="pair"><div class="bar snow" style="height:${barH(m.snow)}px"></div><div class="bar this-year" style="height:${y != null ? barH(y) : 0}px"></div></div>`
+      : `<div class="bar snow" style="height:${barH(m.snow)}px"></div>`;
+    return `<div class="${i === THIS_MONTH ? "current" : ""}" title="${title}"><span>${m.snow >= 0.25 ? sNum(m.snow) : ""}</span>${bars}` +
+      `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
+  }).join("");
+  if (snowTotal < 0.5) {
+    $("snowSummary").textContent = "Snow is rare here.";
+    $("snowNote").textContent = "";
+  } else {
+    const snowiest = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.snow - a.snow)[0];
+    $("snowSummary").textContent = `About ${c.year.snowDays} snow days a year (1 cm or 0.4″ of new snow or more)` +
+      (yearSnow ? `. Pink bars show ${THIS_YEAR}` : "");
+    $("snowNote").textContent = `Snowiest: ${MONTHS[snowiest.i]}, ${fmt.snow(snowiest.snow)}. In ${MONTHS[THIS_MONTH]}, it snows on about ${Math.round(months[THIS_MONTH].snowDays)} days.`;
+  }
+
+  const peak = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.uv - a.uv)[0];
+  $("uvBig").innerHTML = `${Math.round(peak.uv)} <small>in ${MONTHS[peak.i]}, ${uvFeel(peak.uv)}</small>`;
+  const highDays = days.uv.filter((v) => v >= 6).length;
+  $("uvSummary").textContent = highDays
+    ? `Typical midday peak. High or worse on about ${Math.round(highDays / 7)} weeks of the year.`
+    : "Typical midday peak. Rarely gets high here.";
+  const yearUv = thisYear("uv");
+  dailyChart($("uvChart"), {
+    label: "Estimated peak UV index for each day of the year",
+    values: days.uv, min: 0, max: Math.max(9, ...days.uv.map((v) => v + 1), ...(yearUv || []).filter((v) => v != null)), height: 150, kind: "line",
+    bands: UV_BANDS,
+    overlay: yearLines(yearUv),
+  }, (i) => {
+    $("uvReadout").textContent = `${i === TODAY ? "Today, " : ""}${dayName(i)}: UV ${days.uv[i].toFixed(0)}, ${uvFeel(days.uv[i])}` +
+      yearText("uv", i, (v) => `${Math.round(v)}`);
   });
 }
 
@@ -299,6 +533,8 @@ function renderToday() {
     ["Humidity", `dew point ${fmt.temp(days.dew[i])}°, ${dewFeel(days.dew[i])}`],
     ["Wind", `${fmt.wind(days.wind[i])} ${fmt.windUnit()}, ${windFeel(days.wind[i])}`],
     ["Clouds", `${days.cloud[i]}%, ${cloudFeel(days.cloud[i])}`],
+    ...(days.uv ? [["UV index", `${Math.round(days.uv[i])}, ${uvFeel(days.uv[i])}`]] : []),
+    ...(days.snow && days.snow[i] >= 1 ? [["Chance of snow", `${days.snow[i]}%`]] : []),
   ];
   $("todayList").innerHTML = items.map(([key, v]) => `<div><dt>${key}</dt><dd>${esc(v)}</dd></div>`).join("");
 }
@@ -388,17 +624,18 @@ function refreshSaved(c) {
 
 function renderSaved() {
   const list = loadSaved().sort((a, b) => b.avg - a.avg || b.peak - a.peak);
-  $("saved").hidden = list.length === 0;
-  if (!list.length) return;
-  $("savedCount").textContent = list.length === 1 ? "1 place" : `${list.length} places`;
+  $("placesCount").hidden = list.length === 0;
+  $("placesCount").textContent = list.length;
+  $("savedEmpty").hidden = list.length > 0;
+  $("savedHint").hidden = list.length === 0;
   $("savedList").innerHTML = list.map((p, n) => {
     const name = p.city ? `${p.city}, ${p.state}` : `Zip ${p.zip}`;
     const current = climate && climate.zip === p.zip ? " current" : "";
     return `<li class="saved-row${current}">` +
       `<span class="rank">${n + 1}</span>` +
-      `<a href="?zip=${p.zip}" data-zip="${p.zip}" class="saved-name"><strong>${esc(name)}</strong>` +
+      `<div class="saved-main"><a href="?zip=${p.zip}" data-zip="${p.zip}" class="saved-name"><strong>${esc(name)}</strong>` +
       `<span>${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}</span></a>` +
-      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.avg}%;background:${BAND_COLORS[band(p.avg)]}"></span></span>` +
+      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.avg}%;background:${BAND_COLORS[band(p.avg)]}"></span></span></div>` +
       `<span class="saved-score" aria-label="Average score ${p.avg}">${p.avg}</span>` +
       `<button type="button" class="remove" data-remove="${p.zip}" aria-label="Remove ${esc(name)}">` +
       `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
@@ -416,8 +653,27 @@ $("savedList").addEventListener("click", (e) => {
   const link = e.target.closest("[data-zip]");
   if (link && !e.metaKey && !e.ctrlKey) {
     e.preventDefault();
+    if (window.innerWidth < 1400) setDrawer(false);
     go(link.dataset.zip);
   }
+});
+
+// ---------- My places drawer ----------
+function setDrawer(open) {
+  const drawer = $("drawer");
+  drawer.classList.toggle("open", open);
+  drawer.setAttribute("aria-hidden", String(!open));
+  drawer.inert = !open;
+  $("scrim").hidden = !open;
+  $("placesBtn").setAttribute("aria-expanded", String(open));
+  if (open) $("drawerClose").focus();
+  else if (drawer.contains(document.activeElement)) $("placesBtn").focus();
+}
+$("placesBtn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open")));
+$("drawerClose").addEventListener("click", () => setDrawer(false));
+$("scrim").addEventListener("click", () => setDrawer(false));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("drawer").classList.contains("open")) setDrawer(false);
 });
 $("saveBtn").addEventListener("click", toggleSave);
 
@@ -451,9 +707,12 @@ async function load(zip) {
     $("skeleton").hidden = true;
     $("results").hidden = false;
     document.title = `${body.place.city ? `${body.place.city}, ${body.place.state}` : zip} weather all year · WeatherHub`;
+    if (recent && recent !== "loading" && recent.zip !== zip) recent = null;
+    if (recent === "loading") recent = null;
     refreshSaved(body);
     render();
     renderSaved();
+    loadRecent(zip);
   } catch (err) {
     if (zip !== lastZip) return;
     climate = null;

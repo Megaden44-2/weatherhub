@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayIndex, smooth, buildClimate, bestStretch } from "../climate.js";
+import { dayIndex, smooth, buildClimate, bestStretch, countDays, buildRecent, uvEstimate } from "../climate.js";
 import { ratings, niceScore, band, factorPoints, WEIGHTS } from "../../public/score.js";
 
 test("dayIndex maps dates onto a 365-day year and skips Feb 29", () => {
@@ -98,4 +98,36 @@ test("buildClimate averages ten years into one smoothed, scored year", () => {
   assert.ok(c.best.peak > 150 && c.best.peak < 240, `best day ${c.best.peak} is in summer`);
   assert.ok(c.year.precip > 0);
   assert.ok(c.days.score.every((s) => s >= 0 && s <= 100));
+});
+
+test("countDays splits actual days into bands and averages per year", () => {
+  const daily = syntheticDaily();
+  const { year, months } = countDays(daily);
+  const total = year.great + year.nice + year.fair + year.poor;
+  assert.ok(total >= 363 && total <= 367, `about 365 days a year, got ${total}`);
+  assert.ok(months[6].great + months[6].nice > 25, "July is mostly nice");
+  assert.ok(months[0].poor > months[6].poor, "January has more poor days than July");
+});
+
+test("buildRecent lays this year on the calendar and stops where data stops", () => {
+  const daily = syntheticDaily();
+  const n = daily.time.indexOf("2024-03-31") + 1;
+  const start = daily.time.indexOf("2024-01-01");
+  const part = {};
+  for (const [k, v] of Object.entries(daily)) part[k] = v.slice(start, n);
+  part.temperature_2m_max = part.temperature_2m_max.concat([null]); // a trailing empty day is ignored
+  const r = buildRecent(part, 47.5, 50);
+  assert.equal(r.through, "2024-03-31");
+  assert.equal(r.days.score.length, 89 + 1);
+  assert.equal(r.precip[3], null, "no April yet");
+  assert.ok(r.precip[0] > 0);
+  const c = r.counts;
+  assert.equal(c.great + c.nice + c.fair + c.poor, 90);
+});
+
+test("uvEstimate is high on clear summer days and low in winter and under clouds", () => {
+  assert.ok(uvEstimate(180, 30, 0, 30) > 9, "clear summer noon in the South");
+  assert.ok(uvEstimate(350, 47.6, 0, 5) < 2, "Seattle in December");
+  assert.ok(uvEstimate(180, 40, 0, 8) < uvEstimate(180, 40, 0, 28), "clouds cut UV");
+  assert.equal(uvEstimate(180, 40, 0, null), null);
 });
