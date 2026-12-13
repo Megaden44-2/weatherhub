@@ -1,0 +1,19 @@
+// Cloudflare Workers config: one Worker serves the static site in public/ (Workers Static Assets)
+// and the climate API at /api/*. Deploys on every push to main through Cloudflare's Git integration.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "weatherhub",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // Optional but recommended: a KV namespace that stores each weather grid cell's averaged year
+  // forever, so Open-Meteo is called once per cell. Create it (see HOSTING.md), then uncomment:
+  // "kv_namespaces": [{ "binding": "CLIMATE", "id": "<namespace id>" }],
+  // Custom domain: Cloudflare creates the DNS record and certificate on deploy.
+  "routes": [{ "pattern": "weather.megaden.cc", "custom_domain": true }],
+  "observability": { "enabled": true }
+}
