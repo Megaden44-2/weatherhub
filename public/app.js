@@ -1,4 +1,4 @@
-"use strict";
+import { band, factorPoints, WEIGHTS, cToF, kmhToMph } from "./score.js?v=2";
 
 // WeatherHub front end: looks up /api/climate?zip=… and draws the widgets.
 // The API returns metric values; everything shown is converted here for the °F/°C toggle.
@@ -11,6 +11,8 @@ const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: 
 const $ = (id) => document.getElementById(id);
 let units = localStorage.getItem("units") === "metric" ? "metric" : "us";
 let climate = null;
+let lastZip = "";
+let selectedDay = null;
 
 // ---------- units ----------
 const fmt = {
@@ -23,13 +25,6 @@ const fmt = {
   windUnit: () => (units === "us" ? "mph" : "km/h"),
   deg: () => (units === "us" ? "°F" : "°C"),
 };
-
-function band(score) {
-  if (score >= 80) return "Great";
-  if (score >= 60) return "Nice";
-  if (score >= 40) return "Fair";
-  return "Poor";
-}
 
 function dayName(i) {
   let m = 11;
@@ -142,11 +137,15 @@ function render() {
     values: days.score, min: 0, max: 100, height: 200, kind: "bars",
     color: (v) => BAND_COLORS[band(v)],
   }, (i) => {
+    selectedDay = i;
+    showBreakdown(i);
     $("scoreReadout").textContent =
       `${dayName(i)}: ${days.score[i]} (${band(days.score[i])}) · ` +
       `${fmt.temp(days.hi[i])}° / ${fmt.temp(days.lo[i])}° · ${days.wet[i]}% chance of rain · ` +
       `${days.cloud[i]}% cloud · ${fmt.wind(days.wind[i])} ${fmt.windUnit()} wind`;
   });
+
+  showBreakdown(selectedDay ?? best.peak);
 
   // Temperature: Apple-style range bars per month
   const lows = months.map((m) => m.lo);
@@ -219,27 +218,75 @@ function render() {
   $("cloudReadout").textContent = "";
 }
 
+// Why a day scores what it does: each factor's points out of its weight.
+function showBreakdown(i) {
+  const { days } = climate;
+  const pts = factorPoints({
+    feelsF: cToF(days.feels[i]),
+    dewF: cToF(days.dew[i]),
+    wetPct: days.wet[i],
+    cloudPct: days.cloud[i],
+    windMph: kmhToMph(days.wind[i]),
+  });
+  const f = fmt.tempF(days.dew[i]);
+  const rows = [
+    ["temperature", "Temperature", `feels like ${fmt.temp(days.feels[i])}° at the warmest`],
+    ["rain", "Rain", `${days.wet[i]}% chance of a wet day`],
+    ["humidity", "Humidity", `dew point ${fmt.temp(days.dew[i])}°, ${f < 55 ? "dry" : f < 60 ? "comfortable" : f < 65 ? "humid" : f < 70 ? "muggy" : "oppressive"}`],
+    ["clouds", "Clouds", `${days.cloud[i]}% cloud cover`],
+    ["wind", "Wind", `${fmt.wind(days.wind[i])} ${fmt.windUnit()} average`],
+  ];
+  $("whyTitle").textContent = `Why ${dayName(i)} scores ${days.score[i]}`;
+  $("whyRows").innerHTML = rows.map(([key, name, value]) => {
+    const max = WEIGHTS[key] * 10;
+    const got = pts[key];
+    return `<div class="why-row"><span><strong>${name}</strong><span class="val">${esc(value)}</span></span>` +
+      `<div class="why-bar" role="img" aria-label="${Math.round(got)} of ${max} points"><div style="width:${(got / max) * 100}%"></div></div>` +
+      `<span class="pts">${Math.round(got)} of ${max}</span></div>`;
+  }).join("");
+}
+
 // ---------- loading ----------
+function showStatus(text, canRetry) {
+  $("status").hidden = false;
+  $("statusText").textContent = text;
+  $("retry").hidden = !canRetry;
+}
+
 async function load(zip) {
+  lastZip = zip;
+  selectedDay = null;
   $("welcome").hidden = true;
   $("results").hidden = true;
-  const status = $("status");
-  status.hidden = false;
-  status.textContent = "Loading 10 years of weather…";
+  $("skeleton").hidden = false;
+  showStatus(`Loading 10 years of weather for ${zip}… The first lookup for an area takes a few seconds.`, false);
   try {
-    const res = await fetch(`/api/climate?zip=${encodeURIComponent(zip)}`);
+    let res;
+    try {
+      res = await fetch(`/api/climate?zip=${encodeURIComponent(zip)}`);
+    } catch {
+      throw Object.assign(new Error("Couldn't reach WeatherHub. Check your connection and try again."), { retry: true });
+    }
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || "Something went wrong. Please try again.");
+    if (!res.ok) {
+      throw Object.assign(new Error(body.error || "Something went wrong. Please try again."), { retry: res.status >= 500 });
+    }
+    if (zip !== lastZip) return; // a newer search started meanwhile
     climate = body;
-    status.hidden = true;
+    $("status").hidden = true;
+    $("skeleton").hidden = true;
     $("results").hidden = false;
-    document.title = `${body.place.city || zip} weather all year · WeatherHub`;
+    document.title = `${body.place.city ? `${body.place.city}, ${body.place.state}` : zip} weather all year · WeatherHub`;
     render();
   } catch (err) {
+    if (zip !== lastZip) return;
     climate = null;
-    status.textContent = err.message;
+    $("skeleton").hidden = true;
+    showStatus(err.message, Boolean(err.retry));
   }
 }
+
+$("retry").addEventListener("click", () => load(lastZip));
 
 function setUnits(next) {
   units = next;
@@ -252,8 +299,7 @@ $("search").addEventListener("submit", (e) => {
   e.preventDefault();
   const zip = $("zip").value.trim();
   if (!/^\d{5}$/.test(zip)) {
-    $("status").hidden = false;
-    $("status").textContent = "Enter a 5-digit US zip code.";
+    showStatus("Enter a 5-digit US zip code.", false);
     return;
   }
   history.pushState(null, "", `?zip=${zip}`);
@@ -270,8 +316,10 @@ function fromUrl() {
   } else {
     climate = null;
     $("results").hidden = true;
+    $("skeleton").hidden = true;
     $("status").hidden = true;
     $("welcome").hidden = false;
+    document.title = "WeatherHub: what the weather is like all year, by zip code";
   }
 }
 
