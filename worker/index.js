@@ -8,21 +8,23 @@
 // CLIMATE KV namespace bound, a cell is fetched once ever; without it, the edge cache keeps each
 // zip's answer for 30 days at each Cloudflare location.
 
-import { buildClimate, DAILY_VARS, SCORE_VERSION } from "./climate.js";
+import { buildClimate, buildRecent, DAILY_VARS, DATA_VERSION, SCORE_VERSION } from "./climate.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
 const YEARS = 10;
 const CACHE_SECONDS = 30 * 24 * 3600;
+const RECENT_SECONDS = 6 * 3600; // this year so far: refreshed a few times a day
 const GRID = 0.25; // ERA5 resolution in degrees
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/climate") {
+    const handler = { "/api/climate": climate, "/api/recent": recent }[url.pathname];
+    if (handler) {
       try {
-        return await climate(request, url, env, ctx);
+        return await handler(request, url, env, ctx);
       } catch (err) {
-        console.error("climate failed", err);
+        console.error(url.pathname, "failed", err);
         return json({ error: "Something went wrong loading the weather data. Please try again." }, 500);
       }
     }
@@ -35,7 +37,7 @@ async function climate(request, url, env, ctx) {
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
 
   // Cache key ignores any other query params, and changes when the score formula does.
-  const cacheKey = new Request(`${url.origin}/api/climate?zip=${zip}&v=${SCORE_VERSION}`);
+  const cacheKey = new Request(`${url.origin}/api/climate?zip=${zip}&v=${SCORE_VERSION}.${DATA_VERSION}`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
 
@@ -46,7 +48,7 @@ async function climate(request, url, env, ctx) {
   const lastYear = new Date().getUTCFullYear() - 1;
   const cellLat = snap(lat);
   const cellLon = snap(lon);
-  const kvKey = `v${SCORE_VERSION}:${lastYear}:${cellLat.toFixed(2)},${cellLon.toFixed(2)}`;
+  const kvKey = `v${SCORE_VERSION}.${DATA_VERSION}:${lastYear}:${cellLat.toFixed(2)},${cellLon.toFixed(2)}`;
   const stored = env.CLIMATE ? await env.CLIMATE.get(kvKey, "json") : null;
   if (stored) return respond(cacheKey, ctx, zip, { city, state, lat, lon }, stored);
 
@@ -59,19 +61,68 @@ async function climate(request, url, env, ctx) {
     models: "era5",
     timezone: "auto",
   });
+  const upstream = await archive(params);
+  if (upstream.error) return upstream.error;
+  const data = upstream.data;
+  const cell = { elevation: data.elevation, years: [lastYear - YEARS + 1, lastYear], ...buildClimate(data.daily, cellLat, data.elevation) };
+  if (env.CLIMATE) ctx.waitUntil(env.CLIMATE.put(kvKey, JSON.stringify(cell)));
+  return respond(cacheKey, ctx, zip, { city, state, lat, lon }, cell);
+}
+
+// GET /api/recent?zip=98101: this calendar year so far, to lay over the averages.
+async function recent(request, url, env, ctx) {
+  const zip = (url.searchParams.get("zip") || "").trim();
+  if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
+  const today = new Date().toISOString().slice(0, 10);
+  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}`);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+
+  const place = await lookupZip(zip, url, env);
+  if (!place) return json({ error: `We couldn't find zip code ${zip}.` }, 404);
+  const cellLat = snap(place[0]);
+  const cellLon = snap(place[1]);
+  const year = Number(today.slice(0, 4));
+  const kvKey = `recent:v${SCORE_VERSION}.${DATA_VERSION}:${today}:${cellLat.toFixed(2)},${cellLon.toFixed(2)}`;
+  let body = env.CLIMATE ? await env.CLIMATE.get(kvKey, "json") : null;
+  if (!body) {
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    if (yesterday < `${year}-01-01`) {
+      body = { year, through: null, days: {}, precip: [], counts: null };
+    } else {
+      const upstream = await archive(new URLSearchParams({
+        latitude: String(cellLat),
+        longitude: String(cellLon),
+        start_date: `${year}-01-01`,
+        end_date: yesterday,
+        daily: DAILY_VARS.join(","),
+        models: "era5",
+        timezone: "auto",
+      }));
+      if (upstream.error) return upstream.error;
+      body = { year, ...buildRecent(upstream.data.daily, cellLat, upstream.data.elevation) };
+    }
+    if (env.CLIMATE) ctx.waitUntil(env.CLIMATE.put(kvKey, JSON.stringify(body), { expirationTtl: 2 * 86400 }));
+  }
+  const response = json({ zip, ...body }, 200, { "Cache-Control": `public, max-age=${RECENT_SECONDS}` });
+  ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
+  return response;
+}
+
+// One Open-Meteo archive request. Returns { data } or { error: Response }.
+async function archive(params) {
   const upstream = await fetch(`${ARCHIVE_URL}?${params}`, { headers: { "User-Agent": "WeatherHub" } });
   if (!upstream.ok) {
     console.error("open-meteo", upstream.status, await upstream.text());
     const busy = upstream.status === 429;
-    return json(
-      { error: busy ? "The weather service is busy. Please try again in a minute." : "The weather service didn't respond. Please try again." },
-      503
-    );
+    return {
+      error: json(
+        { error: busy ? "The weather service is busy. Please try again in a minute." : "The weather service didn't respond. Please try again." },
+        503
+      ),
+    };
   }
-  const data = await upstream.json();
-  const cell = { elevation: data.elevation, years: [lastYear - YEARS + 1, lastYear], ...buildClimate(data.daily) };
-  if (env.CLIMATE) ctx.waitUntil(env.CLIMATE.put(kvKey, JSON.stringify(cell)));
-  return respond(cacheKey, ctx, zip, { city, state, lat, lon }, cell);
+  return { data: await upstream.json() };
 }
 
 function respond(cacheKey, ctx, zip, place, cell) {

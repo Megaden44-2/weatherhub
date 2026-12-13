@@ -121,3 +121,16 @@ test("passes other paths to the static site", async () => {
   assert.equal(res.status, 200);
   assert.match(await res.text(), /WeatherHub/);
 });
+
+test("returns this year so far for the overlay, from Jan 1 through yesterday", async () => {
+  const res = await get("/api/recent?zip=98101");
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.zip, "98101");
+  assert.equal(body.year, new Date().getUTCFullYear());
+  const call = new URL(upstreamCalls[0]);
+  assert.equal(call.searchParams.get("start_date"), `${body.year}-01-01`);
+  assert.ok(Array.isArray(body.days.score));
+  assert.equal(body.precip.length, 12);
+  assert.equal((await get("/api/recent?zip=9810")).status, 400);
+});

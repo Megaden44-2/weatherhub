@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 <div class="page">
@@ -26,6 +26,10 @@
       <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
       <button type="submit">Show year</button>
     </form>
+    <button type="button" id="placesBtn" class="places-btn" aria-controls="drawer" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+      <span>My places</span><span id="placesCount" class="count" hidden></span>
+    </button>
     <div class="units" role="group" aria-label="Units">
       <button type="button" data-units="us" aria-pressed="true">°F</button>
       <button type="button" data-units="metric" aria-pressed="false">°C</button>
@@ -61,6 +65,10 @@
         <div id="heroScoreLabel" class="hero-label"></div>
         <div id="heroBest" class="hero-best"></div>
         <div id="heroNote" class="hero-note"></div>
+        <button type="button" id="compareBtn" class="compare" aria-pressed="false">
+          <span class="swatch" aria-hidden="true"></span><span id="compareText">Compare with this year</span>
+        </button>
+        <p id="compareStatus" class="compare-status" role="status" aria-live="polite"></p>
       </section>
 
       <div class="grid">
@@ -94,6 +102,24 @@
         </section>
 
         <section class="card span2">
+          <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg>Nice days and poor days</h2>
+          <div class="counts-big">
+            <div><span id="niceDays" class="big"></span><small>nice or great days a year</small></div>
+            <div><span id="poorDays" class="big"></span><small>poor days a year</small></div>
+          </div>
+          <p class="summary">Actual days from 10 years of history, by month. A day with 1 mm (0.04″) of rain or more counts as wet.</p>
+          <div id="countChart" class="month-bars stacked"></div>
+          <p id="countNote" class="note"></p>
+        </section>
+
+        <section class="card span2">
+          <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg>Daily highs and lows</h2>
+          <p id="dailyTempSummary" class="summary"></p>
+          <div id="dailyTempChart" class="chart"></div>
+          <p id="dailyTempReadout" class="readout"></p>
+        </section>
+
+        <section class="card span2">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>Precipitation</h2>
           <div id="precipBig" class="big"></div>
           <p class="summary">Average rainfall by month, in <span id="precipUnit">inches</span></p>
@@ -123,21 +149,45 @@
           <div id="cloudChart" class="chart"></div>
           <p id="cloudReadout" class="readout"></p>
         </section>
+
+        <section class="card span2">
+          <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11M9 3.5l3 2 3-2M9 20.5l3-2 3 2"/></svg>Snowfall</h2>
+          <div id="snowBig" class="big"></div>
+          <p id="snowSummary" class="summary"></p>
+          <div id="snowChart" class="month-bars"></div>
+          <p id="snowNote" class="note"></p>
+        </section>
+
+        <section class="card span2">
+          <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>UV index · estimated</h2>
+          <div id="uvBig" class="big"></div>
+          <p id="uvSummary" class="summary"></p>
+          <div id="uvChart" class="chart"></div>
+          <p id="uvReadout" class="readout"></p>
+        </section>
       </div>
     </div>
 
-    <section id="saved" class="card saved" hidden>
-      <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>Your saved places, ranked by average score</h2>
-      <p class="summary"><span id="savedCount"></span>, saved in this browser. Tap one to open it.</p>
-      <ol id="savedList" class="saved-list"></ol>
-    </section>
   </main>
 
   <footer class="foot">
-    <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. The score weighs feels-like temperature 35%, rain 25%, humidity 15%, clouds 15% and wind 10%.</p>
+    <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. UV is estimated from sun angle and measured sunshine, since the history has no UV readings. The score weighs feels-like temperature 35%, rain 25%, humidity 15%, clouds 15% and wind 10%.</p>
     <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Zip code locations from the US Census Bureau</p>
   </footer>
 </div>
-<script type="module" src="app.js?v=3"></script>
+<div id="scrim" class="scrim" hidden></div>
+<aside id="drawer" class="drawer" aria-label="My places" aria-hidden="true" inert>
+  <div class="drawer-head">
+    <h2>My places</h2>
+    <button type="button" id="drawerClose" class="remove" aria-label="Close my places">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div id="account" class="account"></div>
+  <p id="savedHint" class="summary">Ranked by year-round average score. Tap a place to open it.</p>
+  <ol id="savedList" class="saved-list"></ol>
+  <p id="savedEmpty" class="note">No saved places yet. Look up a zip code and tap Save to add it here.</p>
+</aside>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

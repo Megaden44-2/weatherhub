@@ -7,7 +7,7 @@ Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md))
 ## How it works
 
 - `public/` is the static site: plain HTML, CSS and JavaScript, no build step. `app.js` draws the
-  widgets as SVG, marks today on every chart, and handles the °F/°C toggle and saved places
+  widgets as SVG, marks today on every chart, and handles the °F/°C toggle and the My places sidebar
   (both kept in the browser's localStorage, ranked by year-round average score).
 - `worker/index.js` is a Cloudflare Worker. It serves `public/` and answers `GET /api/climate?zip=98101`:
   1. Looks up the zip's coordinates and city in `public/data/zips/<first 3 digits>.json`.
@@ -16,6 +16,11 @@ Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md))
   3. Averages each day of the year, smooths over 31 days, and scores it (`worker/climate.js`).
   4. Stores the result per ERA5 grid cell (0.25°, about 25 km) in the optional `CLIMATE` KV namespace,
      and caches each zip's answer at Cloudflare's edge for 30 days.
+  5. Also counts actual days in each score band (nice and poor days a year), totals snowfall, and
+     estimates the daily peak UV index from sun angle and measured sunshine (the history has no UV).
+- `GET /api/recent?zip=98101` returns this calendar year so far (7-day averages, monthly rain and
+  snow, band counts) for the "Compare with this year" overlay. It's about 25 Open-Meteo calls,
+  stored per grid cell per day in KV and cached at the edge for 6 hours.
 
 ## Nice weather score
 
