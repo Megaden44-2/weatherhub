@@ -10,7 +10,7 @@
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { cToF, kmhToMph } from "../public/score.js";
 import { estimatePollen } from "../public/pollen.js";
-import { loadAir, nearestAir } from "./air.js";
+import { EXTRAS_VERSION, loadAir, nearestAir } from "./air.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const BOARD_SECONDS = 600; // new places show up within 10 minutes
@@ -46,16 +46,19 @@ export async function sampleExtras(env, key, days) {
   const air = nearestAir(await loadAir(env), lat, lon);
   const pollen = estimatePollen(days).total;
   const pick = (arr) => Array.from({ length: 52 }, (_, k) => Math.round(arr[3 + 7 * k]));
-  return JSON.stringify([air ? pick(air.daily) : null, pick(pollen)]);
+  // The last entry marks how these were made, so the cron can refresh rows when that changes.
+  return JSON.stringify([air ? pick(air.daily) : null, pick(pollen), EXTRAS_VERSION]);
 }
 
-// Rows from before air quality and pollen were added: fill in a few per run from the stored cells.
+// Rows from before air quality and pollen were added, or made the older way: fill in a few per run
+// from the stored cells.
 export async function backfillExtras(env, limit = 20) {
   if (!env.DB || !env.CLIMATE) return 0;
   await init(env.DB);
   const { results } = await env.DB.prepare(
-    `SELECT cell, zip, version, last_year FROM board WHERE extras IS NULL AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) LIMIT ?`
-  ).bind(...SHOWN_VERSIONS, limit).all();
+    `SELECT cell, zip, version, last_year FROM board WHERE (extras IS NULL OR extras NOT LIKE ?)
+      AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) LIMIT ?`
+  ).bind(`%,${EXTRAS_VERSION}]`, ...SHOWN_VERSIONS, limit).all();
   const updates = [];
   for (const r of results) {
     // Current results are stored per zip; older versions per grid cell.
