@@ -6,7 +6,9 @@ place at once, and Open-Meteo's free tier can't serve that, so the map is built 
 free NOAA and EPA datasets (all public domain) and served as static files.
 
 Every layer is a typical month, January to December, on a grid of 1/12 degree (~8 km) over the
-lower 48 states:
+lower 48 states. Alaska, Hawaii and Puerto Rico are outside nClimGrid, so there highs, lows and rain
+are blended from NOAA stations instead (temperatures carried to each cell's height at 6.5 °C/km),
+on grids of 1/8, 1/48 and 1/60 degree:
   hi, lo   average daily high and low, °C   nClimGrid monthly (5 km grid from thousands of
   precip   average monthly total, mm        stations), 1991-2020, NOAA's official normals period
   wet      % of days with 1 mm or more      station normals (days >= 0.01 and 0.10 in, log-
@@ -31,13 +33,15 @@ lower 48 states:
 
 Elevation (for snow and UV) comes from the Terrarium elevation tiles on AWS (Mapzen, open data).
 
-Files: public/data/map/meta.json describes the grid and each layer; public/data/map/<layer>.png is
-an 8-bit grayscale image with the 12 months stacked top to bottom (January first). Pixel 0 means
+Files: public/data/map/meta.json describes the grids and layers; public/data/map/<region>/<layer>.png
+(region conus, ak, hi or pr) is an 8-bit grayscale image with the 12 months stacked top to bottom
+(January first). Also states.json (Census state outlines) and zips.json (every zip's location, for
+finding the zip nearest a pin). Pixel 0 means
 no data (ocean, Canada, Mexico). Otherwise value = min + (pixel - 1) * step, or for layers with
 "sqrt": true, value = (min + (pixel - 1) * step) ** 2 (gives fine steps at the dry end).
 
 Usage:  python3 scripts/build-map.py [download-dir]
-Needs numpy, scipy, netCDF4 and pillow (pip install numpy scipy netCDF4 pillow). Downloads ~5 GB
+Needs numpy, scipy, netCDF4, pillow and pyshp (pip install numpy scipy netCDF4 pillow pyshp). Downloads ~5 GB
 the first time (kept in download-dir). Only needs re-running when NOAA publishes new normals
 (2001-2030, due 2031) or when public/data/air.json is rebuilt.
 """
@@ -55,7 +59,7 @@ import warnings
 
 import netCDF4
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy.spatial import cKDTree
 
 FIRST_YEAR, LAST_YEAR = 1991, 2020
@@ -64,6 +68,9 @@ HOURLY = ("https://noaa-normals-pds.s3.amazonaws.com/normals-hourly/1991-2020/ar
           "us-climate-normals_1991-2020_v1.0.0_hourly_multivariate_by-variable_c20210423.tar.gz")
 MONTHLY_PRECIP = ("https://noaa-normals-pds.s3.amazonaws.com/normals-monthly/1991-2020/archive/"
                   "us-climate-normals_1991-2020_v1.0.1_monthly_precipitation_by-variable_c20230404.tar.gz")
+MONTHLY_TEMP = ("https://noaa-normals-pds.s3.amazonaws.com/normals-monthly/1991-2020/archive/"
+                "us-climate-normals_1991-2020_v1.0.1_monthly_temperature_by-variable_c20230403.tar.gz")
+STATE_SHAPES = "https://www2.census.gov/geo/tiger/GENZ2023/shp/cb_2023_us_state_20m.zip"
 STATIONS = "https://noaa-ghcn-pds.s3.amazonaws.com/ghcnd-stations.txt"
 TERRAIN = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png"
 TERRAIN_ZOOM = 7
@@ -139,9 +146,9 @@ def nclimgrid(var, folder):
     return lat, lon, means
 
 
-def elevation(lat, lon, folder):
+def elevation(lat, lon, folder, region):
     """Elevation in m at each grid point, from Terrarium tiles (zoom 7, ~1 km)."""
-    cache = os.path.join(folder, "elevation.npy")
+    cache = os.path.join(folder, f"elevation-{region}.npy")
     if os.path.exists(cache):
         return np.load(cache)
     z = TERRAIN_ZOOM
@@ -257,10 +264,10 @@ def wet_day_stations(folder, coords):
 
 # ---------- interpolation ----------
 
-def xy(lat, lon):
-    """Equirectangular km around the middle of the country, good enough for neighbour search."""
+def xy(lat, lon, mid_lat):
+    """Equirectangular km around a region's middle latitude, good enough for neighbour search."""
     lat, lon = np.asarray(lat, np.float64), np.asarray(lon, np.float64)
-    return np.column_stack([lon * KM_PER_DEG * math.cos(math.radians(38)), lat * KM_PER_DEG])
+    return np.column_stack([lon * KM_PER_DEG * math.cos(math.radians(mid_lat)), lat * KM_PER_DEG])
 
 
 def blend(points, values, targets, k=8, min_km=10, max_km=None, extra_weight=None):
@@ -330,22 +337,110 @@ def encode(name, grid):
     return code.astype(np.uint8)
 
 
-def main():
-    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(tempfile.gettempdir(), "weatherhub-map")
-    os.makedirs(folder, exist_ok=True)
-    os.makedirs(OUT, exist_ok=True)
+def temp_stations(folder, coords):
+    """[(lat, lon, elevation m, [12 highs], [12 lows])] in °C, from the monthly temperature normals."""
+    path = extract(fetch(MONTHLY_TEMP, folder), "mly-normal-allall.csv", folder)
+    rows = {}
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            try:
+                hi, lo = float(row["MLY-TMAX-NORMAL"]), float(row["MLY-TMIN-NORMAL"])
+            except ValueError:
+                continue
+            if hi < -900 or lo < -900:
+                continue
+            rows.setdefault(row["GHCN_ID"], {})[int(row["month"]) - 1] = ((hi - 32) * 5 / 9, (lo - 32) * 5 / 9)
+    return [(*coords[s], [v[m][0] for m in range(12)], [v[m][1] for m in range(12)])
+            for s, v in rows.items() if len(v) == 12 and s in coords]
 
-    lat, lon, hi = nclimgrid("tmax", folder)
-    _, _, lo = nclimgrid("tmin", folder)
-    _, _, precip = nclimgrid("prcp", folder)
-    land = ~np.isnan(hi).any(axis=0) & ~np.isnan(lo).any(axis=0) & ~np.isnan(precip).any(axis=0)
+
+def precip_stations(folder, coords):
+    """[(lat, lon, [12 monthly mm])] from the monthly precipitation normals."""
+    path = extract(fetch(MONTHLY_PRECIP, folder), "mly-prcp-normal-metric-30yr.csv", folder)
+    rows = {}
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            try:
+                v = float(row["MLY-PRCP-NORMAL"])
+            except ValueError:
+                continue
+            if v >= 0:
+                rows.setdefault(row["GHCN_ID"], {})[int(row["month"]) - 1] = v
+    return [(*coords[s][:2], [v[m] for m in range(12)]) for s, v in rows.items() if len(v) == 12 and s in coords]
+
+
+def state_mask(lat, lon, states, folder):
+    """True where a grid cell's centre falls on land in the given states (Census outlines)."""
+    import shapefile  # pyshp
+    sf = shapefile.Reader(fetch(STATE_SHAPES, folder))
+    dlat, dlon = lat[0] - lat[1], lon[1] - lon[0]
+    scale = 4  # draw at 4x and keep cells that are at least partly land
+    img = Image.new("L", (len(lon) * scale, len(lat) * scale), 0)
+    draw = ImageDraw.Draw(img)
+    for rec, shp in zip(sf.records(), sf.shapes()):
+        if rec["STUSPS"] not in states:
+            continue
+        parts = list(shp.parts) + [len(shp.points)]
+        for a, b in zip(parts[:-1], parts[1:]):
+            ring = [(((x - lon[0]) / dlon + 0.5) * scale, ((lat[0] - y) / dlat + 0.5) * scale) for x, y in shp.points[a:b]]
+            draw.polygon(ring, fill=255)
+    big = np.asarray(img).reshape(len(lat), scale, len(lon), scale)
+    return big.max(axis=(1, 3)) > 0
+
+
+# The lower 48 use nClimGrid; Alaska, Hawaii and Puerto Rico (outside it) are filled in from stations.
+REGIONS = {
+    "conus": {"name": "Lower 48"},
+    "ak": {"name": "Alaska", "north": 71.5, "south": 51.2, "west": -179.2, "east": -129.9, "step": 1 / 8, "states": ["AK"]},
+    "hi": {"name": "Hawaii", "north": 22.3, "south": 18.85, "west": -160.3, "east": -154.75, "step": 1 / 48, "states": ["HI"]},
+    "pr": {"name": "Puerto Rico", "north": 18.55, "south": 17.85, "west": -67.3, "east": -65.2, "step": 1 / 60, "states": ["PR"]},
+}
+LAPSE = 6.5  # °C cooler per km up, to carry station temperatures to each cell's height
+
+
+def region_grid(region, folder, coords):
+    """lat, lon, land, elev, hi, lo, precip (12 x lat x lon) for one region."""
+    if region == "conus":
+        lat, lon, hi = nclimgrid("tmax", folder)
+        _, _, lo = nclimgrid("tmin", folder)
+        _, _, precip = nclimgrid("prcp", folder)
+        land = ~np.isnan(hi).any(axis=0) & ~np.isnan(lo).any(axis=0) & ~np.isnan(precip).any(axis=0)
+        return lat, lon, land, elevation(lat, lon, folder, region), hi, lo, precip
+    r = REGIONS[region]
+    lat = np.arange(r["north"], r["south"] - 1e-9, -r["step"]) - r["step"] / 2
+    lon = np.arange(r["west"], r["east"] + 1e-9, r["step"]) + r["step"] / 2
+    land = state_mask(lat, lon, r["states"], folder)
+    elev = elevation(lat, lon, folder, region)
     LON, LAT = np.meshgrid(lon, lat)
-    elev = elevation(lat, lon, folder)
-    print(f"grid {len(lat)} x {len(lon)}, {land.sum()} land cells")
+    mid = float(lat.mean())
+    cells = xy(LAT[land], LON[land], mid)
+    pad = 3
+    near = lambda s: r["south"] - pad < s[0] < r["north"] + pad and r["west"] - pad < s[1] < r["east"] + pad
 
-    cells = xy(LAT[land], LON[land])
-    n = cells.shape[0]
-    coords = station_coords(folder)
+    def to_grid(flat):
+        g = np.full((12, *land.shape), np.nan, np.float32)
+        g[:, land] = flat.T
+        return g
+
+    temps = [t for t in temp_stations(folder, coords) if near(t)]
+    pts = xy([t[0] for t in temps], [t[1] for t in temps], mid)
+    st_elev = np.array([t[2] for t in temps])[:, None]
+    cell_elev = np.maximum(elev[land], 0)[:, None]
+    # Carry each station to sea level, blend, then back up to the cell's height.
+    hi = blend(pts, np.array([t[3] for t in temps]) + LAPSE * st_elev / 1000, cells, k=6)[0] - LAPSE * cell_elev / 1000
+    lo = blend(pts, np.array([t[4] for t in temps]) + LAPSE * st_elev / 1000, cells, k=6)[0] - LAPSE * cell_elev / 1000
+    rain = [p for p in precip_stations(folder, coords) if near(p)]
+    precip = blend(xy([p[0] for p in rain], [p[1] for p in rain], mid), np.array([p[2] for p in rain]), cells, k=6)[0]
+    print(f"{region}: {len(temps)} temperature and {len(rain)} rain stations")
+    return lat, lon, land, elev, to_grid(hi), to_grid(lo), to_grid(precip)
+
+
+def build_region(region, folder, coords, hourly, wet_st, snow_st, air_st):
+    lat, lon, land, elev, hi, lo, precip = region_grid(region, folder, coords)
+    LON, LAT = np.meshgrid(lon, lat)
+    mid = float(lat.mean())
+    cells = xy(LAT[land], LON[land], mid)
+    print(f"{region}: grid {len(lat)} x {len(lon)}, {land.sum()} land cells")
 
     def to_grid(flat):  # (n, 12) -> (12, lat, lon)
         g = np.full((12, *land.shape), np.nan, np.float32)
@@ -353,18 +448,17 @@ def main():
         return g
 
     # Hourly normals: dew point (as a gap below the mean temperature), wind, cloud.
-    hourly = hourly_monthly(folder)
     def station_set(key):
-        rows = [(coords[s][0], coords[s][1], v[key]) for s, v in hourly.items() if key in v and s in coords]
-        if key == "dew":
-            rows = [(la, lo_, [t - d for t, d in zip(hourly_t, dv)]) for la, lo_, dv, hourly_t in
-                    ((coords[s][0], coords[s][1], v["dew"], v["temp"]) for s, v in hourly.items()
-                     if "dew" in v and "temp" in v and s in coords)]
+        rows = []
+        for s, v in hourly.items():
+            if s not in coords or key not in v or (key == "dew" and "temp" not in v):
+                continue
+            vals = [t - d for t, d in zip(v["temp"], v["dew"])] if key == "dew" else v[key]
+            rows.append((coords[s][0], coords[s][1], vals))
         rows = [r for r in rows if 17 < r[0] < 72 and -180 < r[1] < -60]
-        return xy([r[0] for r in rows], [r[1] for r in rows]), np.array([r[2] for r in rows], np.float64)
+        return xy([r[0] for r in rows], [r[1] for r in rows], mid), np.array([r[2] for r in rows], np.float64)
 
     pts, vals = station_set("dew")
-    print(len(pts), "hourly stations with dew point")
     gap, _ = blend(pts, vals, cells, k=6)
     dew = (hi + lo) / 2 - to_grid(np.maximum(gap, 0))
     pts, vals = station_set("wind")
@@ -373,54 +467,98 @@ def main():
     cloud = to_grid(blend(pts, vals, cells, k=6)[0])
 
     # Wet days: thousands of rain gauges, so a tighter blend (as build-precip.py).
-    wet_st = [r for r in wet_day_stations(folder, coords) if 17 < r[0] < 72 and -180 < r[1] < -60]
-    print(len(wet_st), "wet-day stations")
-    wet = to_grid(blend(xy([r[0] for r in wet_st], [r[1] for r in wet_st]),
+    wet = to_grid(blend(xy([r[0] for r in wet_st], [r[1] for r in wet_st], mid),
                         np.array([r[2] for r in wet_st]), cells, k=4)[0])
 
     # Snow: stations near the cell and near its height. Where none is near its height (high peaks),
     # stations at any height still count, but much less.
-    with open(os.path.join(ROOT, "snow.json")) as f:
-        snow_st = [s for s in json.load(f) if 17 < s[0] < 72 and -180 < s[1] < -60]
-    snow_xy = xy([s[0] for s in snow_st], [s[1] for s in snow_st])
     snow_elev = np.array([s[2] for s in snow_st], np.float64)
-    snow_vals = np.array([s[3] for s in snow_st], np.float64)
     cell_elev = elev[land].astype(np.float64)
     near_height = lambda idx: np.exp(-((snow_elev[idx] - cell_elev[:, None]) / 250) ** 2) + 0.01
-    snow = to_grid(blend(snow_xy, snow_vals, cells, k=24, max_km=150, extra_weight=near_height)[0])
+    snow = to_grid(blend(xy([s[0] for s in snow_st], [s[1] for s in snow_st], mid), np.array([s[3] for s in snow_st], np.float64),
+                         cells, k=24, max_km=150, extra_weight=near_height)[0])
     snow[:, land & np.isnan(snow[0])] = 0
-    print(len(snow_st), "snow stations")
 
     # Air quality: 3 nearest EPA stations within 250 km (worker/air.js).
-    with open(os.path.join(ROOT, "air.json")) as f:
-        air_st = json.load(f)["stations"]
-    aqi = to_grid(blend(xy([s[0] for s in air_st], [s[1] for s in air_st]),
+    aqi = to_grid(blend(xy([s[0] for s in air_st], [s[1] for s in air_st], mid),
                         np.array([s[4] for s in air_st], np.float64), cells, k=3, min_km=2, max_km=250)[0])
 
     feels = apparent(hi, dew, wind)
     uv = uv_month(LAT, elev, cloud)
-    uv[:, ~land] = np.nan
     sc = score(feels, dew, wet, cloud, wind)
 
     layers = {"hi": hi, "lo": lo, "feels": feels, "dew": dew, "precip": precip, "snow": snow, "wet": wet,
               "wind": wind, "cloud": cloud, "uv": uv, "aqi": aqi, "score": sc}
+    os.makedirs(os.path.join(OUT, region), exist_ok=True)
+    for name, grid in layers.items():
+        grid = np.where(land, grid, np.nan)
+        layers[name] = grid
+        img = encode(name, grid).reshape(12 * len(lat), len(lon))
+        Image.fromarray(img, "L").save(os.path.join(OUT, region, f"{name}.png"))
+    size = sum(os.path.getsize(os.path.join(OUT, region, f"{n}.png")) for n in layers) // 1024
+    print(f"{region}: {size} KB")
+    np.savez_compressed(os.path.join(folder, f"layers-{region}.npz"), lat=lat, lon=lon, elev=elev, **layers)
+    step = float(lat[0] - lat[1])
+    return {"name": REGIONS[region]["name"], "rows": len(lat), "cols": len(lon),
+            # edges of the grid (cell centres are half a step in)
+            "north": round(float(lat[0]) + step / 2, 5), "south": round(float(lat[-1]) - step / 2, 5),
+            "west": round(float(lon[0]) - step / 2, 5), "east": round(float(lon[-1]) + step / 2, 5)}
+
+
+def write_outlines(folder):
+    """public/data/map/states.json: state outlines (GeoJSON lines, ~1 km detail) drawn over the colors."""
+    import shapefile  # pyshp
+    sf = shapefile.Reader(fetch(STATE_SHAPES, folder))
+    lines = []
+    for shp in sf.shapes():
+        parts = list(shp.parts) + [len(shp.points)]
+        for a, b in zip(parts[:-1], parts[1:]):
+            ring = [[round(x, 3), round(y, 3)] for x, y in shp.points[a:b]]
+            ring = [p for k, p in enumerate(ring) if k == 0 or p != ring[k - 1]]
+            if len(ring) > 3:
+                lines.append(ring)
+    geo = {"type": "Feature", "properties": {}, "geometry": {"type": "MultiLineString", "coordinates": lines}}
+    with open(os.path.join(OUT, "states.json"), "w") as f:
+        json.dump(geo, f, separators=(",", ":"))
+
+
+def write_zip_points():
+    """public/data/map/zips.json: every zip's location, for finding the zip nearest a dropped pin.
+    {"zips": "0060100602...", "lat": [...], "lon": [...]}, coordinates in thousandths of a degree."""
+    rows = []
+    for name in sorted(os.listdir(os.path.join(ROOT, "zips"))):
+        with open(os.path.join(ROOT, "zips", name)) as f:
+            rows += [(z, v[0], v[1]) for z, v in json.load(f).items()]
+    rows.sort()
+    out = {"zips": "".join(r[0] for r in rows), "lat": [round(r[1] * 1000) for r in rows],
+           "lon": [round(r[2] * 1000) for r in rows]}
+    with open(os.path.join(OUT, "zips.json"), "w") as f:
+        json.dump(out, f, separators=(",", ":"))
+    print(len(rows), "zips")
+
+
+def main():
+    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(tempfile.gettempdir(), "weatherhub-map")
+    os.makedirs(folder, exist_ok=True)
+    os.makedirs(OUT, exist_ok=True)
+    coords = station_coords(folder)
+    hourly = hourly_monthly(folder)
+    wet_st = [r for r in wet_day_stations(folder, coords) if 17 < r[0] < 72 and -180 < r[1] < -60]
+    with open(os.path.join(ROOT, "snow.json")) as f:
+        snow_st = [s for s in json.load(f) if 17 < s[0] < 72 and -180 < s[1] < -60]
+    with open(os.path.join(ROOT, "air.json")) as f:
+        air_st = json.load(f)["stations"]
+
     meta = {
         "source": "NOAA nClimGrid and 1991-2020 US Climate Normals; EPA AirData; Terrarium elevation",
         "years": [FIRST_YEAR, LAST_YEAR],
-        "north": float(lat[0]), "south": float(lat[-1]), "west": float(lon[0]), "east": float(lon[-1]),
-        "rows": len(lat), "cols": len(lon),
-        "layers": {},
+        "layers": {n: {"min": lo, "step": st, "sqrt": sq, "units": UNITS[n]} for n, (lo, st, sq) in ENCODING.items()},
+        "regions": {r: build_region(r, folder, coords, hourly, wet_st, snow_st, air_st) for r in REGIONS},
     }
-    for name, grid in layers.items():
-        grid = np.where(land, grid, np.nan)
-        img = encode(name, grid).reshape(12 * len(lat), len(lon))
-        Image.fromarray(img, "L").save(os.path.join(OUT, f"{name}.png"))
-        lo_, step, sq = ENCODING[name]
-        meta["layers"][name] = {"min": lo_, "step": step, "sqrt": sq, "units": UNITS[name]}
-        print(f"{name:7s} {np.nanmin(grid):8.1f} {np.nanmax(grid):8.1f}  {os.path.getsize(os.path.join(OUT, name + '.png')) // 1024} KB")
     with open(os.path.join(OUT, "meta.json"), "w") as f:
-        json.dump(meta, f, indent=1)
-    np.savez_compressed(os.path.join(folder, "layers.npz"), lat=lat, lon=lon, elev=elev, **layers)
+        json.dump(meta, f, indent=1, ensure_ascii=False)
+    write_outlines(folder)
+    write_zip_points()
 
 
 if __name__ == "__main__":

@@ -4,36 +4,30 @@
   1991,
   2020
  ],
- "north": 49.33336639404297,
- "south": 24.58336639404297,
- "west": -124.66667175292969,
- "east": -67.08332824707031,
- "rows": 298,
- "cols": 692,
  "layers": {
   "hi": {
    "min": -30,
    "step": 0.3,
    "sqrt": false,
-   "units": "\u00b0C"
+   "units": "°C"
   },
   "lo": {
    "min": -40,
    "step": 0.3,
    "sqrt": false,
-   "units": "\u00b0C"
+   "units": "°C"
   },
   "feels": {
    "min": -40,
    "step": 0.4,
    "sqrt": false,
-   "units": "\u00b0C"
+   "units": "°C"
   },
   "dew": {
    "min": -35,
    "step": 0.25,
    "sqrt": false,
-   "units": "\u00b0C"
+   "units": "°C"
   },
   "precip": {
    "min": 0,
@@ -82,6 +76,44 @@
    "step": 0.4,
    "sqrt": false,
    "units": ""
+  }
+ },
+ "regions": {
+  "conus": {
+   "name": "Lower 48",
+   "rows": 298,
+   "cols": 692,
+   "north": 49.37503,
+   "south": 24.5417,
+   "west": -124.70834,
+   "east": -67.04166
+  },
+  "ak": {
+   "name": "Alaska",
+   "rows": 163,
+   "cols": 395,
+   "north": 71.5,
+   "south": 51.125,
+   "west": -179.2,
+   "east": -129.825
+  },
+  "hi": {
+   "name": "Hawaii",
+   "rows": 166,
+   "cols": 267,
+   "north": 22.3,
+   "south": 18.84167,
+   "west": -160.3,
+   "east": -154.7375
+  },
+  "pr": {
+   "name": "Puerto Rico",
+   "rows": 43,
+   "cols": 127,
+   "north": 18.55,
+   "south": 17.83333,
+   "west": -67.3,
+   "east": -65.18333
   }
  }
 }
