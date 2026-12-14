@@ -58,12 +58,15 @@ test("air data covers big cities from nearby monitors and leaves remote places o
   const seattle = nearestAir(air, 47.61, -122.34);
   assert.match(seattle.county, /King County, WA/);
   assert.equal(seattle.stations, 3, "blends the 3 nearest stations");
-  assert.ok(seattle.farKm <= 100);
+  assert.ok(seattle.farKm <= 25);
   assert.equal(seattle.months.length, 12);
   assert.equal(seattle.daily.length, 365);
   const la = nearestAir(air, 34.05, -118.25);
   assert.ok(Math.max(...la.months.map((m) => m.aqi)) > Math.max(...seattle.months.map((m) => m.aqi)), "LA's air is worse than Seattle's");
-  assert.equal(nearestAir(air, 40, -140), null, "nothing within 100 km of the open Pacific");
+  assert.equal(nearestAir(air, 40, -140), null, "nothing within 250 km of the open Pacific");
+  const rural = nearestAir(air, 47.3, -101.0); // central North Dakota, far from stations
+  assert.ok(rural && rural.stations >= 1, "rural places borrow from stations up to 250 km away");
+  assert.ok(nearestAir(air, 18.4, -66.06), "Puerto Rico has stations");
 });
 
 test("the blend leans toward the closest station", () => {
@@ -128,7 +131,7 @@ test("leaderboard rows from before this change get air and pollen filled in from
   const n = await backfillExtras({ DB, CLIMATE, ASSETS });
   assert.equal(n, 1, "only the row whose cell is stored");
   const [aqi, pollen, version] = JSON.parse(updates[0].args[0]);
-  assert.equal(version, 2, "marked with how it was made, so a later change can refresh it");
+  assert.equal(version, 3, "marked with how it was made, so a later change can refresh it");
   assert.equal(aqi.length, 52);
   assert.equal(pollen.length, 52);
   assert.equal(updates[0].args[1], "41.75,-87.75");

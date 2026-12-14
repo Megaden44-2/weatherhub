@@ -30,7 +30,7 @@ Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md))
      estimates the daily peak UV index from sun angle and measured sunshine (the history has no UV).
   6. Adds air quality and pollen when answering (`worker/air.js`), so they cost no Open-Meteo calls
      and aren't part of the stored cell: EPA's typical daily AQI by month, blended from the 3 nearest
-     monitoring stations within 100 km (weighted by 1 / distance squared, `public/data/air.json`), and pollen estimated from the cell's average
+     monitoring stations within 250 km (weighted by 1 / distance squared, `public/data/air.json`), and pollen estimated from the cell's average
      weather (`public/pollen.js`: tree, grass and ragweed seasons timed to Lo et al. 2019).
 - `GET /api/leaderboard` lists every place on the top 10 leaderboard (D1 table `board`, one row per
   grid cell) with its standard score and 52 weekly samples of the score inputs, so the page can

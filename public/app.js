@@ -628,7 +628,9 @@ function renderMinis(days, months, best) {
     });
   }
 
-  if (c.air) {
+  if (!c.air) {
+    setMini("airCard", { title: "Air quality", value: "No data", sub: "No EPA station nearby" });
+  } else {
     const am = c.air.months;
     const goodShare = Math.round(am.reduce((a, m, k) => a + m.good * MONTH_DAYS[k], 0) / 365);
     setMini("airCard", {
@@ -796,10 +798,17 @@ function renderAirPollen() {
   const c = climate;
   const airCard = $("airCard");
   const pollenCard = $("pollenCard");
-  airCard.hidden = !c.air;
+  // The air card always shows: with no EPA station in range (remote Alaska), it says so.
+  airCard.hidden = !("air" in c);
   pollenCard.hidden = !c.pollen;
-
-  if (c.air) {
+  airCard.classList.toggle("no-data", !c.air);
+  if (!c.air) {
+    $("airBig").innerHTML = `No data <small>for this area</small>`;
+    $("airSummary").textContent = `There's no EPA air quality station within ${units === "us" ? "155 miles" : "250 km"} of here.`;
+    $("airSeasons").innerHTML = "";
+    $("airChart").innerHTML = "";
+    $("airNote").textContent = "";
+  } else {
     const { months, county, km, pollutant, years, badDays } = c.air;
     const worst = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.aqi - a.aqi)[0];
     const goodShare = Math.round(months.reduce((a, m, i) => a + m.good * MONTH_DAYS[i], 0) / 365);
@@ -826,7 +835,8 @@ function renderAirPollen() {
     const source = stations > 1
       ? `blended from the ${stations} nearest EPA stations (within ${dist(farKm)}, closest in ${county})`
       : `from the nearest EPA station, in ${county}` + (km >= 10 ? ` (${dist(km)} away)` : "");
-    $("airNote").textContent = `Typical daily AQI by month, ${source}, ${years[0]} to ${years[1]}. Mostly ${pollutant}.`;
+    const far = km > 100 ? " The closest station is far away, so take this as a rough guide." : "";
+    $("airNote").textContent = `Typical daily AQI by month, ${source}, ${years[0]} to ${years[1]}. Mostly ${pollutant}.${far}`;
   }
 
   if (c.pollen) {

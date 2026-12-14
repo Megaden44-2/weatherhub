@@ -6,8 +6,8 @@
 
 import { estimatePollen } from "../public/pollen.js";
 
-export const EXTRAS_VERSION = 2; // bump when what this adds changes, to refresh cached answers
-const MAX_KM = 100; // stations farther than this don't count; with none in range, no air quality
+export const EXTRAS_VERSION = 3; // bump when what this adds changes, to refresh cached answers
+const MAX_KM = 250; // stations farther than this don't count (only remote Alaska has none this close)
 const BLEND = 3; // how many of the nearest stations to blend
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_MID = MONTH_DAYS.reduce((acc, d, i) => (acc.push((i ? acc[i - 1] + MONTH_DAYS[i - 1] / 2 : 0) + d / 2), acc), []);
@@ -55,7 +55,7 @@ export function nearestAir(data, lat, lon) {
   if (!data) return null;
   const near = [];
   for (const st of data.stations) {
-    if (Math.abs(st[0] - lat) > 1) continue;
+    if (Math.abs(st[0] - lat) > 2.5) continue;
     const km = distanceKm(lat, lon, st[0], st[1]);
     if (km <= MAX_KM) near.push([km, st]);
   }
