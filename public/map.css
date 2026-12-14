@@ -109,3 +109,16 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
   .maplibregl-ctrl-top-right { top: 40px; }
   .maplibregl-ctrl-group { display: none; } /* pinch to zoom */
 }
+
+/* Saved places: a star and the name, on top of the colours */
+.star {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px 0 3px; border-radius: 12px; cursor: pointer;
+  border: 1.5px solid #fff; background: #1d3d6e; color: #fff; font: 600 12px Inter, sans-serif; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.star svg { width: 16px; height: 16px; fill: #ffd84d; stroke: #ffd84d; stroke-width: 1.5; stroke-linejoin: round; }
+.star:hover, .star:focus-visible { background: #2f5f9e; }
+a.pill { text-decoration: none; }
+a.pill:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+.map-row .remove svg { fill: none; stroke: currentColor; stroke-width: 2; }
+.map-legend-note a { color: #fff; }

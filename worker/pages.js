@@ -319,6 +319,7 @@ async function sitemap(url, env) {
   const newest = loaded.reduce((a, c) => Math.max(a, c.updated || 0), 0);
   const entries = [
     `<url><loc>${url.origin}/</loc></url>`,
+    `<url><loc>${url.origin}/map</loc></url>`,
     `<url><loc>${url.origin}/weather</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`,
     ...loaded.map((c) => `<url><loc>${url.origin}${cityPath(c.city, c.state)}</loc>${c.updated ? `<lastmod>${day(c.updated)}</lastmod>` : ""}</url>`),
   ];

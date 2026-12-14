@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
 <link rel="stylesheet" href="styles.css?v=9">
-<link rel="stylesheet" href="map.css?v=1">
+<link rel="stylesheet" href="map.css?v=2">
 </head>
 <body class="map-page">
 <header class="top map-top">
@@ -27,6 +27,14 @@
     <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
     <button type="submit">Show year</button>
   </form>
+  <a href="/" class="places-btn" aria-label="Home: look up a zip code">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5"/></svg>
+    <span>Home</span>
+  </a>
+  <button type="button" id="placesBtn" class="places-btn" aria-controls="drawer" aria-expanded="false" aria-label="Places: my places and Top 10">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+    <span>Places</span><span id="placesCount" class="count" hidden></span>
+  </button>
   <div class="units" role="group" aria-label="Units">
     <button type="button" data-units="us" aria-pressed="true">°F</button>
     <button type="button" data-units="metric" aria-pressed="false">°C</button>
@@ -60,7 +68,32 @@
   <div id="loading" class="map-loading" role="status">Loading the map…</div>
 </main>
 
+<div id="scrim" class="scrim" hidden></div>
+<aside id="drawer" class="drawer" aria-label="Places" aria-hidden="true" inert>
+  <div class="drawer-head">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabPlaces" aria-controls="panelPlaces" aria-selected="true">My places</button>
+      <button type="button" role="tab" id="tabTop" aria-controls="panelTop" aria-selected="false">Top 10</button>
+    </div>
+    <button type="button" id="drawerClose" class="remove" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div id="panelTop" role="tabpanel" aria-labelledby="tabTop" class="panel" hidden>
+    <p id="topHint" class="summary"></p>
+    <ol id="topList" class="saved-list"></ol>
+  </div>
+  <div id="panelPlaces" role="tabpanel" aria-labelledby="tabPlaces" class="panel">
+    <a class="pill wide" href="/#personalize">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="prefsSummary">Personalize your score</span>
+    </a>
+    <p id="savedHint" class="summary"></p>
+    <ol id="savedList" class="saved-list"></ol>
+    <p id="savedEmpty" class="note">No saved places yet. Drop a pin, open the place's year and tap Save to add it here.</p>
+  </div>
+</aside>
+
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
-<script type="module" src="map.js?v=1"></script>
+<script type="module" src="map.js?v=2"></script>
 </body>
 </html>
