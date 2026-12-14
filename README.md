@@ -29,8 +29,8 @@ Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md))
   6. Also counts actual days in each score band (nice and poor days a year), totals snowfall, and
      estimates the daily peak UV index from sun angle and measured sunshine (the history has no UV).
   6. Adds air quality and pollen when answering (`worker/air.js`), so they cost no Open-Meteo calls
-     and aren't part of the stored cell: EPA's typical daily AQI by month from the nearest county with
-     a monitor (within 100 km, `public/data/air.json`), and pollen estimated from the cell's average
+     and aren't part of the stored cell: EPA's typical daily AQI by month, blended from the 3 nearest
+     monitoring stations within 100 km (weighted by 1 / distance squared, `public/data/air.json`), and pollen estimated from the cell's average
      weather (`public/pollen.js`: tree, grass and ragweed seasons timed to Lo et al. 2019).
 - `GET /api/leaderboard` lists every place on the top 10 leaderboard (D1 table `board`, one row per
   grid cell) with its standard score and 52 weekly samples of the score inputs, so the page can
@@ -74,9 +74,10 @@ and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results 
   `pip install numpy netCDF4`). About 135 remote zips have no data nearby and keep ERA5's rain.
 - Zip codes: US Census Bureau 2024 ZCTA Gazetteer and 2020 ZCTA relationship files (public domain).
   Rebuild with `npm run zips`. PO-box-only zips aren't in the Census data, so they return "not found".
-- Air quality: [EPA AirData](https://aqs.epa.gov/aqsweb/airdata/download_files.html) daily AQI by
-  county, last 10 complete years (public domain). Rebuild once a year with `npm run air`. A county's
-  daily AQI is its worst monitor that day, so big counties can look a little worse than their quietest parts.
+- Air quality: [EPA AirData](https://aqs.epa.gov/aqsweb/airdata/download_files.html) daily ozone
+  and fine particle readings at each station, last 10 complete years (public domain). A station's
+  daily AQI is the higher of the two; the one it doesn't measure comes from its nearest neighbors that
+  day. Rebuild once a year with `npm run air`. Blending softens very local hot spots, like right next to a freeway.
 - Pollen: no free US pollen history exists (Open-Meteo's pollen is Europe only), so it's an estimate.
 
 ## Develop

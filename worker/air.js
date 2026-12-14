@@ -1,13 +1,14 @@
 // Air quality and pollen for a place, added to the climate answer at response time (they aren't
 // stored with the grid cell, so adding them cost no new Open-Meteo calls).
-// - Air: EPA's measured daily AQI by county, averaged by month over 10 years
-//   (public/data/air.json, built by scripts/build-air.py), from the nearest county with a monitor.
+// - Air: EPA's measured daily AQI at each monitoring station, averaged by month over 10 years
+//   (public/data/air.json, built by scripts/build-air.py), blended from the 3 nearest stations.
 // - Pollen: estimated from the cell's own average weather (public/pollen.js).
 
 import { estimatePollen } from "../public/pollen.js";
 
-export const EXTRAS_VERSION = 1; // bump when what this adds changes, to refresh cached answers
-const MAX_KM = 100; // farther than this from any monitor, we don't show air quality
+export const EXTRAS_VERSION = 2; // bump when what this adds changes, to refresh cached answers
+const MAX_KM = 100; // stations farther than this don't count; with none in range, no air quality
+const BLEND = 3; // how many of the nearest stations to blend
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_MID = MONTH_DAYS.reduce((acc, d, i) => (acc.push((i ? acc[i - 1] + MONTH_DAYS[i - 1] / 2 : 0) + d / 2), acc), []);
 
@@ -47,29 +48,40 @@ export function monthlyToDaily(months) {
   return out;
 }
 
-// The typical year of air quality near lat, lon, or null when no monitor is within MAX_KM.
+// The typical year of air quality near lat, lon: the 3 nearest stations within MAX_KM, weighted by
+// 1 / distance squared (so a station next door counts far more than one 50 km away). Null when
+// no station is in range.
 export function nearestAir(data, lat, lon) {
   if (!data) return null;
-  let best = null;
-  let bestKm = Infinity;
-  for (const c of data.counties) {
-    if (Math.abs(c[0] - lat) > 1.5) continue;
-    const km = distanceKm(lat, lon, c[0], c[1]);
-    if (km < bestKm) {
-      bestKm = km;
-      best = c;
-    }
+  const near = [];
+  for (const st of data.stations) {
+    if (Math.abs(st[0] - lat) > 1) continue;
+    const km = distanceKm(lat, lon, st[0], st[1]);
+    if (km <= MAX_KM) near.push([km, st]);
   }
-  if (!best || bestKm > MAX_KM) return null;
-  const [, , county, pollutant, aqi, good, bad] = best;
+  if (!near.length) return null;
+  near.sort((a, b) => a[0] - b[0]);
+  const used = near.slice(0, BLEND);
+  const w = used.map(([km]) => 1 / Math.max(km, 2) ** 2);
+  const total = w.reduce((a, b) => a + b, 0);
+  const blend = (col, m, digits) => {
+    const v = used.reduce((sum, [, st], k) => sum + w[k] * st[col][m], 0) / total;
+    const f = 10 ** digits;
+    return Math.round(v * f) / f;
+  };
+  const votes = {};
+  used.forEach(([, st], k) => (votes[st[3]] = (votes[st[3]] || 0) + w[k]));
+  const months = Array.from({ length: 12 }, (_, m) => ({ aqi: blend(4, m, 0), good: blend(5, m, 0), bad: blend(6, m, 1) }));
   return {
-    county,
-    km: Math.round(bestKm),
-    pollutant,
+    county: used[0][1][2], // where the nearest station is
+    km: Math.round(used[0][0]),
+    stations: used.length,
+    farKm: Math.round(used[used.length - 1][0]),
+    pollutant: Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0],
     years: data.years,
-    months: aqi.map((v, m) => ({ aqi: v, good: good[m], bad: bad[m] })),
-    badDays: Math.round(bad.reduce((a, b) => a + b, 0)),
-    daily: monthlyToDaily(aqi),
+    months,
+    badDays: Math.round(months.reduce((a, m) => a + m.bad, 0)),
+    daily: monthlyToDaily(months.map((m) => m.aqi)),
   };
 }
 

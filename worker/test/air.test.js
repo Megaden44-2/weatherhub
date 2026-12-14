@@ -53,15 +53,27 @@ test("personal air and pollen weights move the score, and a missing reading drop
 });
 
 test("air data covers big cities from nearby monitors and leaves remote places out", () => {
-  assert.ok(air.counties.length > 800);
+  assert.ok(air.stations.length > 1500);
   assert.equal(air.years[1] - air.years[0], 9);
   const seattle = nearestAir(air, 47.61, -122.34);
   assert.match(seattle.county, /King County, WA/);
+  assert.equal(seattle.stations, 3, "blends the 3 nearest stations");
+  assert.ok(seattle.farKm <= 100);
   assert.equal(seattle.months.length, 12);
   assert.equal(seattle.daily.length, 365);
   const la = nearestAir(air, 34.05, -118.25);
   assert.ok(Math.max(...la.months.map((m) => m.aqi)) > Math.max(...seattle.months.map((m) => m.aqi)), "LA's air is worse than Seattle's");
   assert.equal(nearestAir(air, 40, -140), null, "nothing within 100 km of the open Pacific");
+});
+
+test("the blend leans toward the closest station", () => {
+  const st = (lat, lon, aqi) => [lat, lon, "X County, ST", "ozone", Array(12).fill(aqi), Array(12).fill(50), Array(12).fill(1)];
+  const data = { years: [2016, 2025], stations: [st(40, -100, 30), st(40, -100.5, 90), st(40, -101, 90), st(40, -101.2, 200)] };
+  const a = nearestAir(data, 40, -100.05); // about 4 km from the first, 38 and 81 km from the others
+  assert.equal(a.stations, 3);
+  assert.ok(a.months[0].aqi < 33, `mostly the close station, got ${a.months[0].aqi}`);
+  const mid = nearestAir(data, 40, -100.25); // halfway between the first two
+  assert.ok(Math.abs(mid.months[0].aqi - 60) < 6, `about even, got ${mid.months[0].aqi}`);
 });
 
 test("monthly values become a smooth daily line through each mid-month value", () => {
@@ -115,7 +127,8 @@ test("leaderboard rows from before this change get air and pollen filled in from
   const CLIMATE = { get: async (key) => (key.endsWith("41.75,-87.75") ? { days: chicago } : null) };
   const n = await backfillExtras({ DB, CLIMATE, ASSETS });
   assert.equal(n, 1, "only the row whose cell is stored");
-  const [aqi, pollen] = JSON.parse(updates[0].args[0]);
+  const [aqi, pollen, version] = JSON.parse(updates[0].args[0]);
+  assert.equal(version, 2, "marked with how it was made, so a later change can refresh it");
   assert.equal(aqi.length, 52);
   assert.equal(pollen.length, 52);
   assert.equal(updates[0].args[1], "41.75,-87.75");
