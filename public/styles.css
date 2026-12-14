@@ -157,6 +157,10 @@ a:hover { color: #dbe8ff; }
   border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.13); color: #fff;
   font: 600 15px Inter, sans-serif; cursor: pointer;
 }
+a.places-btn { text-decoration: none; }
+a.places-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.2); }
+.welcome .welcome-map { margin-top: 18px; font-size: 16px; }
+.welcome-map a { font-weight: 600; }
 .places-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .places-btn .count {
   min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #fff; color: #1d3d6e;
@@ -244,7 +248,10 @@ a:hover { color: #dbe8ff; }
   .card { padding: 16px; border-radius: 18px; }
   .why-row { grid-template-columns: minmax(0, 1fr) 64px 62px; gap: 10px; }
   .places-btn span:not(.count) { display: none; }
-  .places-btn { order: 2; padding: 0 12px; }
+  .places-btn { order: 2; padding: 0; width: 40px; height: 40px; justify-content: center; }
+  .top { column-gap: 8px; }
+  .brand { font-size: 18px; }
+  .units button { min-width: 40px; height: 34px; }
   .today-list dd { font-size: 15px; }
   .month-bars { gap: 3px; }
   .month-bars > div { font-size: 10px; }

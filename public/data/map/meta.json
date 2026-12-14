@@ -1,0 +1,119 @@
+{
+ "source": "NOAA nClimGrid and 1991-2020 US Climate Normals; EPA AirData; Terrarium elevation",
+ "years": [
+  1991,
+  2020
+ ],
+ "layers": {
+  "hi": {
+   "min": -30,
+   "step": 0.3,
+   "sqrt": false,
+   "units": "°C"
+  },
+  "lo": {
+   "min": -40,
+   "step": 0.3,
+   "sqrt": false,
+   "units": "°C"
+  },
+  "feels": {
+   "min": -40,
+   "step": 0.4,
+   "sqrt": false,
+   "units": "°C"
+  },
+  "dew": {
+   "min": -35,
+   "step": 0.25,
+   "sqrt": false,
+   "units": "°C"
+  },
+  "precip": {
+   "min": 0,
+   "step": 0.11,
+   "sqrt": true,
+   "units": "mm"
+  },
+  "snow": {
+   "min": 0,
+   "step": 0.09,
+   "sqrt": true,
+   "units": "cm"
+  },
+  "wet": {
+   "min": 0,
+   "step": 0.4,
+   "sqrt": false,
+   "units": "%"
+  },
+  "wind": {
+   "min": 0,
+   "step": 0.2,
+   "sqrt": false,
+   "units": "km/h"
+  },
+  "cloud": {
+   "min": 0,
+   "step": 0.4,
+   "sqrt": false,
+   "units": "%"
+  },
+  "uv": {
+   "min": 0,
+   "step": 0.06,
+   "sqrt": false,
+   "units": ""
+  },
+  "aqi": {
+   "min": 0,
+   "step": 0.5,
+   "sqrt": false,
+   "units": "AQI"
+  },
+  "score": {
+   "min": 0,
+   "step": 0.4,
+   "sqrt": false,
+   "units": ""
+  }
+ },
+ "regions": {
+  "conus": {
+   "name": "Lower 48",
+   "rows": 298,
+   "cols": 692,
+   "north": 49.37503,
+   "south": 24.5417,
+   "west": -124.70834,
+   "east": -67.04166
+  },
+  "ak": {
+   "name": "Alaska",
+   "rows": 163,
+   "cols": 395,
+   "north": 71.5,
+   "south": 51.125,
+   "west": -179.2,
+   "east": -129.825
+  },
+  "hi": {
+   "name": "Hawaii",
+   "rows": 166,
+   "cols": 267,
+   "north": 22.3,
+   "south": 18.84167,
+   "west": -160.3,
+   "east": -154.7375
+  },
+  "pr": {
+   "name": "Puerto Rico",
+   "rows": 43,
+   "cols": 127,
+   "north": 18.55,
+   "south": 17.83333,
+   "west": -67.3,
+   "east": -65.18333
+  }
+ }
+}

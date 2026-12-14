@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <div class="page">
@@ -26,6 +26,10 @@
       <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
       <button type="submit">Show year</button>
     </form>
+    <a href="/map" class="places-btn" id="mapLink" aria-label="US weather map">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>
+      <span>Map</span>
+    </a>
     <button type="button" id="topBtn" class="places-btn" aria-controls="drawer" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></svg>
       <span>Top 10</span>
@@ -44,6 +48,7 @@
     <section id="welcome" class="welcome">
       <h1>What's the weather like all year?</h1>
       <p>Enter a US zip code to see temperature, rain, humidity, wind and clouds through an average year, and when the weather is nicest. Save places to rank them.</p>
+      <p class="welcome-map"><a href="/map">Or explore the US weather map →</a></p>
     </section>
 
     <div id="status" class="status" role="status" aria-live="polite" hidden>
