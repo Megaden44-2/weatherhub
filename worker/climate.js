@@ -6,12 +6,26 @@ import { SCORE_VERSION, cToF, kmhToMph, niceScore, band, bestStretch } from "../
 export { SCORE_VERSION, bestStretch };
 
 // Bump when the shape of stored results changes, so cached cells are rebuilt.
-export const DATA_VERSION = 2;
+// 3: rain, rainy days and snow matched to NOAA normals (precipFactors, wetCutoffs, snowFactors),
+//    temperatures shifted to the zip's elevation (adjustForElevation).
+export const DATA_VERSION = 3;
+// Stored results the leaderboard and city pages may still show while the hourly cron reloads
+// cities with the current version (about 300 cities at 24 a day). Drop the old one once done.
+export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, `${SCORE_VERSION}.2`];
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
 const SMOOTH_DAYS = 31; // same 31-day window WeatherSpark uses
 const WET_DAY_MM = 1; // 1 mm (0.04 in) or more counts as a wet day
+
+// Whether day t was wet. daily.wet_mm (set by withWetCutoffs) holds a cutoff per month that makes
+// ERA5's wet days as common as 1 mm days are at the zip's rain gauges; without it, 1 mm.
+function isWet(daily, t) {
+  const p = daily.precipitation_sum?.[t];
+  if (p == null || Number.isNaN(p)) return null;
+  const cutoff = daily.wet_mm ? daily.wet_mm[Number(daily.time[t].slice(5, 7)) - 1] : WET_DAY_MM;
+  return p >= cutoff;
+}
 
 // "2024-07-15" -> 0..364 on a 365-day calendar. Feb 29 returns -1 and is skipped.
 export function dayIndex(isoDate) {
@@ -79,6 +93,133 @@ export function uvEstimate(i, latDeg, elevationM, shortwaveMJ) {
   return clearUv * sun ** 0.75; // UV gets through clouds a little better than total sunlight
 }
 
+// ERA5 spreads rain over a ~25 km grid cell, so near mountains and water it can be badly off
+// (Port Ludlow, WA: ~58 in a year in ERA5, ~30 in at nearby gauges). normals are NOAA's average
+// monthly totals in mm for the zip (public/data/precip/, from scripts/build-precip.py). Returns
+// 12 multipliers that bring ERA5's average for each month to the normal, or null without normals.
+// A month ERA5 has almost no rain in (deserts) uses the yearly ratio, so one stray storm can't
+// blow up the factor.
+export function precipFactors(daily, normals) {
+  if (!Array.isArray(normals) || normals.length !== 12) return null;
+  const sums = new Array(12).fill(0);
+  const days = new Array(12).fill(0);
+  daily.time.forEach((date, t) => {
+    const p = daily.precipitation_sum?.[t];
+    if (p == null || Number.isNaN(p)) return;
+    const m = Number(date.slice(5, 7)) - 1;
+    sums[m] += p;
+    days[m]++;
+  });
+  const model = sums.map((s, m) => (days[m] ? (s / days[m]) * MONTH_DAYS[m] : null));
+  if (model.some((v) => v == null)) return null;
+  const modelYear = model.reduce((a, b) => a + b, 0);
+  const normalYear = normals.reduce((a, b) => a + b, 0);
+  if (modelYear < 1) return null;
+  const yearly = normalYear / modelYear;
+  const clamp = (f) => Math.min(5, Math.max(0.1, f));
+  return model.map((v, m) => round(clamp(v >= 5 ? normals[m] / v : yearly), 3));
+}
+
+// A copy of daily with rain multiplied by each month's factor, and snow by snowFactors (or, without
+// them, the rain factors).
+export function applyPrecipFactors(daily, factors, snowFactors = factors) {
+  if (!factors && !snowFactors) return daily;
+  const scale = (arr, f) =>
+    arr && f ? daily.time.map((date, t) => (arr[t] == null ? arr[t] : arr[t] * f[Number(date.slice(5, 7)) - 1])) : arr;
+  return { ...daily, precipitation_sum: scale(daily.precipitation_sum, factors), snowfall_sum: scale(daily.snowfall_sum, snowFactors) };
+}
+
+// Open-Meteo turns ERA5's snow water into centimetres at 7 cm per cm of water, but US snow averages
+// about 10 to 12 to one, so its snowfall reads ~30% low in snowy cities (Boston: 32 in a year
+// against 49 at Logan). 10:1, the usual rule of thumb, brings it in line.
+const SNOW_RATIO = 10 / 7;
+const SNOW_KM = 50; // stations this close...
+const SNOW_ELEV_M = 200; // ...and this close in height count for a zip's snow
+const SNOW_STATIONS = 3;
+
+// The zip's monthly snowfall normals (cm), from NOAA stations near it and at about its height:
+// up to 3 within 50 km and 200 m, weighted by 1 / distance squared. stations: public/data/snow.json.
+// Null when there's none, or when the zip's elevation is unknown.
+export function snowTargets(stations, lat, lon, elevation) {
+  if (!Array.isArray(stations) || elevation == null) return null;
+  const near = [];
+  const cos = Math.cos((lat * Math.PI) / 180);
+  for (const [slat, slon, selev, vals] of stations) {
+    if (Math.abs(slat - lat) > 0.5 || Math.abs(selev - elevation) > SNOW_ELEV_M) continue;
+    const km = 111.2 * Math.hypot(slat - lat, (slon - lon) * cos);
+    if (km <= SNOW_KM) near.push([km, vals]);
+  }
+  if (!near.length) return null;
+  near.sort((a, b) => a[0] - b[0]);
+  const use = near.slice(0, SNOW_STATIONS);
+  const weights = use.map(([km]) => 1 / Math.max(km, 1) ** 2);
+  const total = weights.reduce((a, b) => a + b, 0);
+  return Array.from({ length: 12 }, (_, m) => round(use.reduce((a, [, vals], k) => a + weights[k] * vals[m], 0) / total, 1));
+}
+
+// Multipliers for ERA5's monthly snowfall: to the station normals where there are some and ERA5
+// has snow that month to scale, else the rain factor times the 10:1 snow ratio.
+export function snowFactors(daily, targets, rainFactors) {
+  const sums = new Array(12).fill(0);
+  const days = new Array(12).fill(0);
+  daily.time.forEach((date, t) => {
+    const v = daily.snowfall_sum?.[t];
+    if (v == null || Number.isNaN(v)) return;
+    const m = Number(date.slice(5, 7)) - 1;
+    sums[m] += v;
+    days[m]++;
+  });
+  return sums.map((s, m) => {
+    const base = (rainFactors?.[m] ?? 1) * SNOW_RATIO;
+    const model = days[m] ? (s / days[m]) * MONTH_DAYS[m] : 0;
+    if (!targets || model < 0.5) return round(base, 3);
+    return round(Math.min(5, targets[m] / model), 3);
+  });
+}
+
+// ERA5 comes at the grid point's height; a zip in a valley or up a hill is warmer or cooler.
+// Shift temperatures by the standard lapse rate (6.5 °C per km) and dew point by 2 °C per km.
+const LAPSE_C_PER_M = 0.0065;
+const DEW_LAPSE_C_PER_M = 0.002;
+export function adjustForElevation(daily, fromM, toM) {
+  if (fromM == null || toM == null || Math.abs(fromM - toM) < 1) return daily;
+  const rise = fromM - toM;
+  const shift = (arr, by) => arr && arr.map((v) => (v == null ? v : round(v + by, 2)));
+  return {
+    ...daily,
+    temperature_2m_max: shift(daily.temperature_2m_max, rise * LAPSE_C_PER_M),
+    temperature_2m_min: shift(daily.temperature_2m_min, rise * LAPSE_C_PER_M),
+    apparent_temperature_max: shift(daily.apparent_temperature_max, rise * LAPSE_C_PER_M),
+    dew_point_2m_mean: shift(daily.dew_point_2m_mean, rise * DEW_LAPSE_C_PER_M),
+  };
+}
+
+// ERA5 drizzles: it has 30 to 60% more days with 1 mm of rain than gauges record, even once the
+// totals are right. targets are the zip's average wet days (1 mm or more) per month at nearby
+// gauges. For each month, returns the rain amount that ERA5's targets[m]-th wettest day per year
+// reaches, so counting days at or above it gives the gauges' number. Run on corrected rain.
+export function wetCutoffs(daily, targets) {
+  if (!Array.isArray(targets) || targets.length !== 12 || targets.some((v) => v == null)) return null;
+  const byMonth = Array.from({ length: 12 }, () => []);
+  daily.time.forEach((date, t) => {
+    const p = daily.precipitation_sum?.[t];
+    if (p != null && !Number.isNaN(p)) byMonth[Number(date.slice(5, 7)) - 1].push(p);
+  });
+  return byMonth.map((vals, m) => {
+    if (!vals.length) return WET_DAY_MM;
+    vals.sort((a, b) => b - a);
+    const years = vals.length / MONTH_DAYS[m];
+    const k = Math.round(targets[m] * years);
+    const cutoff = k <= 0 ? vals[0] + 0.01 : vals[Math.min(k, vals.length) - 1];
+    return round(Math.min(10, Math.max(0.2, cutoff)), 2);
+  });
+}
+
+// A copy of daily that counts wet days with these monthly cutoffs (null: the plain 1 mm).
+export function withWetCutoffs(daily, cutoffs) {
+  return cutoffs ? { ...daily, wet_mm: cutoffs } : daily;
+}
+
 // daily: Open-Meteo's `daily` object (metric units). Returns the average year, all metric.
 // lat and elevation are for the UV estimate.
 export function buildClimate(daily, lat = 40, elevation = 0) {
@@ -109,7 +250,7 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
     if (i < 0) return;
     for (const [key, src] of Object.entries(fields)) add(key, i, daily[src]?.[t]);
     const p = daily.precipitation_sum?.[t];
-    if (p != null) add("wet", i, p >= WET_DAY_MM ? 100 : 0);
+    if (p != null) add("wet", i, isWet(daily, t) ? 100 : 0);
     const sn = daily.snowfall_sum?.[t];
     if (sn != null) {
       add("snowfall", i, sn);
@@ -120,7 +261,11 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
 
   const avg = (key) => sums[key].map((s, i) => (counts[key][i] ? s / counts[key][i] : null));
   const days = {};
-  for (const key of Object.keys(sums)) days[key] = smooth(avg(key));
+  const raw = {};
+  for (const key of Object.keys(sums)) {
+    raw[key] = avg(key);
+    days[key] = smooth(raw[key]);
+  }
 
   days.score = days.hi.map((_, i) =>
     niceScore({
@@ -133,20 +278,25 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
   );
 
   const months = MONTH_DAYS.map((len, m) => {
-    const slice = (arr) => arr.slice(MONTH_START[m], MONTH_START[m] + len);
-    const mean = (arr) => slice(arr).reduce((a, b) => a + b, 0) / len;
+    // Month figures average the month's own days, before the 31-day smoothing that the charts use,
+    // so a dry July isn't topped up by a wet June (and a hot July not cooled by June).
+    const slice = (arr) => arr.slice(MONTH_START[m], MONTH_START[m] + len).filter((v) => v != null);
+    const mean = (arr) => {
+      const vals = slice(arr);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    };
     return {
-      hi: round(mean(days.hi), 1),
-      lo: round(mean(days.lo), 1),
-      precip: round(mean(days.precip) * len, 1), // average monthly total, mm
-      wet: Math.round(mean(days.wet)),
-      dew: round(mean(days.dew), 1),
-      wind: round(mean(days.wind), 1),
-      cloud: Math.round(mean(days.cloud)),
+      hi: round(mean(raw.hi), 1),
+      lo: round(mean(raw.lo), 1),
+      precip: round(mean(raw.precip) * len, 1), // average monthly total, mm
+      wet: Math.round(mean(raw.wet)),
+      dew: round(mean(raw.dew), 1),
+      wind: round(mean(raw.wind), 1),
+      cloud: Math.round(mean(raw.cloud)),
       score: Math.round(mean(days.score)),
-      snow: round((mean(days.snowfall) || 0) * len, 1), // average monthly snowfall, cm
-      snowDays: round(((mean(days.snow) || 0) / 100) * len, 1),
-      uv: round(mean(days.uv) || 0, 1),
+      snow: round((mean(raw.snowfall) || 0) * len, 1), // average monthly snowfall, cm
+      snowDays: round(((mean(raw.snow) || 0) / 100) * len, 1),
+      uv: round(mean(raw.uv) || 0, 1),
     };
   });
 
@@ -181,7 +331,7 @@ export function dayScore(daily, t) {
   return niceScore({
     feelsF: cToF(feels),
     dewF: cToF(dew),
-    wetPct: precip >= WET_DAY_MM ? 100 : 0,
+    wetPct: isWet(daily, t) ? 100 : 0,
     cloudPct: cloud,
     windMph: kmhToMph(wind),
   });
@@ -236,7 +386,7 @@ export function buildRecent(daily, lat = 40, elevation = 0) {
     const s = dayScore(daily, t);
     if (s == null) return; // ERA5 runs about 5 days behind; later days come back empty
     raw.score[i] = s;
-    raw.wet[i] = daily.precipitation_sum[t] >= WET_DAY_MM ? 100 : 0;
+    raw.wet[i] = isWet(daily, t) ? 100 : 0;
     raw.uv[i] = uvEstimate(i, lat, elevation, daily.shortwave_radiation_sum?.[t]);
     snow[Number(date.slice(5, 7)) - 1] += daily.snowfall_sum?.[t] || 0;
     count[BAND_KEYS[band(s)]]++;

@@ -7,7 +7,7 @@
 // re-rank everything with personalized weights without asking the server. The `extras` column adds
 // 52 weekly samples of typical air quality (AQI, or null with no monitor nearby) and estimated pollen.
 
-import { SCORE_VERSION, DATA_VERSION } from "./climate.js";
+import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { cToF, kmhToMph } from "../public/score.js";
 import { estimatePollen } from "../public/pollen.js";
 import { loadAir, nearestAir } from "./air.js";
@@ -53,11 +53,14 @@ export async function sampleExtras(env, key, days) {
 export async function backfillExtras(env, limit = 20) {
   if (!env.DB || !env.CLIMATE) return 0;
   await init(env.DB);
-  const { results } = await env.DB.prepare("SELECT cell, last_year FROM board WHERE extras IS NULL AND version = ? LIMIT ?")
-    .bind(VERSION, limit).all();
+  const { results } = await env.DB.prepare(
+    `SELECT cell, zip, version, last_year FROM board WHERE extras IS NULL AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) LIMIT ?`
+  ).bind(...SHOWN_VERSIONS, limit).all();
   const updates = [];
   for (const r of results) {
-    const cell = await env.CLIMATE.get(`v${VERSION}:${r.last_year}:${r.cell}`, "json");
+    // Current results are stored per zip; older versions per grid cell.
+    const kvKey = r.version === VERSION ? `v${VERSION}:${r.last_year}:${r.cell}:${r.zip}` : `v${r.version}:${r.last_year}:${r.cell}`;
+    const cell = await env.CLIMATE.get(kvKey, "json");
     if (!cell) continue;
     updates.push(env.DB.prepare("UPDATE board SET extras = ? WHERE cell = ?").bind(await sampleExtras(env, r.cell, cell.days), r.cell));
   }
@@ -125,7 +128,7 @@ export async function seedNext(env, ctx, getCell) {
     const shard = await env.ASSETS.fetch(new Request(`https://assets.local/data/zips/${zip.slice(0, 3)}.json`));
     const place = shard.ok ? (await shard.json())[zip] : null;
     if (!place) continue;
-    const got = await getCell(env, ctx, place[0], place[1]);
+    const got = await getCell(env, ctx, { zip, lat: place[0], lon: place[1] });
     if (got.error) {
       console.error("seed", zip, got.error.status);
       return;
@@ -147,8 +150,9 @@ export async function leaderboard(request, url, env, ctx) {
   await init(env.DB);
   const lastYear = new Date().getUTCFullYear() - 1;
   const { results } = await env.DB.prepare(
-    "SELECT zip, city, state, source, avg, peak, nice, poor, inputs, extras FROM board WHERE version = ? AND last_year = ? ORDER BY avg DESC"
-  ).bind(VERSION, lastYear).all();
+    `SELECT zip, city, state, source, avg, peak, nice, poor, inputs, extras FROM board
+      WHERE version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year = ? ORDER BY avg DESC`
+  ).bind(...SHOWN_VERSIONS, lastYear).all();
   const places = results.map((r) => ({
     zip: r.zip, city: r.city, state: r.state, city_seed: r.source === "city",
     avg: r.avg, peak: r.peak, nice: r.nice, poor: r.poor, inputs: JSON.parse(r.inputs),

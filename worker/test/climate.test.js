@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayIndex, smooth, buildClimate, bestStretch, countDays, buildRecent, uvEstimate } from "../climate.js";
+import { dayIndex, smooth, buildClimate, bestStretch, countDays, buildRecent, uvEstimate, precipFactors, applyPrecipFactors, wetCutoffs, withWetCutoffs, snowTargets, snowFactors, adjustForElevation } from "../climate.js";
 import { ratings, niceScore, band, factorPoints, WEIGHTS } from "../../public/score.js";
 
 test("dayIndex maps dates onto a 365-day year and skips Feb 29", () => {
@@ -139,4 +139,89 @@ test("sampleInputs keeps 52 weekly samples of each score input, in °F, %, and m
   assert.equal(s.length, 5);
   assert.ok(s.every((a) => a.length === 52 && a.every(Number.isInteger)));
   assert.ok(s[0][28] > s[0][2], "feels-like is warmer in July than January");
+});
+
+test("precipFactors brings each month's average to the normal, and leans on the yearly ratio in dry months", () => {
+  const time = [];
+  const precipitation_sum = [];
+  const snowfall_sum = [];
+  for (const year of [2023, 2025]) {
+    for (let t = Date.UTC(year, 0, 1); t < Date.UTC(year + 1, 0, 1); t += 86400000) {
+      const date = new Date(t).toISOString().slice(0, 10);
+      time.push(date);
+      const month = Number(date.slice(5, 7));
+      precipitation_sum.push(month === 7 ? 0.01 : 2); // July is nearly dry in the model
+      snowfall_sum.push(month === 1 ? 1 : 0);
+    }
+  }
+  const daily = { time, precipitation_sum, snowfall_sum };
+  const normals = [31, 28, 31, 30, 31, 30, 50, 31, 30, 31, 30, 31]; // 1 mm a day, but 50 mm in July
+  const f = precipFactors(daily, normals);
+  assert.equal(f[0], 0.5);
+  assert.equal(f[3], 0.5);
+  const yearly = normals.reduce((a, b) => a + b) / (2 * 365 - 31 * 2 + 0.31);
+  assert.ok(Math.abs(f[6] - yearly) < 0.01, "July uses the yearly ratio, not 50 / 0.31");
+  const scaled = applyPrecipFactors(daily, f);
+  assert.equal(scaled.precipitation_sum[0], 1);
+  assert.equal(scaled.snowfall_sum[0], 0.5, "snow scales with rain");
+  assert.equal(daily.precipitation_sum[0], 2, "the input is left alone");
+  assert.equal(precipFactors(daily, null), null);
+  assert.equal(applyPrecipFactors(daily, null), daily);
+});
+
+test("wetCutoffs raise ERA5's drizzle cutoff until wet days match the gauges", () => {
+  const time = [];
+  const precipitation_sum = [];
+  for (const year of [2023, 2025]) {
+    for (let t = Date.UTC(year, 0, 1); t < Date.UTC(year + 1, 0, 1); t += 86400000) {
+      const date = new Date(t).toISOString().slice(0, 10);
+      const day = Number(date.slice(8, 10));
+      time.push(date);
+      precipitation_sum.push(day <= 20 ? day * 0.5 : 0); // 20 days a month at 0.5 to 10 mm
+    }
+  }
+  const daily = { time, precipitation_sum };
+  const plain = buildClimate(daily).months[0].wet; // days 2-20 reach 1 mm: 19 of 31
+  assert.equal(plain, Math.round((19 / 31) * 100));
+  const cutoffs = wetCutoffs(daily, new Array(12).fill(10)); // gauges: 10 wet days a month
+  assert.equal(cutoffs[0], 5.5, "the 10th wettest day of each January has 5.5 mm");
+  const fixed = buildClimate(withWetCutoffs(daily, cutoffs));
+  assert.equal(fixed.months[0].wet, Math.round((10 / 31) * 100));
+  assert.equal(fixed.months[0].precip, buildClimate(daily).months[0].precip, "amounts are untouched");
+  assert.equal(wetCutoffs(daily, null), null);
+  assert.equal(wetCutoffs(daily, new Array(12).fill(0))[0], 10, "no wet days: cutoff above the wettest day, capped at 10 mm");
+});
+
+test("snow: station normals near the zip's height, else Open-Meteo's snow at 10:1", () => {
+  const stations = [
+    [47.0, -122.0, 100, new Array(12).fill(10)], // close, same height
+    [47.01, -122.0, 900, new Array(12).fill(99)], // close, but 800 m higher: skipped
+    [48.0, -122.0, 100, new Array(12).fill(50)], // 111 km away: skipped
+  ];
+  assert.deepEqual(snowTargets(stations, 47.0, -122.0, 120), new Array(12).fill(10));
+  assert.equal(snowTargets(stations, 47.0, -122.0, null), null);
+  assert.equal(snowTargets(stations, 40, -100, 100), null);
+
+  const time = [];
+  const snowfall_sum = [];
+  for (let t = Date.UTC(2023, 0, 1); t < Date.UTC(2024, 0, 1); t += 86400000) {
+    const date = new Date(t).toISOString().slice(0, 10);
+    time.push(date);
+    snowfall_sum.push(date.slice(5, 7) === "01" ? 1 : 0); // 31 cm in January only
+  }
+  const daily = { time, snowfall_sum };
+  const f = snowFactors(daily, new Array(12).fill(62), null);
+  assert.equal(f[0], 2, "January: 62 cm at the stations vs 31 in ERA5");
+  assert.equal(f[6], 1.429, "July: no ERA5 snow to scale, so the plain 10:1 ratio");
+  assert.equal(snowFactors(daily, null, new Array(12).fill(0.5))[0], 0.714, "rain factor x 10/7");
+  assert.equal(applyPrecipFactors(daily, null, f).snowfall_sum[0], 2);
+});
+
+test("adjustForElevation cools a zip above its grid point by the lapse rate", () => {
+  const daily = { time: ["2023-01-01"], temperature_2m_max: [10], temperature_2m_min: [0], apparent_temperature_max: [8], dew_point_2m_mean: [-2] };
+  const up = adjustForElevation(daily, 100, 600);
+  assert.equal(up.temperature_2m_max[0], 6.75);
+  assert.equal(up.temperature_2m_min[0], -3.25);
+  assert.equal(up.dew_point_2m_mean[0], -3);
+  assert.equal(adjustForElevation(daily, 100, null), daily);
 });
