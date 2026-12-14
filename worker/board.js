@@ -4,10 +4,13 @@
 //   so the daily Open-Meteo budget stays free for people's own lookups;
 // - "search": any zip anyone looks up joins too.
 // Each row keeps the standard score and 52 weekly samples of the score inputs, so the page can
-// re-rank everything with personalized weights without asking the server.
+// re-rank everything with personalized weights without asking the server. The `extras` column adds
+// 52 weekly samples of typical air quality (AQI, or null with no monitor nearby) and estimated pollen.
 
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { cToF, kmhToMph } from "../public/score.js";
+import { estimatePollen } from "../public/pollen.js";
+import { loadAir, nearestAir } from "./air.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const BOARD_SECONDS = 600; // new places show up within 10 minutes
@@ -27,11 +30,42 @@ function init(db) {
       nice INTEGER,
       poor INTEGER,
       inputs TEXT NOT NULL,
-      updated INTEGER NOT NULL)`).run().catch((e) => {
-    ready = null;
-    throw e;
-  });
+      updated INTEGER NOT NULL)`).run()
+    // Added after launch: existing tables get the column, new ones already have it after this.
+    .then(() => db.prepare("ALTER TABLE board ADD COLUMN extras TEXT").run().catch(() => {}))
+    .catch((e) => {
+      ready = null;
+      throw e;
+    });
   return ready;
+}
+
+// Weekly samples of air quality and estimated pollen for a cell. `key` is the cell's "lat,lon".
+export async function sampleExtras(env, key, days) {
+  const [lat, lon] = key.split(",").map(Number);
+  const air = nearestAir(await loadAir(env), lat, lon);
+  const pollen = estimatePollen(days).total;
+  const pick = (arr) => Array.from({ length: 52 }, (_, k) => Math.round(arr[3 + 7 * k]));
+  return JSON.stringify([air ? pick(air.daily) : null, pick(pollen)]);
+}
+
+// Rows from before air quality and pollen were added: fill in a few per run from the stored cells.
+export async function backfillExtras(env, limit = 20) {
+  if (!env.DB || !env.CLIMATE) return 0;
+  await init(env.DB);
+  const { results } = await env.DB.prepare(
+    `SELECT cell, zip, version, last_year FROM board WHERE extras IS NULL AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) LIMIT ?`
+  ).bind(...SHOWN_VERSIONS, limit).all();
+  const updates = [];
+  for (const r of results) {
+    // Current results are stored per zip; older versions per grid cell.
+    const kvKey = r.version === VERSION ? `v${VERSION}:${r.last_year}:${r.cell}:${r.zip}` : `v${r.version}:${r.last_year}:${r.cell}`;
+    const cell = await env.CLIMATE.get(kvKey, "json");
+    if (!cell) continue;
+    updates.push(env.DB.prepare("UPDATE board SET extras = ? WHERE cell = ?").bind(await sampleExtras(env, r.cell, cell.days), r.cell));
+  }
+  if (updates.length) await env.DB.batch(updates);
+  return updates.length;
 }
 
 // Weekly samples (days 3, 10, ... 360) of feels-like high °F, dew point °F, wet-day %, cloud %,
@@ -53,23 +87,25 @@ function row(cell) {
   };
 }
 
+
 // Adds a place (or refreshes it when its stored data is out of date). A searched zip never
 // replaces a city's name for the same cell.
 export async function recordPlace(env, place, got) {
   await init(env.DB);
   const r = row(got.cell);
-  await env.DB.prepare(`INSERT INTO board (cell, zip, city, state, source, version, last_year, avg, peak, nice, poor, inputs, updated)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+  const extras = await sampleExtras(env, got.key, got.cell.days);
+  await env.DB.prepare(`INSERT INTO board (cell, zip, city, state, source, version, last_year, avg, peak, nice, poor, inputs, updated, extras)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
       ON CONFLICT(cell) DO UPDATE SET
         zip = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.zip ELSE excluded.zip END,
         city = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.city ELSE excluded.city END,
         state = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.state ELSE excluded.state END,
         source = CASE WHEN board.source = 'city' THEN 'city' ELSE excluded.source END,
         version = excluded.version, last_year = excluded.last_year, avg = excluded.avg, peak = excluded.peak,
-        nice = excluded.nice, poor = excluded.poor, inputs = excluded.inputs, updated = excluded.updated
-      WHERE board.version != excluded.version OR board.last_year != excluded.last_year OR excluded.source = 'city'`)
+        nice = excluded.nice, poor = excluded.poor, inputs = excluded.inputs, updated = excluded.updated, extras = excluded.extras
+      WHERE board.version != excluded.version OR board.last_year != excluded.last_year OR excluded.source = 'city' OR board.extras IS NULL`)
     .bind(got.key, place.zip, place.city || "", place.state || "", place.source, VERSION, got.lastYear,
-      r.avg, r.peak, r.nice, r.poor, r.inputs, Date.now())
+      r.avg, r.peak, r.nice, r.poor, r.inputs, Date.now(), extras)
     .run();
 }
 
@@ -78,6 +114,8 @@ export async function recordPlace(env, place, got) {
 export async function seedNext(env, ctx, getCell) {
   if (!env.DB) return;
   await init(env.DB);
+  const filled = await backfillExtras(env);
+  if (filled) console.log("added air and pollen to", filled, "places");
   const res = await env.ASSETS.fetch(new Request("https://assets.local/data/cities.json"));
   const cities = await res.json();
   const lastYear = new Date().getUTCFullYear() - 1;
@@ -106,18 +144,19 @@ export async function leaderboard(request, url, env, ctx) {
   const json = (body, status = 200, headers = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
   if (!env.DB) return json({ places: [], total: 0 });
-  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}`);
+  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x1`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   await init(env.DB);
   const lastYear = new Date().getUTCFullYear() - 1;
   const { results } = await env.DB.prepare(
-    `SELECT zip, city, state, source, avg, peak, nice, poor, inputs FROM board
+    `SELECT zip, city, state, source, avg, peak, nice, poor, inputs, extras FROM board
       WHERE version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year = ? ORDER BY avg DESC`
   ).bind(...SHOWN_VERSIONS, lastYear).all();
   const places = results.map((r) => ({
     zip: r.zip, city: r.city, state: r.state, city_seed: r.source === "city",
     avg: r.avg, peak: r.peak, nice: r.nice, poor: r.poor, inputs: JSON.parse(r.inputs),
+    extras: r.extras ? JSON.parse(r.extras) : null,
   }));
   const response = json({ total: places.length, cities: places.filter((p) => p.city_seed).length, places }, 200,
     { "Cache-Control": `public, max-age=${BOARD_SECONDS}` });

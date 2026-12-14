@@ -16,6 +16,7 @@ import {
   adjustForElevation, applyPrecipFactors, buildClimate, buildRecent, DAILY_VARS, DATA_VERSION, precipFactors, SCORE_VERSION,
   snowFactors, snowTargets, wetCutoffs, withWetCutoffs,
 } from "./climate.js";
+import { EXTRAS_VERSION, withExtras } from "./air.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
 const ELEVATION_URL = "https://api.open-meteo.com/v1/elevation";
@@ -59,7 +60,7 @@ async function climate(request, url, env, ctx) {
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
 
   // Cache key ignores any other query params, and changes when the score formula does.
-  const cacheKey = new Request(`${url.origin}/api/climate?zip=${zip}&v=${SCORE_VERSION}.${DATA_VERSION}`);
+  const cacheKey = new Request(`${url.origin}/api/climate?zip=${zip}&v=${SCORE_VERSION}.${DATA_VERSION}.${EXTRAS_VERSION}`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
 
@@ -70,7 +71,7 @@ async function climate(request, url, env, ctx) {
   const got = await getCell(env, ctx, { zip, lat, lon });
   if (got.error) return got.error;
   if (env.DB) ctx.waitUntil(recordPlace(env, { zip, city, state, lat, lon, source: "search" }, got).catch((err) => console.error("board", err)));
-  return respond(cacheKey, ctx, zip, { city, state, lat, lon }, got.cell);
+  return respond(cacheKey, ctx, zip, { city, state, lat, lon }, await withExtras(env, got.cell, lat, lon));
 }
 
 // The averaged year for a zip: ERA5 history for the 0.25° grid cell around it, with rain scaled to

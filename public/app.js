@@ -1,4 +1,5 @@
-import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=4";
+import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=5";
+import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 
 // WeatherHub front end: looks up /api/climate?zip=… and draws the widgets.
@@ -55,6 +56,8 @@ const dayInputs = (d, i) => ({
   wetPct: d.wet[i],
   cloudPct: d.cloud[i],
   windMph: kmhToMph(d.wind[i]),
+  aqi: d.aqi?.[i] ?? null,
+  pollen: d.pollen?.[i] ?? null,
 });
 function scoredView(c) {
   if (!personal) return c;
@@ -283,7 +286,10 @@ function yearScores() {
   const r = compare && recent?.days?.score?.length ? recent.days : null;
   if (!r) return null;
   if (!personal || !r.feels) return r.score;
-  return r.score.map((s, i) => (s == null || r.feels[i] == null ? null : scorer.score(dayInputs(r, i))));
+  // This year has no air or pollen readings, so those use the normal values for the date.
+  const normal = climate.days;
+  return r.score.map((s, i) => (s == null || r.feels[i] == null ? null
+    : scorer.score({ ...dayInputs(r, i), aqi: normal.aqi?.[i] ?? null, pollen: normal.pollen?.[i] ?? null })));
 }
 
 // Normal count of days in each band from Jan 1 through day index `last`.
@@ -359,6 +365,7 @@ function render() {
 
   renderCounts();
   renderSnowUv();
+  renderAirPollen();
 
   // Daily highs and lows: the normal range, with this year's highs and lows laid over it
   const tShown = (arr) => arr.map((v) => (units === "us" ? fmt.tempF(v) : v));
@@ -589,6 +596,95 @@ function renderSnowUv() {
   });
 }
 
+// ---------- air quality and pollen ----------
+// EPA's AQI categories.
+const AQI_BANDS = [
+  { to: 51, label: "Good", solid: "#5fd28a" },
+  { to: 101, label: "Moderate", solid: "#f2d64b" },
+  { to: 151, label: "Unhealthy for sensitive groups", short: "Sensitive", solid: "#ff9a4a" },
+  { to: 201, label: "Unhealthy", solid: "#ff5f5f" },
+  { to: Infinity, label: "Very unhealthy", solid: "#b67cff" },
+];
+const aqiInfo = (v) => AQI_BANDS.find((b) => v < b.to) ?? AQI_BANDS[4];
+const POLLEN_COLORS = { tree: "#7fe3a5", grass: "#f2d64b", weed: "#ffa36b" };
+const SEASONS = [["Winter", [11, 0, 1]], ["Spring", [2, 3, 4]], ["Summer", [5, 6, 7]], ["Fall", [8, 9, 10]]];
+function mainPollen(i) {
+  const p = climate.pollen;
+  if (!p) return "";
+  const top = Object.keys(POLLEN_TYPES).sort((a, b) => p[b][i] - p[a][i])[0];
+  return p[top][i] < 1.5 ? "" : `${POLLEN_TYPES[top].toLowerCase()} pollen`;
+}
+const monthMean = (arr, m) => arr.slice(MONTH_START[m], MONTH_START[m] + MONTH_DAYS[m]).reduce((a, b) => a + b, 0) / MONTH_DAYS[m];
+
+function renderAirPollen() {
+  const c = climate;
+  const airCard = $("airCard");
+  const pollenCard = $("pollenCard");
+  airCard.hidden = !c.air;
+  pollenCard.hidden = !c.pollen;
+
+  if (c.air) {
+    const { months, county, km, pollutant, years, badDays } = c.air;
+    const worst = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.aqi - a.aqi)[0];
+    const goodShare = Math.round(months.reduce((a, m, i) => a + m.good * MONTH_DAYS[i], 0) / 365);
+    $("airBig").innerHTML = `${goodShare}% <small>of days have good air</small>`;
+    $("airSummary").textContent = badDays >= 1
+      ? `About ${badDays} day${badDays === 1 ? "" : "s"} a year are unhealthy for sensitive groups or worse (AQI over 100), most often in ${MONTHS[worst.i]}.`
+      : "Unhealthy air days (AQI over 100) are rare here.";
+    $("airSeasons").innerHTML = SEASONS.map(([name, ms]) => {
+      const v = ms.reduce((a, m) => a + months[m].aqi, 0) / 3;
+      const b = aqiInfo(v);
+      return `<div class="season" title="${name}: typical AQI ${Math.round(v)}, ${b.label.toLowerCase()}">` +
+        `<span>${name}</span><strong><i style="background:${b.solid}"></i>${b.short || b.label}</strong><small>AQI ${Math.round(v)}</small></div>`;
+    }).join("");
+    const top = Math.max(60, ...months.map((m) => m.aqi)) * 1.1;
+    $("airChart").innerHTML = months.map((m, i) => {
+      const b = aqiInfo(m.aqi);
+      const title = `${MONTHS[i]}: typical AQI ${m.aqi} (${b.label.toLowerCase()}), good on ${m.good}% of days, about ${m.bad} unhealthy days`;
+      return `<div class="${i === THIS_MONTH ? "current" : ""}" title="${title}"><span>${m.aqi}</span>` +
+        `<div class="bar air" style="height:${Math.max(4, (m.aqi / top) * 120)}px;background:${b.solid}"></div>` +
+        `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
+    }).join("");
+    const miles = units === "us" ? `${Math.round(km / 1.609344)} mi` : `${km} km`;
+    $("airNote").textContent = `Typical daily AQI by month, from EPA monitors in ${county}` +
+      (km >= 10 ? ` (${miles} away)` : "") + `, ${years[0]} to ${years[1]}. Mostly ${pollutant}.`;
+  }
+
+  if (c.pollen) {
+    const p = c.pollen;
+    const total = c.days.pollen;
+    const monthly = MONTHS.map((_, m) => monthMean(total, m));
+    const peakM = monthly.indexOf(Math.max(...monthly));
+    const peakDay = MONTH_START[peakM] + Math.floor(MONTH_DAYS[peakM] / 2);
+    const lowDays = total.filter((v) => v < POLLEN_LEVELS[1].to).length;
+    const peakWhat = mainPollen(peakDay);
+    $("pollenBig").innerHTML = monthly[peakM] < POLLEN_LEVELS[0].to
+      ? `None <small>most of the year</small>`
+      : `${pollenLevel(monthly[peakM])} <small>in ${MONTHS[peakM]}${peakWhat ? `, ${peakWhat}` : ""}</small>`;
+    $("pollenSummary").textContent = `Low or none on about ${Math.round(lowDays / 7)} weeks of the year.`;
+    $("pollenSeasons").innerHTML = SEASONS.map(([name, ms]) => {
+      // The season's worst month, so a short spring tree peak isn't averaged away.
+      const v = Math.max(...ms.map((m) => monthly[m]));
+      const kinds = Object.keys(POLLEN_TYPES).map((k) => [k, Math.max(...ms.map((m) => monthMean(p[k], m)))]).sort((a, b) => b[1] - a[1]);
+      const what = kinds[0][1] >= 1.5 ? POLLEN_TYPES[kinds[0][0]] : "Little pollen";
+      return `<div class="season" title="${name}: up to ${pollenLevel(v).toLowerCase()}"><span>${name}</span>` +
+        `<strong><i style="background:${kinds[0][1] >= 1.5 ? POLLEN_COLORS[kinds[0][0]] : "rgba(255,255,255,0.4)"}"></i>${pollenLevel(v)}</strong><small>${what}</small></div>`;
+    }).join("");
+    $("pollenKey").innerHTML = Object.entries(POLLEN_TYPES).map(([k, name]) =>
+      `<span class="key"><i style="background:${POLLEN_COLORS[k]}"></i>${name}</span>`).join("");
+    dailyChart($("pollenChart"), {
+      label: "Estimated pollen level for each day of the year, overall and by type",
+      values: total, min: 0, max: 11, height: 150, kind: "line",
+      bands: POLLEN_LEVELS.map((b, n) => ({ from: n ? POLLEN_LEVELS[n - 1].to : 0, to: Math.min(11, b.to), label: b.label })),
+      overlay: Object.keys(POLLEN_TYPES).map((k) => ({ values: p[k], color: POLLEN_COLORS[k], width: 1.5 })),
+    }, (i) => {
+      const parts = Object.keys(POLLEN_TYPES).filter((k) => p[k][i] >= 1.5).map((k) => `${POLLEN_TYPES[k].toLowerCase()} ${pollenLevel(p[k][i]).toLowerCase()}`);
+      $("pollenReadout").textContent = `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${pollenLevel(total[i])}` +
+        (parts.length ? ` · ${parts.join(", ")}` : "");
+    });
+  }
+}
+
 // "Today" card: what a typical day like today is like here.
 function renderToday() {
   const { days } = scoredView(climate);
@@ -604,6 +700,8 @@ function renderToday() {
     ["Clouds", `${days.cloud[i]}%, ${cloudFeel(days.cloud[i])}`],
     ...(days.uv ? [["UV index", `${Math.round(days.uv[i])}, ${uvFeel(days.uv[i])}`]] : []),
     ...(days.snow && days.snow[i] >= 1 ? [["Chance of snow", `${days.snow[i]}%`]] : []),
+    ...(days.aqi ? [["Air quality", `AQI ${Math.round(days.aqi[i])}, ${aqiInfo(days.aqi[i]).label.toLowerCase()}`]] : []),
+    ...(days.pollen ? [["Pollen", `${pollenLevel(days.pollen[i])}${mainPollen(i) ? `, mostly ${mainPollen(i)}` : ""}, estimated`]] : []),
   ];
   $("todayList").innerHTML = items.map(([key, v]) => `<div><dt>${key}</dt><dd>${esc(v)}</dd></div>`).join("");
 }
@@ -618,7 +716,9 @@ function showBreakdown(i) {
     ["humidity", "Humidity", `dew point ${fmt.temp(days.dew[i])}°, ${dewFeel(days.dew[i])}`],
     ["clouds", "Clouds", `${days.cloud[i]}% cloud cover`],
     ["wind", "Wind", `${fmt.wind(days.wind[i])} ${fmt.windUnit()} average`],
-  ];
+    ["air", "Air quality", days.aqi ? `AQI ${Math.round(days.aqi[i])}, ${aqiInfo(days.aqi[i]).label.toLowerCase()}` : "no monitor nearby"],
+    ["pollen", "Pollen", days.pollen ? `${pollenLevel(days.pollen[i]).toLowerCase()} (estimated)` : ""],
+  ].filter(([key]) => WEIGHTS[key] > 0 || scorer.weights[key] > 0);
   $("whyTitle").textContent = `Why ${i === TODAY ? `today (${dayName(i)})` : dayName(i)} scores ${days.score[i]}`;
   $("whyRows").innerHTML = rows.map(([key, name, value]) => {
     const max = Math.round(scorer.weights[key] * 10);
@@ -856,8 +956,12 @@ async function loadBoard(force) {
 function boardScore(p) {
   if (!personal) return p.avg;
   const [feels, dew, wet, cloud, wind] = p.inputs;
+  const [aqi, pollen] = p.extras || [];
   let sum = 0;
-  for (let k = 0; k < 52; k++) sum += scorer.score({ feelsF: feels[k], dewF: dew[k], wetPct: wet[k], cloudPct: cloud[k], windMph: wind[k] });
+  for (let k = 0; k < 52; k++) {
+    sum += scorer.score({ feelsF: feels[k], dewF: dew[k], wetPct: wet[k], cloudPct: cloud[k], windMph: wind[k],
+      aqi: aqi?.[k] ?? null, pollen: pollen?.[k] ?? null });
+  }
   return Math.round(sum / 52);
 }
 function renderTop() {
@@ -1154,6 +1258,8 @@ const FACTORS = [
   ["humidity", "Low humidity"],
   ["clouds", "Sunshine"],
   ["wind", "Calm wind"],
+  ["air", "Clean air"],
+  ["pollen", "Low pollen"],
 ];
 const prefsDlg = $("prefsDlg");
 // Slider values are the raw weights you set (0 to 10); the score uses them as shares of the total.
