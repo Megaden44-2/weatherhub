@@ -18,6 +18,10 @@ Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md))
      rain over a ~25 km cell, which can double it near mountains and water (Port Ludlow, WA: 58 in
      a year in ERA5, 30 in at the gauges). ERA5 also has 30 to 60% too many light-rain days, so
      the wet-day cutoff is raised per month until wet days are as common as 1 mm days at nearby gauges.
+     Snow is matched to NOAA stations near the zip and within 200 m of its height, or else
+     converted at 10:1 instead of Open-Meteo's 7:1 (which reads ~30% low in snowy cities).
+     Temperatures and dew point are shifted from the grid point's height to the zip's (from
+     Open-Meteo's elevation API) by the standard lapse rate.
   4. Averages each day of the year, smooths over 31 days, and scores it (`worker/climate.js`).
      Month tables use each month's own days, before smoothing.
   5. Stores the raw history per ERA5 grid cell (0.25°, about 25 km) and each zip's result in the

@@ -13,10 +13,12 @@ import { accounts } from "./accounts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
 import { pages } from "./pages.js";
 import {
-  applyPrecipFactors, buildClimate, buildRecent, DAILY_VARS, DATA_VERSION, precipFactors, SCORE_VERSION, wetCutoffs, withWetCutoffs,
+  adjustForElevation, applyPrecipFactors, buildClimate, buildRecent, DAILY_VARS, DATA_VERSION, precipFactors, SCORE_VERSION,
+  snowFactors, snowTargets, wetCutoffs, withWetCutoffs,
 } from "./climate.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
+const ELEVATION_URL = "https://api.open-meteo.com/v1/elevation";
 const YEARS = 10;
 const CACHE_SECONDS = 30 * 24 * 3600;
 const RECENT_SECONDS = 6 * 3600; // this year so far: refreshed a few times a day
@@ -100,15 +102,20 @@ export async function getCell(env, ctx, { zip, lat, lon }) {
     if (env.CLIMATE) await env.CLIMATE.put(rawKey, JSON.stringify(raw));
   }
   const [normals, wetTargets] = (await lookupPrecip(zip, env)) || [];
+  const zipElevation = await elevationAt(lat, lon);
   const factors = precipFactors(raw.daily, normals);
-  const scaled = applyPrecipFactors(raw.daily, factors);
+  const snow = snowFactors(raw.daily, snowTargets(await asset(env, "/data/snow.json"), lat, lon, zipElevation), factors);
+  const scaled = adjustForElevation(applyPrecipFactors(raw.daily, factors, snow), raw.elevation, zipElevation);
   const wetMm = wetCutoffs(scaled, wetTargets);
+  const elevation = zipElevation ?? raw.elevation;
   const cell = {
-    elevation: raw.elevation,
+    elevation,
+    gridElevation: raw.elevation,
     years: [lastYear - YEARS + 1, lastYear],
     precipFactors: factors,
+    snowFactors: snow,
     wetMm,
-    ...buildClimate(withWetCutoffs(scaled, wetMm), snap(lat), raw.elevation),
+    ...buildClimate(withWetCutoffs(scaled, wetMm), snap(lat), elevation),
   };
   if (env.CLIMATE) await env.CLIMATE.put(kvKey, JSON.stringify(cell));
   return { cell, key, lastYear, fresh };
@@ -157,9 +164,10 @@ async function recent(request, url, env, ctx) {
     const averaged = env.CLIMATE ? await env.CLIMATE.get(`v${SCORE_VERSION}.${DATA_VERSION}:${lastYear}:${key}:${zip}`, "json") : null;
     const factors = averaged?.precipFactors || null;
     const wetMm = averaged?.wetMm || null;
+    const daily = adjustForElevation(applyPrecipFactors(raw.daily, factors, averaged?.snowFactors || null), raw.elevation, averaged?.elevation);
     // Without the zip's averaged year yet, rain stays uncorrected: answer, but don't keep it.
     settled = Boolean(averaged) || !env.CLIMATE;
-    body = { year, ...buildRecent(withWetCutoffs(applyPrecipFactors(raw.daily, factors), wetMm), cellLat, raw.elevation) };
+    body = { year, ...buildRecent(withWetCutoffs(daily, wetMm), cellLat, averaged?.elevation ?? raw.elevation) };
   }
   const response = json({ zip, ...body }, 200, { "Cache-Control": `public, max-age=${settled ? RECENT_SECONDS : 60}` });
   if (settled) ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
@@ -183,7 +191,7 @@ async function archive(params) {
 }
 
 function respond(cacheKey, ctx, zip, place, cell) {
-  const { elevation, precipFactors: _factors, wetMm: _wetMm, ...climate } = cell;
+  const { elevation, gridElevation: _g, precipFactors: _f, snowFactors: _s, wetMm: _w, ...climate } = cell;
   const body = { zip, place: { ...place, elevation }, ...climate };
   const response = json(body, 200, { "Cache-Control": `public, max-age=${CACHE_SECONDS}` });
   ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
@@ -192,6 +200,23 @@ function respond(cacheKey, ctx, zip, place, cell) {
 
 const snap = (deg) => Math.round(deg / GRID) * GRID;
 export const cellKey = (lat, lon) => `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
+
+// The ground height (m) at a point, from Open-Meteo's 90 m elevation model, or null if it fails.
+async function elevationAt(lat, lon) {
+  try {
+    const res = await fetch(`${ELEVATION_URL}?latitude=${lat}&longitude=${lon}`, { headers: { "User-Agent": "WeatherHub" } });
+    if (!res.ok) return null;
+    const v = (await res.json()).elevation?.[0];
+    return typeof v === "number" && !Number.isNaN(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+async function asset(env, path) {
+  const res = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
+  return res.ok ? res.json() : null;
+}
 
 // NOAA's normals for a zip: [12 monthly precipitation totals in mm, 12 monthly counts of days
 // with 1 mm or more (or null)], or null where there's no data nearby.

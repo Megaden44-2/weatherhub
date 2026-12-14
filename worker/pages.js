@@ -376,7 +376,7 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
 ${body}
   </main>
   <footer class="foot">
-    <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Rain amounts and rainy days are matched to NOAA's 1991-2020 rain gauge normals.</p>
+    <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals, and temperatures adjusted for elevation.</p>
     <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a></p>
   </footer>
 </div>

@@ -6,7 +6,8 @@ import { SCORE_VERSION, cToF, kmhToMph, niceScore, band, bestStretch } from "../
 export { SCORE_VERSION, bestStretch };
 
 // Bump when the shape of stored results changes, so cached cells are rebuilt.
-// 3: rain and snow scaled to NOAA's gauge-based normals (see precipFactors).
+// 3: rain, rainy days and snow matched to NOAA normals (precipFactors, wetCutoffs, snowFactors),
+//    temperatures shifted to the zip's elevation (adjustForElevation).
 export const DATA_VERSION = 3;
 // Stored results the leaderboard and city pages may still show while the hourly cron reloads
 // cities with the current version (about 300 cities at 24 a day). Drop the old one once done.
@@ -119,12 +120,78 @@ export function precipFactors(daily, normals) {
   return model.map((v, m) => round(clamp(v >= 5 ? normals[m] / v : yearly), 3));
 }
 
-// A copy of daily with rain and snow multiplied by each month's factor.
-export function applyPrecipFactors(daily, factors) {
-  if (!factors) return daily;
-  const scale = (arr) =>
-    arr && daily.time.map((date, t) => (arr[t] == null ? arr[t] : arr[t] * factors[Number(date.slice(5, 7)) - 1]));
-  return { ...daily, precipitation_sum: scale(daily.precipitation_sum), snowfall_sum: scale(daily.snowfall_sum) };
+// A copy of daily with rain multiplied by each month's factor, and snow by snowFactors (or, without
+// them, the rain factors).
+export function applyPrecipFactors(daily, factors, snowFactors = factors) {
+  if (!factors && !snowFactors) return daily;
+  const scale = (arr, f) =>
+    arr && f ? daily.time.map((date, t) => (arr[t] == null ? arr[t] : arr[t] * f[Number(date.slice(5, 7)) - 1])) : arr;
+  return { ...daily, precipitation_sum: scale(daily.precipitation_sum, factors), snowfall_sum: scale(daily.snowfall_sum, snowFactors) };
+}
+
+// Open-Meteo turns ERA5's snow water into centimetres at 7 cm per cm of water, but US snow averages
+// about 10 to 12 to one, so its snowfall reads ~30% low in snowy cities (Boston: 32 in a year
+// against 49 at Logan). 10:1, the usual rule of thumb, brings it in line.
+const SNOW_RATIO = 10 / 7;
+const SNOW_KM = 50; // stations this close...
+const SNOW_ELEV_M = 200; // ...and this close in height count for a zip's snow
+const SNOW_STATIONS = 3;
+
+// The zip's monthly snowfall normals (cm), from NOAA stations near it and at about its height:
+// up to 3 within 50 km and 200 m, weighted by 1 / distance squared. stations: public/data/snow.json.
+// Null when there's none, or when the zip's elevation is unknown.
+export function snowTargets(stations, lat, lon, elevation) {
+  if (!Array.isArray(stations) || elevation == null) return null;
+  const near = [];
+  const cos = Math.cos((lat * Math.PI) / 180);
+  for (const [slat, slon, selev, vals] of stations) {
+    if (Math.abs(slat - lat) > 0.5 || Math.abs(selev - elevation) > SNOW_ELEV_M) continue;
+    const km = 111.2 * Math.hypot(slat - lat, (slon - lon) * cos);
+    if (km <= SNOW_KM) near.push([km, vals]);
+  }
+  if (!near.length) return null;
+  near.sort((a, b) => a[0] - b[0]);
+  const use = near.slice(0, SNOW_STATIONS);
+  const weights = use.map(([km]) => 1 / Math.max(km, 1) ** 2);
+  const total = weights.reduce((a, b) => a + b, 0);
+  return Array.from({ length: 12 }, (_, m) => round(use.reduce((a, [, vals], k) => a + weights[k] * vals[m], 0) / total, 1));
+}
+
+// Multipliers for ERA5's monthly snowfall: to the station normals where there are some and ERA5
+// has snow that month to scale, else the rain factor times the 10:1 snow ratio.
+export function snowFactors(daily, targets, rainFactors) {
+  const sums = new Array(12).fill(0);
+  const days = new Array(12).fill(0);
+  daily.time.forEach((date, t) => {
+    const v = daily.snowfall_sum?.[t];
+    if (v == null || Number.isNaN(v)) return;
+    const m = Number(date.slice(5, 7)) - 1;
+    sums[m] += v;
+    days[m]++;
+  });
+  return sums.map((s, m) => {
+    const base = (rainFactors?.[m] ?? 1) * SNOW_RATIO;
+    const model = days[m] ? (s / days[m]) * MONTH_DAYS[m] : 0;
+    if (!targets || model < 0.5) return round(base, 3);
+    return round(Math.min(5, targets[m] / model), 3);
+  });
+}
+
+// ERA5 comes at the grid point's height; a zip in a valley or up a hill is warmer or cooler.
+// Shift temperatures by the standard lapse rate (6.5 °C per km) and dew point by 2 °C per km.
+const LAPSE_C_PER_M = 0.0065;
+const DEW_LAPSE_C_PER_M = 0.002;
+export function adjustForElevation(daily, fromM, toM) {
+  if (fromM == null || toM == null || Math.abs(fromM - toM) < 1) return daily;
+  const rise = fromM - toM;
+  const shift = (arr, by) => arr && arr.map((v) => (v == null ? v : round(v + by, 2)));
+  return {
+    ...daily,
+    temperature_2m_max: shift(daily.temperature_2m_max, rise * LAPSE_C_PER_M),
+    temperature_2m_min: shift(daily.temperature_2m_min, rise * LAPSE_C_PER_M),
+    apparent_temperature_max: shift(daily.apparent_temperature_max, rise * LAPSE_C_PER_M),
+    dew_point_2m_mean: shift(daily.dew_point_2m_mean, rise * DEW_LAPSE_C_PER_M),
+  };
 }
 
 // ERA5 drizzles: it has 30 to 60% more days with 1 mm of rain than gauges record, even once the

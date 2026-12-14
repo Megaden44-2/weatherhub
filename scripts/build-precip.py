@@ -22,6 +22,11 @@ Sources (NOAA, public domain):
     nearest within 100 km), weighted by 1 / distance squared.
     s3://noaa-normals-pds/normals-monthly/1991-2020/archive/ and s3://noaa-ghcn-pds/ghcnd-stations.txt
 
+Snow: ERA5 snow reads ~30% low in snowy cities and can't see lake effect or mountains, so
+public/data/snow.json lists every NOAA station with 1991-2020 monthly snowfall normals, as
+[lat, lon, elevation m, [12 monthly cm]]. The Worker picks the stations near a zip and close to
+its elevation (it learns the zip's elevation at runtime).
+
 Output: one JSON file per 3-digit zip prefix, e.g. public/data/precip/983.json:
   {"98365": [[106, 72, ...12 monthly averages in mm], [14.2, 10.5, ...12 monthly wet days]], ...}
 The wet days are null where no gauge is within 100 km, and zips with no rain data nearby are
@@ -174,6 +179,36 @@ def wet_days(stations, lat, lon):
     return [round(sum(w * vals[m] for w, (_, vals) in zip(weights, close)) / sum(weights), 1) for m in range(12)]
 
 
+def snow_stations(folder):
+    """[[lat, lon, elevation m, [12 monthly snowfall normals, cm]]] for stations with all 12."""
+    csv_path = os.path.join(folder, "mly-snow-normal-metric-30yr.csv")
+    if not os.path.exists(csv_path):
+        with tarfile.open(fetch(NORMALS_URL, folder)) as t:
+            member = next(m for m in t.getmembers() if m.name.endswith("mly-snow-normal-metric-30yr.csv"))
+            with open(csv_path, "wb") as out:
+                out.write(t.extractfile(member).read())
+    info = {}
+    with open(fetch(STATIONS_URL, folder)) as f:
+        for line in f:
+            info[line[:11]] = (float(line[12:20]), float(line[21:30]), float(line[31:37]))
+    months = {}
+    with open(csv_path, newline="") as f:
+        for row in csv.DictReader(f):
+            v = row["MLY-SNOW-NORMAL"].strip()
+            try:
+                mm = float(v)
+            except ValueError:
+                continue
+            if mm >= 0:
+                months.setdefault(row["GHCN_ID"], {})[int(row["month"])] = mm / 10  # mm -> cm
+    out = []
+    for s, m in sorted(months.items()):
+        if len(m) == 12 and s in info and info[s][2] > -999:
+            lat, lon, elev = info[s]
+            out.append([round(lat, 3), round(lon, 3), round(elev), [round(m[k], 1) for k in range(1, 13)]])
+    return out
+
+
 def nearest_station(stations, lat, lon):
     best = None
     for slat, slon, vals in stations:
@@ -215,6 +250,10 @@ def main():
     for prefix, rows in out.items():
         with open(os.path.join(folder_out, f"{prefix}.json"), "w") as f:
             json.dump(rows, f, separators=(",", ":"))
+    snow = snow_stations(folder)
+    with open(os.path.join(ROOT, "snow.json"), "w") as f:
+        json.dump(snow, f, separators=(",", ":"))
+    print(f"{len(snow)} snow stations")
     print(f"{grid} zips from nClimGrid, {station} from stations, {missing} left on ERA5; {no_wet} without wet days")
 
 

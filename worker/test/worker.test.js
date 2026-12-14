@@ -22,6 +22,8 @@ const env = {
 
 let cached;
 let upstreamCalls;
+let elevationCalls;
+let zipElevation;
 let waits;
 const ctx = { waitUntil: (p) => waits.push(p) };
 
@@ -41,6 +43,8 @@ function fakeArchive(url) {
 beforeEach(() => {
   cached = new Map();
   upstreamCalls = [];
+  elevationCalls = [];
+  zipElevation = 72; // same as the fake grid point, so temperatures stay put
   waits = [];
   globalThis.caches = {
     default: {
@@ -49,6 +53,10 @@ beforeEach(() => {
     },
   };
   globalThis.fetch = async (url) => {
+    if (String(url).includes("/v1/elevation")) {
+      elevationCalls.push(String(url));
+      return new Response(JSON.stringify({ elevation: [zipElevation] }), { status: 200 });
+    }
     upstreamCalls.push(String(url));
     return new Response(JSON.stringify(fakeArchive(String(url))), { status: 200 });
   };
@@ -158,4 +166,14 @@ test("returns this year so far for the overlay, from Jan 1 through yesterday", a
   assert.ok(Array.isArray(body.days.score));
   assert.equal(body.precip.length, 12);
   assert.equal((await get("/api/recent?zip=9810")).status, 400);
+});
+
+test("temperatures shift to the zip's elevation, and snow is matched to nearby stations", async () => {
+  zipElevation = 1072; // 1 km above the fake grid point
+  const body = await (await get("/api/climate?zip=98365")).json();
+  assert.equal(elevationCalls.length, 1);
+  assert.equal(body.place.elevation, 1072);
+  assert.ok(Math.abs(body.months[0].hi - (20 - 6.5)) < 0.05, `6.5 °C cooler: ${body.months[0].hi}`);
+  assert.ok(Math.abs(body.months[0].dew - (20 - 2)) < 0.05, `2 °C lower dew point: ${body.months[0].dew}`);
+  assert.equal(body.gridElevation, undefined);
 });

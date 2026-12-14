@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayIndex, smooth, buildClimate, bestStretch, countDays, buildRecent, uvEstimate, precipFactors, applyPrecipFactors, wetCutoffs, withWetCutoffs } from "../climate.js";
+import { dayIndex, smooth, buildClimate, bestStretch, countDays, buildRecent, uvEstimate, precipFactors, applyPrecipFactors, wetCutoffs, withWetCutoffs, snowTargets, snowFactors, adjustForElevation } from "../climate.js";
 import { ratings, niceScore, band, factorPoints, WEIGHTS } from "../../public/score.js";
 
 test("dayIndex maps dates onto a 365-day year and skips Feb 29", () => {
@@ -190,4 +190,38 @@ test("wetCutoffs raise ERA5's drizzle cutoff until wet days match the gauges", (
   assert.equal(fixed.months[0].precip, buildClimate(daily).months[0].precip, "amounts are untouched");
   assert.equal(wetCutoffs(daily, null), null);
   assert.equal(wetCutoffs(daily, new Array(12).fill(0))[0], 10, "no wet days: cutoff above the wettest day, capped at 10 mm");
+});
+
+test("snow: station normals near the zip's height, else Open-Meteo's snow at 10:1", () => {
+  const stations = [
+    [47.0, -122.0, 100, new Array(12).fill(10)], // close, same height
+    [47.01, -122.0, 900, new Array(12).fill(99)], // close, but 800 m higher: skipped
+    [48.0, -122.0, 100, new Array(12).fill(50)], // 111 km away: skipped
+  ];
+  assert.deepEqual(snowTargets(stations, 47.0, -122.0, 120), new Array(12).fill(10));
+  assert.equal(snowTargets(stations, 47.0, -122.0, null), null);
+  assert.equal(snowTargets(stations, 40, -100, 100), null);
+
+  const time = [];
+  const snowfall_sum = [];
+  for (let t = Date.UTC(2023, 0, 1); t < Date.UTC(2024, 0, 1); t += 86400000) {
+    const date = new Date(t).toISOString().slice(0, 10);
+    time.push(date);
+    snowfall_sum.push(date.slice(5, 7) === "01" ? 1 : 0); // 31 cm in January only
+  }
+  const daily = { time, snowfall_sum };
+  const f = snowFactors(daily, new Array(12).fill(62), null);
+  assert.equal(f[0], 2, "January: 62 cm at the stations vs 31 in ERA5");
+  assert.equal(f[6], 1.429, "July: no ERA5 snow to scale, so the plain 10:1 ratio");
+  assert.equal(snowFactors(daily, null, new Array(12).fill(0.5))[0], 0.714, "rain factor x 10/7");
+  assert.equal(applyPrecipFactors(daily, null, f).snowfall_sum[0], 2);
+});
+
+test("adjustForElevation cools a zip above its grid point by the lapse rate", () => {
+  const daily = { time: ["2023-01-01"], temperature_2m_max: [10], temperature_2m_min: [0], apparent_temperature_max: [8], dew_point_2m_mean: [-2] };
+  const up = adjustForElevation(daily, 100, 600);
+  assert.equal(up.temperature_2m_max[0], 6.75);
+  assert.equal(up.temperature_2m_min[0], -3.25);
+  assert.equal(up.dew_point_2m_mean[0], -3);
+  assert.equal(adjustForElevation(daily, 100, null), daily);
 });
