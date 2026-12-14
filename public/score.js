@@ -32,9 +32,19 @@ export const ratings = {
   wind(mph) {
     return mph <= 10 ? 10 : clamp10(((30 - mph) / 20) * 10);
   },
+  // Typical air quality index (EPA AQI): 35 or less is ideal, 110 or more scores zero.
+  // Only counts when personalized (its standard weight is 0).
+  air(aqi) {
+    return clamp10(((110 - aqi) / 75) * 10);
+  },
+  // Estimated pollen level, 0 (none) to 10 (very high). Only counts when personalized.
+  pollen(level) {
+    return clamp10(10 - level);
+  },
 };
 
-export const WEIGHTS = { temperature: 3.5, humidity: 1.5, rain: 2.5, clouds: 1.5, wind: 1 };
+// The standard score leaves out air quality and pollen (weight 0); people can add them.
+export const WEIGHTS = { temperature: 3.5, humidity: 1.5, rain: 2.5, clouds: 1.5, wind: 1, air: 0, pollen: 0 };
 
 // Points each factor earns (rating × weight), from inputs in °F, %, and mph.
 export function factorPoints({ feelsF, dewF, wetPct, cloudPct, windMph }) {
@@ -85,7 +95,7 @@ export function bestStretch(scores) {
 }
 
 // ---------- personalized scores ----------
-// prefs: { weights: { temperature, humidity, rain, clouds, wind } (any scale, 0 = ignore),
+// prefs: { weights: { temperature, humidity, rain, clouds, wind, air, pollen } (any scale, 0 = ignore),
 //          idealLoF, idealHiF (the feels-like range that rates 10) }. Missing parts use the defaults.
 // Weights are rescaled to add up to 10, so a score still runs 0 to 100.
 export const DEFAULT_PREFS = { weights: { ...WEIGHTS }, idealLoF: 68, idealHiF: 80 };
@@ -115,18 +125,29 @@ function tempRating(f, lo, hi) {
   return f < lo ? clamp10(((f - (lo - 23)) / 23) * 10) : clamp10((((hi + 15) - f) / 15) * 10);
 }
 
+// aqi and pollen are optional inputs: where a place has no air monitor nearby (aqi null), that
+// factor drops out and the rest are scaled up to fill its share.
 export function makeScorer(prefs) {
   const { weights, idealLoF, idealHiF } = normalizePrefs(prefs);
-  const points = ({ feelsF, dewF, wetPct, cloudPct, windMph }) => ({
+  const has = (v) => v != null && !Number.isNaN(v);
+  const points = ({ feelsF, dewF, wetPct, cloudPct, windMph, aqi, pollen }) => ({
     temperature: weights.temperature * tempRating(feelsF, idealLoF, idealHiF),
     humidity: weights.humidity * ratings.humidity(dewF),
     rain: weights.rain * ratings.rain(wetPct),
     clouds: weights.clouds * ratings.clouds(cloudPct),
     wind: weights.wind * ratings.wind(windMph),
+    air: has(aqi) ? weights.air * ratings.air(aqi) : null,
+    pollen: has(pollen) ? weights.pollen * ratings.pollen(pollen) : null,
   });
-  return {
-    weights,
-    points,
-    score: (x) => Math.round(Object.values(points(x)).reduce((a, b) => a + b, 0)),
+  const score = (x) => {
+    const p = points(x);
+    let sum = 0;
+    let missing = 0;
+    for (const [k, v] of Object.entries(p)) {
+      if (v == null) missing += weights[k];
+      else sum += v;
+    }
+    return Math.round(missing > 0 && missing < 10 ? (sum * 10) / (10 - missing) : sum);
   };
+  return { weights, points, score };
 }

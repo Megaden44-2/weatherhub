@@ -354,3 +354,19 @@ a:hover { color: #dbe8ff; }
 @media (max-width: 520px) {
   .visit-months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
+
+/* air quality and pollen */
+.seasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 14px; }
+.season {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1); font-size: 12px; min-width: 0;
+}
+.season > span { color: var(--muted); }
+.season strong { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.season strong i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.season small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.month-bars > .current .bar.air { box-shadow: 0 0 0 2px #fff; }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+@media (max-width: 520px) {
+  .seasons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
