@@ -3,15 +3,18 @@
 // one year and scored.
 //
 // Open-Meteo bills long requests as many calls (about 1 call per 2 weeks of data, so ~260 per
-// lookup), and its free tier allows 600 a minute and 10,000 a day. So results are stored per ERA5
-// grid cell (0.25°, about 25 km): every zip in the same cell shares one lookup. With the optional
-// CLIMATE KV namespace bound, a cell is fetched once ever; without it, the edge cache keeps each
-// zip's answer for 30 days at each Cloudflare location.
+// lookup), and its free tier allows 600 a minute and 10,000 a day. So the raw history is stored per
+// ERA5 grid cell (0.25°, about 25 km): every zip in the same cell shares one lookup. ERA5's rain is
+// then scaled per zip to NOAA's gauge-based normals (public/data/precip/), and the zip's averaged
+// year is stored too. With the optional CLIMATE KV namespace bound, a cell is fetched once a year;
+// without it, the edge cache keeps each zip's answer for 30 days at each Cloudflare location.
 
 import { accounts } from "./accounts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
 import { pages } from "./pages.js";
-import { buildClimate, buildRecent, DAILY_VARS, DATA_VERSION, SCORE_VERSION } from "./climate.js";
+import {
+  applyPrecipFactors, buildClimate, buildRecent, DAILY_VARS, DATA_VERSION, precipFactors, SCORE_VERSION, wetCutoffs, withWetCutoffs,
+} from "./climate.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
 const YEARS = 10;
@@ -62,38 +65,53 @@ async function climate(request, url, env, ctx) {
   if (!place) return json({ error: `We couldn't find zip code ${zip}. Try a nearby one.` }, 404);
   const [lat, lon, city, state] = place;
 
-  const got = await getCell(env, ctx, lat, lon);
+  const got = await getCell(env, ctx, { zip, lat, lon });
   if (got.error) return got.error;
   if (env.DB) ctx.waitUntil(recordPlace(env, { zip, city, state, lat, lon, source: "search" }, got).catch((err) => console.error("board", err)));
   return respond(cacheKey, ctx, zip, { city, state, lat, lon }, got.cell);
 }
 
-// The averaged year for the 0.25° grid cell around lat, lon: from KV, or fetched and stored.
-// Returns { cell, key, lastYear, fresh } or { error: Response }.
-export async function getCell(env, ctx, lat, lon) {
+// The averaged year for a zip: ERA5 history for the 0.25° grid cell around it, with rain scaled to
+// the zip's NOAA normals. The cell's raw history and the zip's result are both kept in KV, so a
+// cell costs one Open-Meteo lookup a year however many zips share it.
+// Returns { cell, key, lastYear, fresh } (fresh: Open-Meteo was called) or { error: Response }.
+export async function getCell(env, ctx, { zip, lat, lon }) {
   const lastYear = new Date().getUTCFullYear() - 1;
-  const cellLat = snap(lat);
-  const cellLon = snap(lon);
-  const key = `${cellLat.toFixed(2)},${cellLon.toFixed(2)}`;
-  const kvKey = `v${SCORE_VERSION}.${DATA_VERSION}:${lastYear}:${key}`;
+  const key = cellKey(lat, lon);
+  const kvKey = `v${SCORE_VERSION}.${DATA_VERSION}:${lastYear}:${key}:${zip}`;
   const stored = env.CLIMATE ? await env.CLIMATE.get(kvKey, "json") : null;
   if (stored) return { cell: stored, key, lastYear, fresh: false };
 
-  const params = new URLSearchParams({
-    latitude: String(cellLat),
-    longitude: String(cellLon),
-    start_date: `${lastYear - YEARS + 1}-01-01`,
-    end_date: `${lastYear}-12-31`,
-    daily: DAILY_VARS.join(","),
-    models: "era5",
-    timezone: "auto",
-  });
-  const upstream = await archive(params);
-  if (upstream.error) return { error: upstream.error };
-  const data = upstream.data;
-  const cell = { elevation: data.elevation, years: [lastYear - YEARS + 1, lastYear], ...buildClimate(data.daily, cellLat, data.elevation) };
-  if (env.CLIMATE) ctx.waitUntil(env.CLIMATE.put(kvKey, JSON.stringify(cell)));
-  return { cell, key, lastYear, fresh: true };
+  const rawKey = `raw:${lastYear}:${key}`;
+  let raw = env.CLIMATE ? await env.CLIMATE.get(rawKey, "json") : null;
+  const fresh = !raw;
+  if (!raw) {
+    const upstream = await archive(new URLSearchParams({
+      latitude: String(snap(lat)),
+      longitude: String(snap(lon)),
+      start_date: `${lastYear - YEARS + 1}-01-01`,
+      end_date: `${lastYear}-12-31`,
+      daily: DAILY_VARS.join(","),
+      models: "era5",
+      timezone: "auto",
+    }));
+    if (upstream.error) return { error: upstream.error };
+    raw = { elevation: upstream.data.elevation, daily: upstream.data.daily };
+    if (env.CLIMATE) await env.CLIMATE.put(rawKey, JSON.stringify(raw));
+  }
+  const [normals, wetTargets] = (await lookupPrecip(zip, env)) || [];
+  const factors = precipFactors(raw.daily, normals);
+  const scaled = applyPrecipFactors(raw.daily, factors);
+  const wetMm = wetCutoffs(scaled, wetTargets);
+  const cell = {
+    elevation: raw.elevation,
+    years: [lastYear - YEARS + 1, lastYear],
+    precipFactors: factors,
+    wetMm,
+    ...buildClimate(withWetCutoffs(scaled, wetMm), snap(lat), raw.elevation),
+  };
+  if (env.CLIMATE) await env.CLIMATE.put(kvKey, JSON.stringify(cell));
+  return { cell, key, lastYear, fresh };
 }
 
 // GET /api/recent?zip=98101: this calendar year so far, to lay over the averages.
@@ -110,13 +128,19 @@ async function recent(request, url, env, ctx) {
   const cellLat = snap(place[0]);
   const cellLon = snap(place[1]);
   const year = Number(today.slice(0, 4));
-  const kvKey = `recent:v${SCORE_VERSION}.${DATA_VERSION}:${today}:${cellLat.toFixed(2)},${cellLon.toFixed(2)}`;
-  let body = env.CLIMATE ? await env.CLIMATE.get(kvKey, "json") : null;
-  if (!body) {
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-    if (yesterday < `${year}-01-01`) {
-      body = { year, through: null, days: {}, precip: [], counts: null };
-    } else {
+  const lastYear = year - 1;
+  const key = cellKey(place[0], place[1]);
+  // This year's raw days are kept per cell for the day; the rain correction is per zip, using the
+  // factors stored with the zip's averaged year (the page loads that first).
+  const kvKey = `recent-raw:${today}:${key}`;
+  let raw = env.CLIMATE ? await env.CLIMATE.get(kvKey, "json") : null;
+  let body;
+  let settled = true;
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  if (yesterday < `${year}-01-01`) {
+    body = { year, through: null, days: {}, precip: [], counts: null };
+  } else {
+    if (!raw) {
       const upstream = await archive(new URLSearchParams({
         latitude: String(cellLat),
         longitude: String(cellLon),
@@ -127,12 +151,18 @@ async function recent(request, url, env, ctx) {
         timezone: "auto",
       }));
       if (upstream.error) return upstream.error;
-      body = { year, ...buildRecent(upstream.data.daily, cellLat, upstream.data.elevation) };
+      raw = { elevation: upstream.data.elevation, daily: upstream.data.daily };
+      if (env.CLIMATE) ctx.waitUntil(env.CLIMATE.put(kvKey, JSON.stringify(raw), { expirationTtl: 2 * 86400 }));
     }
-    if (env.CLIMATE) ctx.waitUntil(env.CLIMATE.put(kvKey, JSON.stringify(body), { expirationTtl: 2 * 86400 }));
+    const averaged = env.CLIMATE ? await env.CLIMATE.get(`v${SCORE_VERSION}.${DATA_VERSION}:${lastYear}:${key}:${zip}`, "json") : null;
+    const factors = averaged?.precipFactors || null;
+    const wetMm = averaged?.wetMm || null;
+    // Without the zip's averaged year yet, rain stays uncorrected: answer, but don't keep it.
+    settled = Boolean(averaged) || !env.CLIMATE;
+    body = { year, ...buildRecent(withWetCutoffs(applyPrecipFactors(raw.daily, factors), wetMm), cellLat, raw.elevation) };
   }
-  const response = json({ zip, ...body }, 200, { "Cache-Control": `public, max-age=${RECENT_SECONDS}` });
-  ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
+  const response = json({ zip, ...body }, 200, { "Cache-Control": `public, max-age=${settled ? RECENT_SECONDS : 60}` });
+  if (settled) ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
   return response;
 }
 
@@ -153,7 +183,7 @@ async function archive(params) {
 }
 
 function respond(cacheKey, ctx, zip, place, cell) {
-  const { elevation, ...climate } = cell;
+  const { elevation, precipFactors: _factors, wetMm: _wetMm, ...climate } = cell;
   const body = { zip, place: { ...place, elevation }, ...climate };
   const response = json(body, 200, { "Cache-Control": `public, max-age=${CACHE_SECONDS}` });
   ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
@@ -161,6 +191,16 @@ function respond(cacheKey, ctx, zip, place, cell) {
 }
 
 const snap = (deg) => Math.round(deg / GRID) * GRID;
+export const cellKey = (lat, lon) => `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
+
+// NOAA's normals for a zip: [12 monthly precipitation totals in mm, 12 monthly counts of days
+// with 1 mm or more (or null)], or null where there's no data nearby.
+async function lookupPrecip(zip, env) {
+  const res = await env.ASSETS.fetch(new Request(`https://assets.local/data/precip/${zip.slice(0, 3)}.json`));
+  if (!res.ok) return null;
+  const shard = await res.json();
+  return shard[zip] || null;
+}
 
 // Zip codes live in static files split by their first 3 digits (public/data/zips/981.json).
 async function lookupZip(zip, url, env) {

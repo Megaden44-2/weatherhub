@@ -3,7 +3,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../index.js";
-import { DAILY_VARS } from "../climate.js";
+import { DAILY_VARS, DATA_VERSION, SCORE_VERSION } from "../climate.js";
 
 const PUBLIC = new URL("../../public/", import.meta.url);
 
@@ -33,7 +33,7 @@ function fakeArchive(url) {
   for (const v of DAILY_VARS) daily[v] = [];
   for (let t = start; t <= end; t += 86400000) {
     daily.time.push(new Date(t).toISOString().slice(0, 10));
-    for (const v of DAILY_VARS) daily[v].push(v === "precipitation_sum" ? 0 : 20);
+    for (const v of DAILY_VARS) daily[v].push(v === "precipitation_sum" ? 5 : 20);
   }
   return { latitude: 47.5, longitude: -122.25, elevation: 72, daily };
 }
@@ -87,7 +87,7 @@ test("zips in the same grid cell share one stored lookup in KV", async () => {
   const first = await worker.fetch(new Request("https://weather.megaden.cc/api/climate?zip=98101"), withKv, ctx);
   assert.equal(first.status, 200);
   await Promise.all(waits);
-  assert.equal(kv.size, 1);
+  assert.deepEqual([...kv.keys()].map((k) => k.split(":")[0]).sort(), ["raw", `v${SCORE_VERSION}.${DATA_VERSION}`]);
   // 98104 is also downtown Seattle, in the same cell, but not yet in the per-zip edge cache.
   const second = await worker.fetch(new Request("https://weather.megaden.cc/api/climate?zip=98104"), withKv, ctx);
   const body = await second.json();
@@ -95,6 +95,31 @@ test("zips in the same grid cell share one stored lookup in KV", async () => {
   assert.equal(body.place.city, "Seattle");
   assert.equal(body.days.score.length, 365);
   assert.equal(upstreamCalls.length, 1, "the second zip reused the stored cell");
+  assert.equal(kv.size, 3, "each zip keeps its own rain-corrected year");
+});
+
+test("rain is scaled to the zip's NOAA normals, and this year's rain uses the same factors", async () => {
+  const kv = new Map();
+  const withKv = {
+    ...env,
+    CLIMATE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => kv.set(k, v) },
+  };
+  const [normals, wetDays] = JSON.parse(await readFile(new URL("data/precip/983.json", PUBLIC)))["98365"];
+  const body = await (await worker.fetch(new Request("https://weather.megaden.cc/api/climate?zip=98365"), withKv, ctx)).json();
+  assert.equal(body.precipFactors, undefined, "factors stay server-side");
+  body.months.forEach((m, i) => assert.ok(Math.abs(m.precip - normals[i]) <= 0.02 * normals[i] + 0.5, `month ${i}: ${m.precip} vs ${normals[i]}`));
+  const inches = body.year.precip / 25.4;
+  assert.ok(inches > 28 && inches < 32, `Port Ludlow gets about 30 in a year, got ${inches}`);
+  assert.equal(body.wetMm, undefined);
+  // The fake model rains every day, so wet days come down to the cutoffs; with every day the same,
+  // the cutoff lands on that day's amount and every day counts. Real data is tested in climate.test.js.
+  assert.ok(body.months.every((m) => m.wet >= 0 && m.wet <= 100));
+  assert.equal(wetDays.length, 12);
+
+  await Promise.all(waits);
+  const recentBody = await (await worker.fetch(new Request("https://weather.megaden.cc/api/recent?zip=98365"), withKv, ctx)).json();
+  const jan = recentBody.precip[0];
+  assert.ok(Math.abs(jan - normals[0]) < 1.5, `January so far ${jan} vs normal ${normals[0]}`);
 });
 
 test("rejects a malformed zip code", async () => {

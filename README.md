@@ -13,10 +13,16 @@ Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md))
   1. Looks up the zip's coordinates and city in `public/data/zips/<first 3 digits>.json`.
   2. Fetches the last 10 full years of daily weather from the
      [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api), ERA5 model only.
-  3. Averages each day of the year, smooths over 31 days, and scores it (`worker/climate.js`).
-  4. Stores the result per ERA5 grid cell (0.25°, about 25 km) in the optional `CLIMATE` KV namespace,
-     and caches each zip's answer at Cloudflare's edge for 30 days.
-  5. Also counts actual days in each score band (nice and poor days a year), totals snowfall, and
+  3. Scales ERA5's daily rain and snow, month by month, so each month's average matches NOAA's
+     1991-2020 gauge-based normals for the zip (`public/data/precip/`, see below). ERA5 averages
+     rain over a ~25 km cell, which can double it near mountains and water (Port Ludlow, WA: 58 in
+     a year in ERA5, 30 in at the gauges). ERA5 also has 30 to 60% too many light-rain days, so
+     the wet-day cutoff is raised per month until wet days are as common as 1 mm days at nearby gauges.
+  4. Averages each day of the year, smooths over 31 days, and scores it (`worker/climate.js`).
+     Month tables use each month's own days, before smoothing.
+  5. Stores the raw history per ERA5 grid cell (0.25°, about 25 km) and each zip's result in the
+     optional `CLIMATE` KV namespace, and caches each zip's answer at Cloudflare's edge for 30 days.
+  6. Also counts actual days in each score band (nice and poor days a year), totals snowfall, and
      estimates the daily peak UV index from sun angle and measured sunshine (the history has no UV).
 - `GET /api/leaderboard` lists every place on the top 10 leaderboard (D1 table `board`, one row per
   grid cell) with its standard score and 52 weekly samples of the score inputs, so the page can
@@ -51,6 +57,11 @@ and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results 
   non-commercial use only: no ads or subscriptions on this site without a paid Open-Meteo plan.
   Free limits are 600 calls a minute and 10,000 a day, and a 10-year request counts as about 260 calls.
   That means roughly 38 never-seen grid cells a day, which is why results are stored per cell in KV.
+- Precipitation normals: NOAA nClimGrid (5 km grid from rain gauges, lower 48), averaged over
+  1991-2020, and NOAA's 1991-2020 station normals for Alaska, Hawaii and Puerto Rico (nearest
+  station within 30 km). Wet days per month come from the station normals' day counts (up to 3
+  gauges within 50 km). Public domain. Rebuild with `npm run precip` (downloads ~1.8 GB; needs
+  `pip install numpy netCDF4`). About 135 remote zips have no data nearby and keep ERA5's rain.
 - Zip codes: US Census Bureau 2024 ZCTA Gazetteer and 2020 ZCTA relationship files (public domain).
   Rebuild with `npm run zips`. PO-box-only zips aren't in the Census data, so they return "not found".
 

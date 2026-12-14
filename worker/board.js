@@ -6,7 +6,7 @@
 // Each row keeps the standard score and 52 weekly samples of the score inputs, so the page can
 // re-rank everything with personalized weights without asking the server.
 
-import { SCORE_VERSION, DATA_VERSION } from "./climate.js";
+import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { cToF, kmhToMph } from "../public/score.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
@@ -90,7 +90,7 @@ export async function seedNext(env, ctx, getCell) {
     const shard = await env.ASSETS.fetch(new Request(`https://assets.local/data/zips/${zip.slice(0, 3)}.json`));
     const place = shard.ok ? (await shard.json())[zip] : null;
     if (!place) continue;
-    const got = await getCell(env, ctx, place[0], place[1]);
+    const got = await getCell(env, ctx, { zip, lat: place[0], lon: place[1] });
     if (got.error) {
       console.error("seed", zip, got.error.status);
       return;
@@ -112,8 +112,9 @@ export async function leaderboard(request, url, env, ctx) {
   await init(env.DB);
   const lastYear = new Date().getUTCFullYear() - 1;
   const { results } = await env.DB.prepare(
-    "SELECT zip, city, state, source, avg, peak, nice, poor, inputs FROM board WHERE version = ? AND last_year = ? ORDER BY avg DESC"
-  ).bind(VERSION, lastYear).all();
+    `SELECT zip, city, state, source, avg, peak, nice, poor, inputs FROM board
+      WHERE version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year = ? ORDER BY avg DESC`
+  ).bind(...SHOWN_VERSIONS, lastYear).all();
   const places = results.map((r) => ({
     zip: r.zip, city: r.city, state: r.state, city_seed: r.source === "city",
     avg: r.avg, peak: r.peak, nice: r.nice, poor: r.poor, inputs: JSON.parse(r.inputs),

@@ -5,7 +5,7 @@
 // so a crawler can never trigger an Open-Meteo lookup. A city shows up here (and in the sitemap) once
 // the cron has loaded it; until then its page is a 404 that points to the interactive app.
 
-import { SCORE_VERSION, DATA_VERSION } from "./climate.js";
+import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
@@ -63,15 +63,19 @@ async function asset(env, path) {
   return res.ok ? res.json() : null;
 }
 
-// The stored average year for a grid cell, from KV only. Falls back to last year's data around
-// New Year, while the cron reloads cities with the year that just ended.
-async function storedCell(env, lat, lon) {
+// The stored average year for a city's zip, from KV only. Falls back to last year's data around
+// New Year, while the cron reloads cities with the year that just ended, and to the previous data
+// version (per grid cell, before the rain correction) until the cron has reloaded the city.
+async function storedCell(env, zip, lat, lon) {
   if (!env.CLIMATE) return null;
   const key = `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
   const lastYear = new Date().getUTCFullYear() - 1;
   for (const y of [lastYear, lastYear - 1]) {
-    const cell = await env.CLIMATE.get(`v${VERSION}:${y}:${key}`, "json");
-    if (cell) return cell;
+    for (const v of SHOWN_VERSIONS) {
+      const kvKey = v === VERSION ? `v${v}:${y}:${key}:${zip}` : `v${v}:${y}:${key}`;
+      const cell = await env.CLIMATE.get(kvKey, "json");
+      if (cell) return cell;
+    }
   }
   return null;
 }
@@ -82,8 +86,9 @@ async function loadedCities(env) {
   const lastYear = new Date().getUTCFullYear() - 1;
   try {
     const { results } = await env.DB.prepare(
-      "SELECT zip, city, state, avg, nice, poor, updated FROM board WHERE source = 'city' AND version = ? AND last_year >= ? ORDER BY avg DESC"
-    ).bind(VERSION, lastYear - 1).all();
+      `SELECT zip, city, state, avg, nice, poor, updated FROM board
+        WHERE source = 'city' AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year >= ? ORDER BY avg DESC`
+    ).bind(...SHOWN_VERSIONS, lastYear - 1).all();
     return results.filter((r) => r.city && STATES[r.state]);
   } catch {
     return []; // table not created yet
@@ -98,7 +103,7 @@ async function cityPage(url, env, state, citySlug) {
   const [zip, city] = entry;
   const shard = await asset(env, `/data/zips/${zip.slice(0, 3)}.json`);
   const place = shard?.[zip];
-  const cell = place ? await storedCell(env, place[0], place[1]) : null;
+  const cell = place ? await storedCell(env, zip, place[0], place[1]) : null;
   if (!cell) return notFound(url, { zip, city, state });
 
   const others = await loadedCities(env);
@@ -371,8 +376,8 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
 ${body}
   </main>
   <footer class="foot">
-    <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Precipitation from reanalysis can run higher than local station records.</p>
-    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a></p>
+    <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Rain amounts and rainy days are matched to NOAA's 1991-2020 rain gauge normals.</p>
+    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a></p>
   </footer>
 </div>
 </body>
