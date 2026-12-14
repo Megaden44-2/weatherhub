@@ -1407,9 +1407,36 @@ $("search").addEventListener("submit", (e) => {
 
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
 
+// The home page with no zip opens on the visitor's own zip (from their IP, via /api/where).
+// Only on the first page load: going back to the bare home page later shows the welcome.
+let askedWhere = false;
+async function openOnLocalZip() {
+  askedWhere = true;
+  $("welcome").hidden = true;
+  $("skeleton").hidden = false;
+  let zip = null;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 3000);
+    const res = await fetch("/api/where", { signal: ctl.signal });
+    clearTimeout(timer);
+    if (res.ok) zip = (await res.json()).zip;
+  } catch {}
+  // Leave it alone if the visitor already searched or navigated meanwhile.
+  if (location.search || lastZip) return;
+  if (zip && /^\d{5}$/.test(zip)) {
+    history.replaceState(null, "", `?zip=${zip}`);
+    fromUrl();
+  } else {
+    $("skeleton").hidden = true;
+    $("welcome").hidden = false;
+  }
+}
+
 function fromUrl() {
   const params = new URLSearchParams(location.search);
   const zip = params.get("zip");
+  if (!zip && !askedWhere) return openOnLocalZip();
   const vs = params.get("vs");
   vsZip = vs && /^\d{5}$/.test(vs) && vs !== zip ? vs : null;
   if (zip && /^\d{5}$/.test(zip)) {

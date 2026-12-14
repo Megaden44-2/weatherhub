@@ -177,3 +177,19 @@ test("temperatures shift to the zip's elevation, and snow is matched to nearby s
   assert.ok(Math.abs(body.months[0].dew - (20 - 2)) < 0.05, `2 °C lower dew point: ${body.months[0].dew}`);
   assert.equal(body.gridElevation, undefined);
 });
+
+test("/api/where answers the visitor's zip from Cloudflare's location, never cached", async () => {
+  const ask = async (cf) => {
+    const req = new Request("https://weather.megaden.cc/api/where");
+    if (cf) Object.defineProperty(req, "cf", { value: cf });
+    const res = await worker.fetch(req, env, ctx);
+    assert.equal(res.headers.get("Cache-Control"), "private, no-store");
+    return (await res.json()).zip;
+  };
+  assert.equal(await ask({ country: "US", postalCode: "98103", latitude: "47.67", longitude: "-122.33" }), "98103");
+  // A PO box zip we don't have: nearest zip with the same first 3 digits.
+  assert.equal(await ask({ country: "US", postalCode: "98111", latitude: "47.6109", longitude: "-122.3364" }), "98101");
+  assert.equal(await ask({ country: "CA", postalCode: "M5V" }), null);
+  assert.equal(await ask({ country: "US" }), null);
+  assert.equal(await ask(null), null);
+});
