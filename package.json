@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy",
     "test": "node --test worker/test/*.test.js",
     "zips": "python3 scripts/build-zips.py",
-    "cities": "python3 scripts/build-cities.py"
+    "cities": "python3 scripts/build-cities.py",
+    "air": "python3 scripts/build-air.py"
   },
   "devDependencies": {
     "wrangler": "^4.173.1"

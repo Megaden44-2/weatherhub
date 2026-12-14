@@ -18,6 +18,10 @@ Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md))
      and caches each zip's answer at Cloudflare's edge for 30 days.
   5. Also counts actual days in each score band (nice and poor days a year), totals snowfall, and
      estimates the daily peak UV index from sun angle and measured sunshine (the history has no UV).
+  6. Adds air quality and pollen when answering (`worker/air.js`), so they cost no Open-Meteo calls
+     and aren't part of the stored cell: EPA's typical daily AQI by month from the nearest county with
+     a monitor (within 100 km, `public/data/air.json`), and pollen estimated from the cell's average
+     weather (`public/pollen.js`: tree, grass and ragweed seasons timed to Lo et al. 2019).
 - `GET /api/leaderboard` lists every place on the top 10 leaderboard (D1 table `board`, one row per
   grid cell) with its standard score and 52 weekly samples of the score inputs, so the page can
   re-rank with personalized weights. An hourly cron (`worker/board.js`) adds the next of the ~300
@@ -41,6 +45,8 @@ rated 0 to 10 and weighted:
 | Chance of a wet day (1 mm / 0.04 in) | 25% | 0% | 60% or more |
 | Cloud cover | 15% | 10 to 30% | never (overcast 3, clear 8) |
 | Mean wind | 10% | 10 mph or less | 30 mph or more |
+| Typical air quality (AQI) | 0%, personalize to add | 35 or less | 110 or more |
+| Estimated pollen | 0%, personalize to add | none | very high |
 
 Bands: Great 80+, Nice 60 to 79, Fair 40 to 59, Poor under 40. To change the formula, edit `ratings`
 and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results refresh.
@@ -53,6 +59,10 @@ and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results 
   That means roughly 38 never-seen grid cells a day, which is why results are stored per cell in KV.
 - Zip codes: US Census Bureau 2024 ZCTA Gazetteer and 2020 ZCTA relationship files (public domain).
   Rebuild with `npm run zips`. PO-box-only zips aren't in the Census data, so they return "not found".
+- Air quality: [EPA AirData](https://aqs.epa.gov/aqsweb/airdata/download_files.html) daily AQI by
+  county, last 10 complete years (public domain). Rebuild once a year with `npm run air`. A county's
+  daily AQI is its worst monitor that day, so big counties can look a little worse than their quietest parts.
+- Pollen: no free US pollen history exists (Open-Meteo's pollen is Europe only), so it's an estimate.
 
 ## Develop
 
