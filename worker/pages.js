@@ -357,7 +357,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=7">
+<link rel="stylesheet" href="/styles.css?v=9">
 <link rel="stylesheet" href="/city.css?v=1">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
@@ -366,6 +366,7 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
   <header class="top">
     <a class="brand" href="/">WeatherHub</a>
     <a class="toplink" href="/weather">City guides</a>
+    <a class="toplink" href="/map">US map</a>
     <form class="search" action="/" method="get">
       <label for="zip" class="sr-only">US zip code</label>
       <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
