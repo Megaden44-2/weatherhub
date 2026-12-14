@@ -80,7 +80,7 @@ def main():
         for code, group in FILES.items():
             for row in rows(f"{EPA}daily_{code}_{year}.zip"):
                 state = row["State Code"]
-                if not state.isdigit() or int(state) > 56 or not row["AQI"]:
+                if not state.isdigit() or (int(state) > 56 and state != "72") or not row["AQI"]:  # states, DC, Puerto Rico
                     continue
                 try:
                     if float(row["Observation Percent"]) < 75:
@@ -92,7 +92,7 @@ def main():
                 site = f'{state}-{row["County Code"]}-{row["Site Num"]}'
                 if site not in info:
                     county = row["County Name"]
-                    label = county if county.endswith(("Parish", "Borough", "city", "Area")) else f"{county} County"
+                    label = county if state == "72" or county.endswith(("Parish", "Borough", "city", "Area")) else f"{county} County"
                     info[site] = (float(row["Latitude"]), float(row["Longitude"]), f"{label}, {abbr.get(state, '')}")
                 arr = series.get((site, group))
                 if arr is None:
