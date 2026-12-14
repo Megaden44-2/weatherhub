@@ -132,7 +132,8 @@ test("index page and sitemap list loaded cities only", async () => {
   assert.match(res.headers.get("Content-Type"), /xml/);
   const xml = await res.text();
   assert.match(xml, /<loc>https:\/\/weather.megaden.cc\/weather\/wa\/seattle<\/loc><lastmod>2026-12-13<\/lastmod>/);
-  assert.equal((xml.match(/<url>/g) || []).length, 5);
+  assert.match(xml, /<loc>https:\/\/weather.megaden.cc\/map<\/loc>/);
+  assert.equal((xml.match(/<url>/g) || []).length, 6); // home, map, guide index, 3 cities
   assert.doesNotMatch(xml, /austin/);
 });
 

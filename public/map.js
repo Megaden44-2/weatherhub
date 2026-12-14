@@ -2,7 +2,8 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
-import { band } from "./score.js";
+import { band, isDefaultPrefs, makeScorer } from "./score.js";
+import { loadSaved, setupPlaces } from "./map-places.js";
 
 const maplibregl = window.maplibregl;
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,17 @@ const VIEWS = {
 const PIN_MAX_KM = 60; // farther than this from any zip (open sea, wilderness): no zip page to offer
 
 let units = localStorage.getItem("units") === "metric" ? "metric" : "us";
+// Your score settings from the home page (Personalize), if any: the score layer uses them too.
+const prefs = (() => {
+  try {
+    const p = JSON.parse(localStorage.getItem("prefs") || "null");
+    return p && typeof p === "object" && !isDefaultPrefs(p) ? p : null;
+  } catch {
+    return null;
+  }
+})();
+const personal = Boolean(prefs);
+const scorer = makeScorer(prefs);
 const us = () => units === "us";
 
 // ---------- formatting ----------
@@ -158,9 +170,29 @@ function loadGrid(region, name) {
   return grids[key];
 }
 
+// Your personalized score, from the month's typical feels-like high, dew point, rainy days, clouds,
+// wind and air quality (pollen isn't on the map, so its share goes to the rest).
+async function personalScore(region) {
+  const [feels, dew, wet, cloud, wind, aqi] = await Promise.all(["feels", "dew", "wet", "cloud", "wind", "aqi"].map((g) => loadGrid(region, g)));
+  return feels.map((f, m) => {
+    const out = new Float32Array(f.length);
+    for (let i = 0; i < f.length; i++) {
+      if (Number.isNaN(f[i])) {
+        out[i] = NaN;
+        continue;
+      }
+      out[i] = scorer.score({
+        feelsF: cToF(f[i]), dewF: cToF(dew[m][i]), wetPct: wet[m][i], cloudPct: cloud[m][i], windMph: wind[m][i] / 1.609344,
+        aqi: Number.isNaN(aqi[m][i]) ? null : aqi[m][i], pollen: null,
+      });
+    }
+    return out;
+  });
+}
+
 // A layer's values for one region in the chosen month (1-12) or the whole year (0), in grid units.
 async function values(region, l, m) {
-  const months = await loadGrid(region, l.grid);
+  const months = l.id === "score" && personal ? await (grids[`${region}/mine`] ||= personalScore(region)) : await loadGrid(region, l.grid);
   const daysOf = (k, v) => (l.year === "days" ? (v * MONTH_DAYS[k]) / 100 : v);
   if (m > 0) {
     if (l.year !== "days") return months[m - 1];
@@ -375,7 +407,7 @@ function popupHtml(rows = [], score = null) {
     `<div class="pop-title">${title}</div>` +
     (sub ? `<div class="pop-sub">${sub}</div>` : "") +
     (rows.length ? `<dl class="pop-rows">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "") +
-    (score != null ? `<div class="pop-score" style="--c:${scoreColor(score)}"><span>${Math.round(score)}</span> ${band(Math.round(score))} weather, year-round</div>` : "") +
+    (score != null ? `<div class="pop-score" style="--c:${scoreColor(score)}"><span>${Math.round(score)}</span> ${band(Math.round(score))} weather, year-round${personal ? " (your score)" : ""}</div>` : "") +
     (p ? `<a class="pop-go" href="/?zip=${p.zip}">See the whole year →</a>` : "")
   );
 }
@@ -397,6 +429,42 @@ async function updatePin() {
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// ---------- saved places on the map ----------
+let stars = [];
+async function zipPoint(zip) {
+  const z = await loadZips();
+  for (let i = 0; i < z.lat.length; i++) if (z.zips.startsWith(zip, i * 5)) return { lng: z.lon[i] / 1000, lat: z.lat[i] / 1000 };
+  return null;
+}
+async function renderStars() {
+  const list = loadSaved();
+  stars.forEach((m) => m.remove());
+  stars = [];
+  if (!list.length) return;
+  for (const p of list) {
+    const at = await zipPoint(p.zip).catch(() => null);
+    if (!at) continue;
+    const name = p.city ? `${p.city}, ${p.state}` : `Zip ${p.zip}`;
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "star";
+    el.setAttribute("aria-label", `${name}, saved place`);
+    el.title = name;
+    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span>${esc(p.city || p.zip)}</span>`;
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dropPin(at);
+    });
+    stars.push(new maplibregl.Marker({ element: el, anchor: "left", offset: [-11, 0] }).setLngLat(at).addTo(map));
+  }
+}
+async function showZip(zip) {
+  const at = await zipPoint(zip).catch(() => null);
+  if (!at) return;
+  map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 6.5), padding: viewPadding(), duration: 1200 });
+  dropPin(at);
+}
 
 // ---------- hover readout ----------
 let tipFrame = 0;
@@ -458,9 +526,10 @@ function renderLegend() {
     .join("");
   const unitNote = l.temp ? (us() ? "°F" : "°C") : "";
   $("legend").innerHTML =
-    `<div class="map-legend-head"><strong>${esc(l.label)}</strong> <span>${whenText(month)}${unitNote ? `, ${unitNote}` : ""}</span></div>` +
+    `<div class="map-legend-head"><strong>${esc(l.id === "score" && personal ? "Your nice weather" : l.label)}</strong> <span>${whenText(month)}${unitNote ? `, ${unitNote}` : ""}</span></div>` +
     `<div class="map-legend-bar" style="background:linear-gradient(90deg, ${gradient})"></div>` +
     `<div class="map-legend-ticks${l.ticks ? " words" : ""}">${ticks}</div>` +
+    (l.id === "score" && personal ? `<div class="map-legend-note">Using your score settings · <a href="/#personalize">Edit</a></div>` : "") +
     (l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
 }
 
@@ -576,6 +645,7 @@ async function init() {
       map.getStyle().layers.find((x) => x.type === "symbol")?.id
     );
     await draw();
+    renderStars();
   });
   map.on("mousemove", hover);
   map.on("mouseout", () => ($("tip").hidden = true));
@@ -620,6 +690,8 @@ $("search").addEventListener("submit", (e) => {
   const zip = $("zip").value.trim();
   if (/^\d{5}$/.test(zip)) location.href = `/?zip=${zip}`;
 });
+
+setupPlaces({ scorer, personal, onShow: (zip) => map && showZip(zip), onSavedChange: () => map && renderStars() });
 
 init().catch((err) => {
   console.error(err);

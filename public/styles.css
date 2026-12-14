@@ -248,7 +248,7 @@ a.places-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.2); }
   .card { padding: 16px; border-radius: 18px; }
   .why-row { grid-template-columns: minmax(0, 1fr) 64px 62px; gap: 10px; }
   .places-btn span:not(.count) { display: none; }
-  .places-btn { order: 2; padding: 0; width: 40px; height: 40px; justify-content: center; }
+  .places-btn { order: 2; padding: 0 10px; min-width: 40px; height: 40px; justify-content: center; gap: 6px; }
   .top { column-gap: 8px; }
   .brand { font-size: 18px; }
   .units button { min-width: 40px; height: 34px; }

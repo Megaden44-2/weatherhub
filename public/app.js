@@ -1059,10 +1059,11 @@ $("savedList").addEventListener("click", (e) => {
 });
 
 // ---------- My places drawer ----------
-let drawerTab = "places";
-let drawerOpener = "placesBtn";
+let drawerTab = localStorage.getItem("drawerTab") === "top" ? "top" : "places";
+const DRAWER_TAB_KEY = "drawerTab";
 function setTab(tab) {
   drawerTab = tab;
+  localStorage.setItem(DRAWER_TAB_KEY, tab);
   $("tabPlaces").setAttribute("aria-selected", String(tab === "places"));
   $("tabTop").setAttribute("aria-selected", String(tab === "top"));
   $("panelPlaces").hidden = tab !== "places";
@@ -1076,18 +1077,12 @@ function setDrawer(open, tab) {
   drawer.setAttribute("aria-hidden", String(!open));
   drawer.inert = !open;
   $("scrim").hidden = !open;
-  $("placesBtn").setAttribute("aria-expanded", String(open && drawerTab === "places"));
-  $("topBtn").setAttribute("aria-expanded", String(open && drawerTab === "top"));
+  $("placesBtn").setAttribute("aria-expanded", String(open));
   if (open) $("drawerClose").focus();
-  else if (drawer.contains(document.activeElement)) $(drawerOpener).focus();
+  else if (drawer.contains(document.activeElement)) $("placesBtn").focus();
 }
-const toggleDrawer = (tab, opener) => {
-  const isOpen = $("drawer").classList.contains("open");
-  drawerOpener = opener;
-  setDrawer(!(isOpen && drawerTab === tab), tab);
-};
-$("placesBtn").addEventListener("click", () => toggleDrawer("places", "placesBtn"));
-$("topBtn").addEventListener("click", () => toggleDrawer("top", "topBtn"));
+// One button opens the drawer on whichever tab (My places or Top 10) was used last.
+$("placesBtn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open"), drawerTab));
 $("tabPlaces").addEventListener("click", () => setTab("places"));
 $("tabTop").addEventListener("click", () => setTab("top"));
 $("topList").addEventListener("click", (e) => {
@@ -1684,3 +1679,12 @@ api("GET", "/me").then((r) => {
 
 setUnits(units, { save: false });
 fromUrl();
+// Links from the map page: /#personalize opens the score settings, /#places and /#top the drawer.
+{
+  const want = location.hash.slice(1);
+  if (want === "personalize") {
+    fillPrefs();
+    prefsDlg.showModal();
+  } else if (want === "places" || want === "top") setDrawer(true, want);
+  if (want) history.replaceState(null, "", location.pathname + location.search);
+}
