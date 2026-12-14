@@ -1,0 +1,87 @@
+{
+ "source": "NOAA nClimGrid and 1991-2020 US Climate Normals; EPA AirData; Terrarium elevation",
+ "years": [
+  1991,
+  2020
+ ],
+ "north": 49.33336639404297,
+ "south": 24.58336639404297,
+ "west": -124.66667175292969,
+ "east": -67.08332824707031,
+ "rows": 298,
+ "cols": 692,
+ "layers": {
+  "hi": {
+   "min": -30,
+   "step": 0.3,
+   "sqrt": false,
+   "units": "\u00b0C"
+  },
+  "lo": {
+   "min": -40,
+   "step": 0.3,
+   "sqrt": false,
+   "units": "\u00b0C"
+  },
+  "feels": {
+   "min": -40,
+   "step": 0.4,
+   "sqrt": false,
+   "units": "\u00b0C"
+  },
+  "dew": {
+   "min": -35,
+   "step": 0.25,
+   "sqrt": false,
+   "units": "\u00b0C"
+  },
+  "precip": {
+   "min": 0,
+   "step": 0.11,
+   "sqrt": true,
+   "units": "mm"
+  },
+  "snow": {
+   "min": 0,
+   "step": 0.09,
+   "sqrt": true,
+   "units": "cm"
+  },
+  "wet": {
+   "min": 0,
+   "step": 0.4,
+   "sqrt": false,
+   "units": "%"
+  },
+  "wind": {
+   "min": 0,
+   "step": 0.2,
+   "sqrt": false,
+   "units": "km/h"
+  },
+  "cloud": {
+   "min": 0,
+   "step": 0.4,
+   "sqrt": false,
+   "units": "%"
+  },
+  "uv": {
+   "min": 0,
+   "step": 0.06,
+   "sqrt": false,
+   "units": ""
+  },
+  "aqi": {
+   "min": 0,
+   "step": 0.5,
+   "sqrt": false,
+   "units": "AQI"
+  },
+  "score": {
+   "min": 0,
+   "step": 0.4,
+   "sqrt": false,
+   "units": ""
+  }
+ }
+}

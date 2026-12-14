@@ -10,7 +10,8 @@
     "zips": "python3 scripts/build-zips.py",
     "cities": "python3 scripts/build-cities.py",
     "precip": "python3 scripts/build-precip.py",
-    "air": "python3 scripts/build-air.py"
+    "air": "python3 scripts/build-air.py",
+    "map": "python3 scripts/build-map.py"
   },
   "devDependencies": {
     "wrangler": "^4.173.1"
