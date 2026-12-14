@@ -645,9 +645,12 @@ function renderAirPollen() {
         `<div class="bar air" style="height:${Math.max(4, (m.aqi / top) * 120)}px;background:${b.solid}"></div>` +
         `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
     }).join("");
-    const miles = units === "us" ? `${Math.round(km / 1.609344)} mi` : `${km} km`;
-    $("airNote").textContent = `Typical daily AQI by month, from EPA monitors in ${county}` +
-      (km >= 10 ? ` (${miles} away)` : "") + `, ${years[0]} to ${years[1]}. Mostly ${pollutant}.`;
+    const dist = (k) => (units === "us" ? `${Math.round(k / 1.609344)} mi` : `${k} km`);
+    const { stations = 1, farKm = km } = c.air;
+    const source = stations > 1
+      ? `blended from the ${stations} nearest EPA stations (within ${dist(farKm)}, closest in ${county})`
+      : `from the nearest EPA station, in ${county}` + (km >= 10 ? ` (${dist(km)} away)` : "");
+    $("airNote").textContent = `Typical daily AQI by month, ${source}, ${years[0]} to ${years[1]}. Mostly ${pollutant}.`;
   }
 
   if (c.pollen) {
