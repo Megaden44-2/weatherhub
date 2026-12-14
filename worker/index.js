@@ -30,7 +30,7 @@ export default {
     const url = new URL(request.url);
     const account = await accounts(request, env);
     if (account) return account;
-    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/leaderboard": leaderboard }[url.pathname];
+    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/leaderboard": leaderboard, "/api/where": where }[url.pathname];
     if (handler) {
       try {
         return await handler(request, url, env, ctx);
@@ -226,6 +226,31 @@ async function lookupPrecip(zip, env) {
   if (!res.ok) return null;
   const shard = await res.json();
   return shard[zip] || null;
+}
+
+// GET /api/where: the visitor's own zip code, from the location Cloudflare attaches to each request
+// (request.cf, from the IP address), so the home page can open on it. Answers { zip: null } outside
+// the US or when Cloudflare can't place the visitor. If the postal code isn't one we have (a PO box
+// zip, say), picks the nearest zip with the same first 3 digits. Never cached: it differs per visitor.
+async function where(request, url, env) {
+  const cf = request.cf || {};
+  const noStore = { "Cache-Control": "private, no-store" };
+  const postal = String(cf.postalCode || "").trim().slice(0, 5);
+  if (cf.country !== "US" || !/^\d{5}$/.test(postal)) return json({ zip: null }, 200, noStore);
+  const res = await env.ASSETS.fetch(new Request(`${url.origin}/data/zips/${postal.slice(0, 3)}.json`));
+  if (!res.ok) return json({ zip: null }, 200, noStore);
+  const shard = await res.json();
+  if (shard[postal]) return json({ zip: postal }, 200, noStore);
+  const lat = Number(cf.latitude);
+  const lon = Number(cf.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ zip: null }, 200, noStore);
+  let best = null;
+  let bestD = Infinity;
+  for (const [zip, [zlat, zlon]] of Object.entries(shard)) {
+    const d = (zlat - lat) ** 2 + ((zlon - lon) * Math.cos((lat * Math.PI) / 180)) ** 2;
+    if (d < bestD) [best, bestD] = [zip, d];
+  }
+  return json({ zip: best }, 200, noStore);
 }
 
 // Zip codes live in static files split by their first 3 digits (public/data/zips/981.json).
