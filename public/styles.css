@@ -232,8 +232,6 @@ a:hover { color: #dbe8ff; }
 
 @media (max-width: 900px) {
   .counts-big { gap: 20px; }
-  .grid { grid-template-columns: minmax(0, 1fr); }
-  .span2, .span4 { grid-column: span 1; }
   .hero-score { font-size: 72px; }
   .welcome h1 { font-size: 30px; }
 }
@@ -370,3 +368,54 @@ a:hover { color: #dbe8ff; }
 @media (max-width: 520px) {
   .seasons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Layout by screen size.
+   Wide screens (1280px+): a wider page with three widgets across.
+   Phones and small tablets (760px and under): compact tiles, two or three across, that open to the full widget. */
+.tile { position: relative; }
+.mini, .tile-close { display: none; }
+
+@media (min-width: 1280px) {
+  .page { max-width: 1480px; }
+  .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: row dense; }
+  #visitCard { grid-column: span 6; }
+}
+
+@media (max-width: 760px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 12px; }
+  .span2, .span4 { grid-column: span 1; }
+  .grid > .card:not(.tile), .grid > .tile.open, .skeleton > .card { grid-column: 1 / -1; }
+  .tile:not(.open) { padding: 0; }
+  .tile:not(.open) > :not(.mini) { display: none; }
+  .tile:not(.open) > .mini { display: flex; }
+  .tile.open > .tile-close { display: grid; }
+  .tile.open > .label, .tile.open > .card-head { padding-right: 44px; }
+}
+@media (min-width: 521px) and (max-width: 760px) {
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.mini {
+  position: relative; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: 100%;
+  min-height: 156px; padding: 14px 14px 12px; border: none; border-radius: inherit; background: none; color: #fff;
+  font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.mini:active { background: rgba(255, 255, 255, 0.06); }
+.mini-title {
+  display: flex; align-items: center; gap: 6px; max-width: calc(100% - 14px); font-size: 11px; font-weight: 600;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden;
+}
+.mini-title svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
+.mini-more { position: absolute; top: 13px; right: 10px; width: 14px; height: 14px; fill: none; stroke: rgba(255, 255, 255, 0.6); stroke-width: 2.4; }
+.mini-value { margin-top: 6px; font-size: 28px; font-weight: 500; line-height: 1.15; }
+.mini-value.long { font-size: 22px; }
+.mini-value small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.mini-sub { font-size: 13px; line-height: 1.3; color: var(--muted); }
+.mini-chart { width: 100%; margin-top: auto; padding-top: 10px; }
+.mini-chart svg { display: block; width: 100%; height: 32px; overflow: visible; }
+
+.tile-close {
+  position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; place-items: center; border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.1); color: #fff; cursor: pointer;
+}
+.tile-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; }

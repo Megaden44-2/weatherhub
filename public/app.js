@@ -366,6 +366,7 @@ function render() {
   renderCounts();
   renderSnowUv();
   renderAirPollen();
+  renderMinis(days, months, best);
 
   // Daily highs and lows: the normal range, with this year's highs and lows laid over it
   const tShown = (arr) => arr.map((v) => (units === "us" ? fmt.tempF(v) : v));
@@ -471,6 +472,181 @@ function render() {
     $("cloudReadout").textContent = `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${days.cloud[i]}% cloud cover, ${cloudFeel(days.cloud[i])}` +
       yearText("cloud", i, (v) => `${v}%`);
   });
+}
+
+// ---------- compact tiles for small screens ----------
+// On phones each widget shows as a small tile: a key number and a tiny chart. Tapping one opens
+// the full widget across the row. Wider screens hide the tiles and always show the full widgets.
+const compactQuery = window.matchMedia("(max-width: 760px)");
+
+// A tiny chart without axes. Daily series are lines (with an optional low line, filled between),
+// 12 monthly values are bars colored by colors[i].
+function spark({ values, lo = null, min, max, colors = null, marker = true }) {
+  const hi = max ?? Math.max(...values, ...(lo || []));
+  const bottom = min ?? Math.min(0, ...values, ...(lo || []));
+  const y = (v) => (30 - ((v - bottom) / (hi - bottom || 1)) * 28).toFixed(1);
+  if (values.length === 12) {
+    return `<svg viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">` + values.map((v, i) =>
+      `<rect x="${i * 10 + 1}" width="8" y="${y(v)}" height="${Math.max(0.5, 30 - y(v))}" rx="1.5" fill="${colors?.[i] || "#8cc8ff"}"` +
+      `${i === THIS_MONTH ? ` stroke="#fff" stroke-width="1" vector-effect="non-scaling-stroke"` : ""}/>`).join("") + `</svg>`;
+  }
+  const pts = (arr) => arr.map((v, i) => `${((i / 364) * 120).toFixed(1)},${y(v)}`);
+  const top = pts(values);
+  const fill = lo ? `${top.join(" ")} ${pts(lo).reverse().join(" ")}` : `0,32 ${top.join(" ")} 120,32`;
+  const tx = ((TODAY / 364) * 120).toFixed(1);
+  return `<svg viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">` +
+    `<polygon points="${fill}" fill="rgba(255,255,255,0.18)"/>` +
+    `<polyline points="${top.join(" ")}" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
+    (lo ? `<polyline points="${pts(lo).join(" ")}" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : "") +
+    (marker ? `<line x1="${tx}" x2="${tx}" y1="0" y2="32" stroke="#fff" stroke-width="1" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>` : "") +
+    `</svg>`;
+}
+
+function setMini(cardId, { title, value, sub = "", chart = "" }) {
+  const card = $(cardId);
+  if (!card) return;
+  let btn = card.querySelector(":scope > .mini");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mini";
+    btn.setAttribute("aria-expanded", "false");
+    btn.addEventListener("click", () => openTile(card, true));
+    card.prepend(btn);
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "tile-close";
+    close.setAttribute("aria-label", "Show less");
+    close.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`;
+    close.addEventListener("click", () => openTile(card, false));
+    card.append(close);
+  }
+  const icon = card.querySelector(".label svg")?.outerHTML || "";
+  btn.innerHTML = `<span class="mini-title">${icon}${esc(title)}</span>` +
+    `<span class="mini-value${value.replace(/<small>.*/, "").length > 8 ? " long" : ""}">${value}</span>` +
+    (sub ? `<span class="mini-sub">${esc(sub)}</span>` : "") +
+    (chart ? `<span class="mini-chart">${chart}</span>` : "") +
+    `<svg class="mini-more" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+  btn.setAttribute("aria-label", `${btn.textContent}. Show more`);
+}
+
+function openTile(card, open) {
+  card.classList.toggle("open", open);
+  card.querySelector(":scope > .mini")?.setAttribute("aria-expanded", String(open));
+  // Charts are drawn to fit their width, which is 0 while a tile is closed.
+  if (open) render();
+  const focus = card.querySelector(open ? ":scope > .tile-close" : ":scope > .mini");
+  focus?.focus({ preventScroll: true });
+  card.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+compactQuery.addEventListener("change", () => render());
+
+function renderMinis(days, months, best) {
+  const c = climate;
+  const tC = (v) => (units === "us" ? fmt.tempF(v) : v);
+  const bandColors = months.map((m) => BAND_COLORS[band(m.score)]);
+  const pick = bestMonths(months).best.slice().sort((a, b) => a - b);
+  const short = (i) => MONTHS[i].slice(0, 3);
+  const bestText = pick.length > 1 && pick[pick.length - 1] - pick[0] === pick.length - 1
+    ? `${short(pick[0])}–${short(pick[pick.length - 1])}`
+    : pick.map(short).join(", ");
+  setMini("visitCard", {
+    title: "Best time", value: bestText,
+    sub: `Peaks at ${best.score} around ${dayName(best.peak)}`,
+    chart: spark({ values: months.map(() => 1), min: 0, max: 1, colors: bandColors }),
+  });
+
+  const i = TODAY;
+  setMini("todayCard", {
+    title: "Today", value: `${days.score[i]} <small>${band(days.score[i])}</small>`,
+    sub: `${fmt.temp(days.hi[i])}° / ${fmt.temp(days.lo[i])}° · ${days.wet[i]}% chance of rain`,
+    chart: spark({ values: days.score, min: 0, max: 100 }),
+  });
+
+  const coldest = Math.min(...months.map((m) => m.lo));
+  const warmest = Math.max(...months.map((m) => m.hi));
+  const hotM = months.findIndex((m) => m.hi === warmest);
+  setMini("tempCard", {
+    title: "Temperature", value: `${fmt.temp(warmest)}° <small>high in ${short(hotM)}</small>`,
+    sub: `Lows down to ${fmt.temp(coldest)}°`,
+    chart: spark({ values: months.map((m) => tC(m.hi) - tC(coldest) + 2), min: 0, colors: months.map((m) => tempColor(m.hi)) }),
+  });
+
+  if (c.counts) {
+    const nice = c.counts.year.great + c.counts.year.nice;
+    setMini("countsCard", {
+      title: "Nice days", value: `${nice} <small>a year</small>`, sub: `${c.counts.year.poor} poor days`,
+      chart: spark({ values: c.counts.months.map((m) => m.great + m.nice), min: 0, max: 31, colors: c.counts.months.map(() => BAND_COLORS.Great) }),
+    });
+  }
+
+  setMini("dailyCard", {
+    title: "Highs and lows", value: `${fmt.temp(days.hi[i])}° <small>/ ${fmt.temp(days.lo[i])}°</small>`,
+    sub: "Normal for today",
+    chart: spark({ values: days.hi.map(tC), lo: days.lo.map(tC) }),
+  });
+
+  const wettest = months.reduce((a, m, k) => (m.precip > months[a].precip ? k : a), 0);
+  setMini("precipCard", {
+    title: "Precipitation", value: `${fmt.precip(c.year.precip, 1)} <small>a year</small>`,
+    sub: `Wettest in ${MONTHS[wettest]}`,
+    chart: spark({ values: months.map((m) => m.precip), min: 0 }),
+  });
+
+  const muggy = Math.round(days.dew.filter((d) => fmt.tempF(d) >= 65).length / 7);
+  const peakDew = Math.max(...days.dew);
+  setMini("humCard", {
+    title: "Humidity", value: muggy ? `${muggy} <small>muggy weeks</small>` : `Dry <small>to comfortable</small>`,
+    sub: `Dew point peaks at ${fmt.temp(peakDew)}°, ${dewFeel(peakDew)}`,
+    chart: spark({ values: days.dew.map(tC) }),
+  });
+
+  const windy = months.reduce((a, m, k) => (m.wind > months[a].wind ? k : a), 0);
+  setMini("windCard", {
+    title: "Wind", value: `${fmt.wind(c.year.wind)} <small>${fmt.windUnit()} average</small>`,
+    sub: `Windiest in ${MONTHS[windy]}`, chart: spark({ values: days.wind, min: 0 }),
+  });
+
+  const clear = months.reduce((a, m, k) => (m.cloud < months[a].cloud ? k : a), 0);
+  setMini("cloudCard", {
+    title: "Cloud cover", value: `${months[clear].cloud}% <small>in ${short(clear)}</small>`,
+    sub: `Clearest in ${MONTHS[clear]}`, chart: spark({ values: days.cloud, min: 0, max: 100 }),
+  });
+
+  if (days.uv) {
+    const snow = c.year.snow || 0;
+    setMini("snowCard", {
+      title: "Snowfall", value: `${fmt.snow(snow, snow < 25 ? 1 : 0)} <small>a year</small>`,
+      sub: snow < 0.5 ? "Snow is rare here" : `About ${c.year.snowDays} snow days`,
+      chart: spark({ values: months.map((m) => m.snow), min: 0, max: Math.max(1, ...months.map((m) => m.snow)), colors: months.map(() => "#e6f0ff") }),
+    });
+    const peak = months.reduce((a, m, k) => (m.uv > months[a].uv ? k : a), 0);
+    setMini("uvCard", {
+      title: "UV index", value: `${Math.round(months[peak].uv)} <small>peak</small>`,
+      sub: `In ${MONTHS[peak]}, ${uvFeel(months[peak].uv)}`, chart: spark({ values: days.uv, min: 0, max: Math.max(9, ...days.uv) }),
+    });
+  }
+
+  if (c.air) {
+    const am = c.air.months;
+    const goodShare = Math.round(am.reduce((a, m, k) => a + m.good * MONTH_DAYS[k], 0) / 365);
+    setMini("airCard", {
+      title: "Air quality", value: `${goodShare}% <small>good days</small>`,
+      sub: c.air.badDays >= 1 ? `About ${c.air.badDays} unhealthy day${c.air.badDays === 1 ? "" : "s"} a year` : "Unhealthy days are rare",
+      chart: spark({ values: am.map((m) => m.aqi), min: 0, max: Math.max(60, ...am.map((m) => m.aqi)) * 1.1, colors: am.map((m) => aqiInfo(m.aqi).solid) }),
+    });
+  }
+
+  if (c.pollen) {
+    const monthly = MONTHS.map((_, m) => monthMean(days.pollen, m));
+    const peakM = monthly.indexOf(Math.max(...monthly));
+    setMini("pollenCard", {
+      title: "Pollen", value: monthly[peakM] < POLLEN_LEVELS[0].to ? "None" : `${pollenLevel(monthly[peakM])} <small>in ${short(peakM)}</small>`,
+      sub: mainPollen(MONTH_START[peakM] + 15) ? `Mostly ${mainPollen(MONTH_START[peakM] + 15)}` : "Estimated from weather",
+      chart: spark({ values: days.pollen, min: 0, max: 11 }),
+    });
+  }
 }
 
 // Nice and poor day counts, by month, stacked by band.

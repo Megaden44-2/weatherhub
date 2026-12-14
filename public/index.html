@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <div class="page">
@@ -108,26 +108,26 @@
           </div>
         </section>
 
-        <section class="card span4" aria-labelledby="visitTitle">
+        <section id="visitCard" class="card span4 tile" aria-labelledby="visitTitle">
           <h2 class="label" id="visitTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Best time to visit</h2>
           <p id="visitSummary" class="summary"></p>
           <div id="visitMonths" class="visit-months"></div>
           <a id="visitLink" class="visit-link" hidden></a>
         </section>
 
-        <section class="card span2 today-card">
+        <section id="todayCard" class="card span2 today-card tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="todayTitle">Today</span></h2>
           <div id="todayScore" class="big"></div>
           <p class="summary">Nice weather score for a typical day like today, based on 10 years of history.</p>
           <dl id="todayList" class="today-list"></dl>
         </section>
 
-        <section class="card span2">
+        <section id="tempCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg>Temperature · average low to high</h2>
           <div id="tempRows" class="temp-rows"></div>
         </section>
 
-        <section class="card span2">
+        <section id="countsCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg>Nice days and poor days</h2>
           <div class="counts-big">
             <div><span id="niceDays" class="big"></span><small>nice or great days a year</small></div>
@@ -138,14 +138,14 @@
           <p id="countNote" class="note"></p>
         </section>
 
-        <section class="card span2">
+        <section id="dailyCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg>Daily highs and lows</h2>
           <p id="dailyTempSummary" class="summary"></p>
           <div id="dailyTempChart" class="chart"></div>
           <p id="dailyTempReadout" class="readout"></p>
         </section>
 
-        <section class="card span2">
+        <section id="precipCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>Precipitation</h2>
           <div id="precipBig" class="big"></div>
           <p class="summary">Average rainfall by month, in <span id="precipUnit">inches</span></p>
@@ -153,14 +153,14 @@
           <p id="precipNote" class="note"></p>
         </section>
 
-        <section class="card span2">
+        <section id="humCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16a4 4 0 0 1 0-8M12 20V4M17 8a4 4 0 0 1 0 8"/></svg>Humidity · dew point</h2>
           <p id="humSummary" class="summary"></p>
           <div id="humChart" class="chart"></div>
           <p id="humReadout" class="readout">Higher dew points feel stickier.</p>
         </section>
 
-        <section class="card span2">
+        <section id="windCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/></svg>Wind</h2>
           <div id="windBig" class="big"></div>
           <p id="windSummary" class="summary"></p>
@@ -168,7 +168,7 @@
           <p id="windReadout" class="readout"></p>
         </section>
 
-        <section class="card span2">
+        <section id="cloudCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H8a5 5 0 1 1 1.5-9.8A6 6 0 0 1 21 12a3.5 3.5 0 0 1-3.5 7z"/></svg>Cloud cover</h2>
           <div id="cloudBig" class="big"></div>
           <p id="cloudSummary" class="summary"></p>
@@ -176,7 +176,7 @@
           <p id="cloudReadout" class="readout"></p>
         </section>
 
-        <section class="card span2">
+        <section id="snowCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11M9 3.5l3 2 3-2M9 20.5l3-2 3 2"/></svg>Snowfall</h2>
           <div id="snowBig" class="big"></div>
           <p id="snowSummary" class="summary"></p>
@@ -184,7 +184,7 @@
           <p id="snowNote" class="note"></p>
         </section>
 
-        <section class="card span2">
+        <section id="uvCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>UV index · estimated</h2>
           <div id="uvBig" class="big"></div>
           <p id="uvSummary" class="summary"></p>
@@ -192,7 +192,7 @@
           <p id="uvReadout" class="readout"></p>
         </section>
 
-        <section id="airCard" class="card span2" hidden>
+        <section id="airCard" class="card span2 tile" hidden>
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h10a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h6"/><circle cx="19" cy="7" r="1.5"/><circle cx="16" cy="11" r="1"/></svg>Air quality</h2>
           <div id="airBig" class="big"></div>
           <p id="airSummary" class="summary"></p>
@@ -201,7 +201,7 @@
           <p id="airNote" class="note"></p>
         </section>
 
-        <section id="pollenCard" class="card span2" hidden>
+        <section id="pollenCard" class="card span2 tile" hidden>
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22V12M12 12c0-4 3-7 7-7 0 4-3 7-7 7zM12 15c0-3-2.5-5.5-6-5.5 0 3.5 2.5 5.5 6 5.5z"/><circle cx="6" cy="4" r="1"/><circle cx="9" cy="2.5" r="0.8"/><circle cx="4" cy="7" r="0.8"/></svg>Pollen · estimated</h2>
           <div id="pollenBig" class="big"></div>
           <p id="pollenSummary" class="summary"></p>
@@ -292,6 +292,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>
