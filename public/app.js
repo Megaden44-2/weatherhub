@@ -597,7 +597,7 @@ function renderMinis(days, months, best) {
   const muggy = Math.round(days.dew.filter((d) => fmt.tempF(d) >= 65).length / 7);
   const peakDew = Math.max(...days.dew);
   setMini("humCard", {
-    title: "Humidity", value: muggy ? `${muggy} <small>muggy weeks</small>` : `Dry <small>to comfortable</small>`,
+    title: "Humidity", value: muggy ? `${muggy} <small>muggy week${muggy === 1 ? "" : "s"}</small>` : `Dry <small>to comfortable</small>`,
     sub: `Dew point peaks at ${fmt.temp(peakDew)}°, ${dewFeel(peakDew)}`,
     chart: spark({ values: days.dew.map(tC) }),
   });
