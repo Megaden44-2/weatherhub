@@ -13,6 +13,7 @@
     "precip": "python3 scripts/build-precip.py",
     "air": "python3 scripts/build-air.py",
     "map": "python3 scripts/build-map.py",
+    "noaa": "python3 scripts/build-noaa.py",
     "city-coords": "python3 scripts/build-city-coords.py"
   },
   "devDependencies": {
