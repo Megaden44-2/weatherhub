@@ -85,9 +85,11 @@ export function sampleInputs(days) {
 // The month figures the ranking pages (worker/rankings.js) need, so a ranking reads one D1 query
 // instead of every city's full year from KV. Metric, as stored: per month [high °C, low °C,
 // dew point °C, precipitation mm, wet-day %, cloud %, score, snowfall cm]; wind km/h.
+// null for a cell without month figures, so one odd cell never stops the cron.
 export function summarize(cell) {
+  if (!Array.isArray(cell?.months) || cell.months.length !== 12) return null;
   const m = cell.months.map((x) => [x.hi, x.lo, x.dew, x.precip, x.wet, x.cloud, x.score, x.snow || 0]);
-  return JSON.stringify({ m, wind: cell.year.wind, best: cell.best });
+  return JSON.stringify({ m, wind: cell.year?.wind ?? 0, best: cell.best ?? null });
 }
 
 function row(cell) {
