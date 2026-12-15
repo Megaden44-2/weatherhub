@@ -7,6 +7,7 @@
 
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.js";
+import { cityRanks, cityRanksCard, rankingPage, rankingPaths, rankingsIndex, statePage } from "./rankings.js";
 import { INFO_PAGES } from "./info.js";
 import { adsOn } from "./ads.js";
 import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
@@ -14,7 +15,7 @@ import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretc
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 12;
+const TEMPLATE_VERSION = 13;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -48,13 +49,21 @@ export async function pages(request, url, env, ctx) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     return cached(request, ctx, () => infoPage(url, env, path), adsOn(env) ? "ads" : "");
   }
-  const section = ["/weather", "/compare"].find((s) => path.toLowerCase() === s || path.toLowerCase().startsWith(`${s}/`));
+  const section = ["/weather", "/compare", "/rankings"].find((s) => path.toLowerCase() === s || path.toLowerCase().startsWith(`${s}/`));
   if (!section) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
 
   // Canonical form: lowercase, no trailing slash.
   const clean = path.toLowerCase().replace(/\/+$/, "") || "/";
   if (clean !== path) return Response.redirect(`${url.origin}${clean}`, 301);
+
+  if (section === "/rankings") {
+    if (path === "/rankings") return cached(request, ctx, () => rankingsIndex(url, env));
+    const r = path.match(/^\/rankings\/([a-z-]+)$/);
+    if (!r) return notFound(url, null);
+    const build = r[1].length === 2 ? () => statePage(url, env, r[1]) : () => rankingPage(url, env, r[1]);
+    return cached(request, ctx, async () => (await build()) || notFound(url, null));
+  }
 
   if (section === "/compare") {
     if (path === "/compare") return cached(request, ctx, () => compareIndex(url, env));
@@ -103,20 +112,31 @@ export async function storedCell(env, zip, lat, lon) {
   return null;
 }
 
-// Big cities the cron has loaded, from the leaderboard table: [{ zip, city, state, avg, nice, updated }].
+// Big cities the cron has loaded, from the leaderboard table:
+// [{ zip, city, state, avg, nice, great, poor, updated, summary }]. summary (worker/board.js summarize)
+// is parsed, or null until the cron has filled it in.
 export async function loadedCities(env) {
   if (!env.DB) return [];
   const lastYear = new Date().getUTCFullYear() - 1;
+  const query = (cols) => env.DB.prepare(
+    `SELECT ${cols} FROM board
+      WHERE source = 'city' AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year >= ? ORDER BY avg DESC`
+  ).bind(...SHOWN_VERSIONS, lastYear - 1).all();
+  const base = "zip, city, state, avg, nice, great, poor, updated";
+  let results;
   try {
-    const { results } = await env.DB.prepare(
-      `SELECT zip, city, state, avg, nice, great, poor, updated FROM board
-        WHERE source = 'city' AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year >= ? ORDER BY avg DESC`
-    ).bind(...SHOWN_VERSIONS, lastYear - 1).all();
-    // Rows stored before a city was renamed in cities.json ("Louisville/Jefferson County metro government").
-    return results.filter((r) => r.city && STATES[r.state]).map((r) => ({ ...r, city: r.city.split("/")[0] }));
+    ({ results } = await query(`${base}, summary`));
   } catch {
-    return []; // table not created yet
+    try {
+      ({ results } = await query(base)); // summary column not added yet
+    } catch {
+      return []; // table not created yet
+    }
   }
+  // Rows stored before a city was renamed in cities.json ("Louisville/Jefferson County metro government").
+  return results.filter((r) => r.city && STATES[r.state]).map((r) => ({
+    ...r, city: r.city.split("/")[0], summary: r.summary ? JSON.parse(r.summary) : null,
+  }));
 }
 
 // ---------- city page ----------
@@ -191,7 +211,7 @@ async function cityPage(url, env, state, citySlug) {
     return `<article class="mcard">
   <h3>${MONTHS[i]} ${tag}</h3>
   <div class="mscore"><span class="dot" style="background:${BAND_COLORS[b]}"></span>${m.score} <small>${b}</small></div>
-  <p>${cap(monthFeel(m))}. Highs around ${F(m.hi)}°F, lows ${F(m.lo)}°F. ${inch(m.precip)}″ of precipitation, with ${m.wet}% of days wet${m.snowDays >= 1 ? ` and about ${Math.round(m.snowDays)} snowy days` : ""}.</p>
+  <p>${cap(monthFeel(m))}. Highs around ${F(m.hi)}°F, lows ${F(m.lo)}°F. ${inch(m.precip)}″ of precipitation, with ${m.wet}% of days wet${m.snowDays >= 1 ? ` and about ${Math.round(m.snowDays)} snowy ${Math.round(m.snowDays) === 1 ? "day" : "days"}` : ""}.</p>
 </article>`;
   }).join("\n");
 
@@ -254,6 +274,7 @@ async function cityPage(url, env, state, citySlug) {
 
 ${linkList(sameState.length ? `More in ${stateName}` : "", sameState)}
 ${linkList(similar.length ? `Places with a similar score` : "", similar)}
+${cityRanksCard(city, cityRanks(others, zip))}
 ${compareWith.length ? `<section class="card links"><h2 class="label">Compare ${esc(city)} with</h2><ul>${compareWith.map((o) =>
     `<li><a href="${o.path}">${esc(city)} vs ${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>` : ""}
 
@@ -322,7 +343,7 @@ async function indexPage(url, env) {
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › City guides</nav>
 <section class="hero">
   <h1>Best time to visit US cities</h1>
-  <p class="intro">Month-by-month weather and the nicest time of year for ${loaded.length} of the ${total} biggest US cities, from 10 years of daily weather history. More cities are added every hour. For anywhere else, <a href="/">look up a zip code</a>, or <a href="/compare">compare two cities</a>.</p>
+  <p class="intro">Month-by-month weather and the nicest time of year for ${loaded.length} of the ${total} biggest US cities, from 10 years of daily weather history. More cities are added every hour. For anywhere else, <a href="/">look up a zip code</a>, <a href="/compare">compare two cities</a>, or see the <a href="/rankings">weather rankings</a>.</p>
 </section>
 ${top.length ? `<section class="card links"><h2 class="label">Nicest weather year-round</h2><ol class="ranked">${top.map((o) =>
     `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ol></section>` : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}
@@ -355,6 +376,7 @@ async function sitemap(url, env) {
     `<url><loc>${url.origin}/weather</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`,
     `<url><loc>${url.origin}/about</loc></url>`,
     ...loaded.map((c) => `<url><loc>${url.origin}${cityPath(c.city, c.state)}</loc>${c.updated ? `<lastmod>${day(c.updated)}</lastmod>` : ""}</url>`),
+    ...rankingPaths(loaded).map((p) => `<url><loc>${url.origin}${p}</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`),
     ...(pairs.size ? [`<url><loc>${url.origin}/compare</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`] : []),
     ...[...pairs].map(([path, [a, b]]) => {
       const t = Math.max(a.updated || 0, b.updated || 0);
@@ -410,7 +432,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css?v=20">
-<link rel="stylesheet" href="/city.css?v=3">
+<link rel="stylesheet" href="/city.css?v=4">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
 <body class="guide">
@@ -442,7 +464,7 @@ ${body}
   </main>
   <footer class="foot">
     <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals, and temperatures adjusted for elevation.</p>
-    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
+    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="/rankings">Rankings</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
     <p class="foot-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
