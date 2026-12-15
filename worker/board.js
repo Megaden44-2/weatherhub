@@ -197,7 +197,7 @@ export async function leaderboard(request, url, env, ctx) {
   const json = (body, status = 200, headers = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
   if (!env.DB) return json({ places: [], total: 0 });
-  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x3`);
+  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x4`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   await init(env.DB);
