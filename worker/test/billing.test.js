@@ -26,7 +26,7 @@ function fakeD1() {
 
 const WH_SECRET = "whsec_test123";
 const ORIGIN = "https://fairweather.megaden.cc";
-let env, stripeCalls, cookie, cached;
+let env, stripeCalls, cookie, cached, subs;
 // One database for the whole file (accounts.js creates the tables once per process); emptied before each test.
 const DB = fakeD1();
 const ctx = { waitUntil: () => {} };
@@ -44,6 +44,7 @@ beforeEach(() => {
     try { DB.sql.exec(`DELETE FROM ${t}`); } catch { /* not created yet */ }
   }
   stripeCalls = [];
+  subs = new Map(); // what Stripe would answer for GET /v1/subscriptions/:id
   cookie = "";
   cached = new Map();
   globalThis.caches = { default: { match: async (r) => cached.get(r.url)?.clone(), put: async (r, res) => cached.set(r.url, res) } };
@@ -52,14 +53,18 @@ beforeEach(() => {
     assert.equal(u.hostname, "api.stripe.com");
     assert.equal(init.headers.Authorization, "Bearer sk_test_abc");
     const body = init.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null;
-    stripeCalls.push({ method: init.method, path: u.pathname, body });
+    stripeCalls.push({ method: init.method, path: u.pathname, body, idem: init.headers["Idempotency-Key"] });
     if (u.pathname.startsWith("/v1/prices/")) {
       const yearly = u.pathname.endsWith("year1");
       return Response.json({ unit_amount: yearly ? 2000 : 300, currency: "usd", recurring: { interval: yearly ? "year" : "month" } });
     }
     if (u.pathname === "/v1/checkout/sessions") return Response.json({ url: "https://checkout.stripe.com/c/pay/cs_test_1" });
     if (u.pathname === "/v1/billing_portal/sessions") return Response.json({ url: "https://billing.stripe.com/p/session/test_1" });
-    if (u.pathname.startsWith("/v1/subscriptions/")) return Response.json({ id: "sub_1", status: "canceled" });
+    if (u.pathname.startsWith("/v1/subscriptions/")) {
+      const id = u.pathname.split("/").pop();
+      if (init.method === "DELETE") return Response.json({ id, status: "canceled" });
+      return subs.has(id) ? Response.json(subs.get(id)) : Response.json({ error: { message: "No such subscription" } }, { status: 404 });
+    }
     return Response.json({ error: { message: "unknown" } }, { status: 404 });
   };
 });
@@ -82,6 +87,10 @@ function signed(event, t = Math.floor(Date.now() / 1000)) {
   const sig = createHmac("sha256", WH_SECRET).update(`${t}.${payload}`).digest("hex");
   return { payload, header: `t=${t},v1=${sig}` };
 }
+const sub = (id, userId, status, { end = 1900000000, cancelAtEnd = false, price = "price_year1", customer = "cus_1" } = {}) => ({
+  id, customer, status, cancel_at_period_end: cancelAtEnd, metadata: userId ? { user_id: String(userId) } : {},
+  items: { data: [{ price: { id: price }, current_period_end: end }] },
+});
 const hook = ({ payload, header }) => call("POST", "/api/stripe-webhook", payload, { "Content-Type": "application/json", "Stripe-Signature": header });
 
 test("billing stays hidden until Stripe is set up, and with a live key until ads are on", async () => {
@@ -123,15 +132,20 @@ test("subscribe, become ad-free through the webhook, manage, and cancel", async 
   assert.equal(stripeCalls.filter((c) => c.path === "/v1/checkout/sessions")[1].body.cancel_url, `${ORIGIN}/`, "no off-site return");
 
   // A forged or stale webhook is refused and changes nothing.
+  subs.set("sub_1", sub("sub_1", userId, "active"));
   const done = { id: "evt_1", type: "checkout.session.completed", created: 1000, data: { object: { mode: "subscription", client_reference_id: String(userId), customer: "cus_1", subscription: "sub_1", payment_status: "paid" } } };
   assert.equal((await hook({ payload: JSON.stringify(done), header: "t=1,v1=00" })).status, 400);
   assert.equal((await hook(signed(done, Math.floor(Date.now() / 1000) - 3600))).status, 400);
   assert.equal((await call("GET", "/api/billing")).body.adFree, false);
 
+  // Checkout completes: the subscription is read fresh from Stripe and stored.
   assert.equal((await hook(signed(done))).status, 200);
+  assert.ok(stripeCalls.some((c) => c.method === "GET" && c.path === "/v1/subscriptions/sub_1"), "re-reads the subscription");
   r = await call("GET", "/api/billing");
   assert.equal(r.body.adFree, true);
   assert.equal(r.body.manage, true);
+  assert.equal(r.body.renews, 1900000000 * 1000);
+  assert.equal(r.body.ending, false);
   assert.equal((await call("POST", "/api/billing/checkout", { plan: "monthly" })).status, 409, "already ad-free");
 
   // Ads are off for this visitor even with ads switched on.
@@ -143,35 +157,58 @@ test("subscribe, become ad-free through the webhook, manage, and cancel", async 
   assert.equal((await call("GET", "/api/ads")).body.on, true, "signed-out visitors still get ads");
   cookie = saved;
 
-  // The subscription's own events: renewal date, then an older event arriving late changes nothing.
-  const sub = (type, status, created, end) => ({ id: `evt_${created}`, type, created, data: { object: { id: "sub_1", customer: "cus_1", status, metadata: { user_id: String(userId) }, items: { data: [{ current_period_end: end }] } } } });
-  await hook(signed(sub("customer.subscription.updated", "active", 2000, 1900000000)));
-  await hook(signed(sub("customer.subscription.created", "incomplete", 900, 1800000000)));
+  // A stale event arriving late (it says "incomplete") still stores Stripe's current state.
+  const stale = { id: "evt_0", type: "customer.subscription.created", created: 900, data: { object: { ...sub("sub_1", userId, "incomplete") } } };
+  await hook(signed(stale));
+  await hook(signed(stale)); // and a duplicate
+  assert.equal((await call("GET", "/api/billing")).body.status, "active");
+
+  // A failed renewal (invoice event) moves it to past_due: still ad-free while Stripe retries.
+  subs.set("sub_1", sub("sub_1", userId, "past_due"));
+  await hook(signed({ id: "evt_2", type: "invoice.payment_failed", created: 2000, data: { object: { parent: { subscription_details: { subscription: "sub_1" } } } } }));
   r = await call("GET", "/api/billing");
-  assert.equal(r.body.status, "active");
-  assert.equal(r.body.renews, 1900000000 * 1000);
+  assert.equal(r.body.status, "past_due");
+  assert.equal(r.body.adFree, true);
 
   r = await call("POST", "/api/billing/portal", { back: "/" });
   assert.equal(r.body.url, "https://billing.stripe.com/p/session/test_1");
   assert.equal(stripeCalls.find((c) => c.path === "/v1/billing_portal/sessions").body.customer, "cus_1");
 
-  // Cancelled in the portal: ads come back; the customer is kept so a new checkout reuses it.
-  await hook(signed(sub("customer.subscription.deleted", "canceled", 3000, 1900000000)));
+  // Cancelled in the portal: ad-free until the period ends, then ads come back.
+  subs.set("sub_1", sub("sub_1", userId, "active", { cancelAtEnd: true }));
+  await hook(signed({ id: "evt_3", type: "customer.subscription.updated", created: 3000, data: { object: { id: "sub_1" } } }));
+  r = await call("GET", "/api/billing");
+  assert.equal(r.body.adFree, true);
+  assert.equal(r.body.ending, true);
+  subs.set("sub_1", sub("sub_1", userId, "canceled"));
+  await hook(signed({ id: "evt_4", type: "customer.subscription.deleted", created: 4000, data: { object: { id: "sub_1" } } }));
   r = await call("GET", "/api/billing");
   assert.equal(r.body.adFree, false);
   assert.equal((await call("GET", "/api/ads")).body.on, true);
+
+  // Resubscribing reuses the Stripe customer; a double click reuses one Checkout Session.
   await call("POST", "/api/billing/checkout", { plan: "monthly" });
-  const again = stripeCalls.filter((c) => c.path === "/v1/checkout/sessions").at(-1).body;
-  assert.equal(again.customer, "cus_1");
-  assert.equal(again.customer_email, undefined);
+  await call("POST", "/api/billing/checkout", { plan: "monthly" });
+  const two = stripeCalls.filter((c) => c.path === "/v1/checkout/sessions").slice(-2);
+  assert.equal(two[0].body.customer, "cus_1");
+  assert.equal(two[0].body.customer_email, undefined);
+  assert.ok(two[0].idem && two[0].idem === two[1].idem, "same idempotency key");
+
+  // A subscription to some other product never makes anyone ad-free.
+  subs.set("sub_x", sub("sub_x", userId, "active", { price: "price_other" }));
+  await hook(signed({ id: "evt_5", type: "customer.subscription.created", created: 5000, data: { object: { id: "sub_x" } } }));
+  assert.equal((await call("GET", "/api/billing")).body.adFree, false);
 });
 
 test("deleting an account cancels its subscription in Stripe", async () => {
   await call("POST", "/api/signup", { email: "bye@example.com", password: "longenough" });
   const userId = env.DB.sql.prepare("SELECT id FROM users").get().id;
+  subs.set("sub_9", sub("sub_9", userId, "active", { customer: "cus_9" }));
   await hook(signed({ id: "evt_1", type: "checkout.session.completed", created: 1000, data: { object: { mode: "subscription", client_reference_id: String(userId), customer: "cus_9", subscription: "sub_9", payment_status: "paid" } } }));
   assert.equal((await call("POST", "/api/delete-account", { password: "longenough" })).status, 204);
-  assert.deepEqual(stripeCalls.filter((c) => c.method === "DELETE").map((c) => c.path), ["/v1/subscriptions/sub_9"]);
+  const del = stripeCalls.filter((c) => c.method === "DELETE");
+  assert.deepEqual(del.map((c) => c.path), ["/v1/subscriptions/sub_9"]);
+  assert.equal(del[0].idem, "cancel-sub_9");
   assert.equal(env.DB.sql.prepare("SELECT COUNT(*) AS n FROM subscriptions").get().n, 0);
 });
 

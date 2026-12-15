@@ -46,6 +46,7 @@ function init(db) {
       sub_id TEXT,
       status TEXT,
       period_end INTEGER,
+      cancel_at_end INTEGER NOT NULL DEFAULT 0,
       updated INTEGER NOT NULL)`),
     db.prepare('CREATE INDEX IF NOT EXISTS subscriptions_customer ON subscriptions(customer)'),
   ]).catch(e => { ready = null; throw e; });

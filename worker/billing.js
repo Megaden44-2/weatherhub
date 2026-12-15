@@ -4,7 +4,9 @@
 //
 // Settings (nothing here works until they're set; none of them go in the repo):
 //   STRIPE_SECRET_KEY      secret: sk_test_... while testing, sk_live_... for real payments
-//   STRIPE_WEBHOOK_SECRET  secret: whsec_... from the webhook endpoint for https://fairweather.megaden.cc/api/stripe-webhook
+//   STRIPE_WEBHOOK_SECRET  secret: whsec_... from the webhook endpoint for https://fairweather.megaden.cc/api/stripe-webhook,
+//                          sending checkout.session.completed, customer.subscription.created/updated/deleted,
+//                          invoice.paid and invoice.payment_failed
 //   STRIPE_PRICE_MONTHLY   var: price_... of the monthly price (optional if there's a yearly one)
 //   STRIPE_PRICE_YEARLY    var: price_... of the yearly price (optional if there's a monthly one)
 // The "Go ad-free" offer shows only once ads are on (ADS_ENABLED), or any time with a test key, so the
@@ -18,6 +20,7 @@ const AD_FREE = new Set(["active", "trialing", "past_due"]); // past_due: Stripe
 const PLANS = { monthly: "STRIPE_PRICE_MONTHLY", yearly: "STRIPE_PRICE_YEARLY" };
 const TOLERANCE_S = 300; // reject webhook signatures older than 5 minutes (replays)
 const enc = new TextEncoder();
+const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 const priceId = (env, plan) => (/^price_\w+$/.test(env[PLANS[plan]] || "") ? env[PLANS[plan]] : null);
 const testMode = (env) => /^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY || "");
@@ -29,12 +32,14 @@ function json(code, body) {
 }
 
 // One Stripe API call. Params become a form body (Stripe's format: a[b][c]=v).
-async function stripe(env, method, path, params) {
+// idem: an idempotency key, so a retried or double-clicked request can't do the same thing twice.
+async function stripe(env, method, path, params, idem) {
   const res = await fetch(`${API}${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
       ...(params ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
+      ...(idem ? { "Idempotency-Key": idem } : {}),
     },
     body: params ? new URLSearchParams(params) : undefined,
   });
@@ -64,7 +69,7 @@ export async function cancelForUser(env, db, userId) {
   const row = await subRow(db, userId).catch(() => null);
   if (!row?.sub_id || !isActive(row) || !env.STRIPE_SECRET_KEY) return;
   try {
-    await stripe(env, "DELETE", `/subscriptions/${encodeURIComponent(row.sub_id)}`);
+    await stripe(env, "DELETE", `/subscriptions/${encodeURIComponent(row.sub_id)}`, null, `cancel-${row.sub_id}`);
   } catch (e) {
     console.error("cancel on delete", e);
   }
@@ -111,6 +116,7 @@ const routes = {
       adFree: isActive(row),
       status: row?.status || null,
       renews: row?.period_end || null,
+      ending: Boolean(row?.cancel_at_end),
       manage: Boolean(row?.customer),
       plans,
     });
@@ -140,7 +146,9 @@ const routes = {
     };
     if (row?.customer) params.customer = row.customer;
     else params.customer_email = u.email;
-    const session = await stripe(env, "POST", "/checkout/sessions", params);
+    // Same account, plan and page within 10 minutes (a double click, a retry) reuses one Checkout Session.
+    const idem = `checkout-${await sha256(JSON.stringify(params))}-${Math.floor(Date.now() / 600e3)}`;
+    const session = await stripe(env, "POST", "/checkout/sessions", params, idem);
     return json(200, { url: session.url });
   },
 
@@ -174,26 +182,28 @@ export async function verifySignature(secret, header, payload, nowS = Math.floor
   });
 }
 
-// Saves what an event says about a user's subscription. Events can arrive out of order, so an older
-// event never overwrites a newer one.
-async function save(db, userId, fields, at) {
-  await db.prepare(`INSERT INTO subscriptions (user_id, customer, sub_id, status, period_end, updated) VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(user_id) DO UPDATE SET
-      customer = COALESCE(excluded.customer, customer),
-      sub_id = COALESCE(excluded.sub_id, sub_id),
-      status = CASE WHEN excluded.updated >= updated THEN COALESCE(excluded.status, status) ELSE status END,
-      period_end = CASE WHEN excluded.updated >= updated THEN COALESCE(excluded.period_end, period_end) ELSE period_end END,
-      updated = MAX(updated, excluded.updated)`)
-    .bind(userId, fields.customer ?? null, fields.sub_id ?? null, fields.status ?? null, fields.period_end ?? null, at)
+// Stores a subscription as Stripe has it now. Every webhook re-reads the subscription from Stripe
+// rather than trusting the event's copy, so duplicate, late or out-of-order events all end up storing
+// the same, current state.
+async function save(db, userId, sub) {
+  // Newer API versions keep the period end on the subscription's items.
+  const end = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end ?? null;
+  const customer = typeof sub.customer === "string" ? sub.customer : sub.customer?.id || null;
+  await db.prepare(`INSERT INTO subscriptions (user_id, customer, sub_id, status, period_end, cancel_at_end, updated) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET customer = excluded.customer, sub_id = excluded.sub_id, status = excluded.status,
+      period_end = excluded.period_end, cancel_at_end = excluded.cancel_at_end, updated = excluded.updated`)
+    .bind(userId, customer, sub.id, sub.status, end ? end * 1000 : null, sub.cancel_at_period_end || sub.cancel_at ? 1 : 0, Date.now())
     .run();
 }
 
-async function userFor(db, metaId, customer) {
-  const id = Number(metaId);
-  if (Number.isInteger(id) && id > 0) return id;
-  if (!customer) return null;
-  const row = await db.prepare("SELECT user_id FROM subscriptions WHERE customer = ?").bind(customer).first();
-  return row?.user_id ?? null;
+// Which subscription an event is about, whatever its type.
+function subscriptionOf(event) {
+  const o = event.data?.object || {};
+  const id = (v) => (typeof v === "string" ? v : v?.id || null);
+  if (event.type === "checkout.session.completed") return o.mode === "subscription" ? id(o.subscription) : null;
+  if (event.type.startsWith("customer.subscription.")) return o.id || null;
+  if (event.type.startsWith("invoice.")) return id(o.subscription) || id(o.parent?.subscription_details?.subscription) || null;
+  return null;
 }
 
 async function webhook(req, env, db) {
@@ -202,22 +212,28 @@ async function webhook(req, env, db) {
   if (payload.length > 512 * 1024) return json(413, { error: "Too big" });
   if (!(await verifySignature(env.STRIPE_WEBHOOK_SECRET, req.headers.get("Stripe-Signature"), payload))) return json(400, { error: "Bad signature" });
   const event = JSON.parse(payload);
-  const obj = event.data?.object || {};
-  const at = (event.created || Math.floor(Date.now() / 1000)) * 1000;
-  const id = (v) => (typeof v === "string" ? v : v?.id || null);
+  const subId = subscriptionOf(event);
+  if (!subId) return json(200, { received: true, ignored: true });
 
-  if (event.type === "checkout.session.completed" && obj.mode === "subscription") {
-    const userId = await userFor(db, obj.client_reference_id || obj.metadata?.user_id, id(obj.customer));
-    const paid = obj.payment_status === "paid" || obj.payment_status === "no_payment_required";
-    if (userId) await save(db, userId, { customer: id(obj.customer), sub_id: id(obj.subscription), status: paid ? "active" : null }, at);
-  } else if (/^customer\.subscription\.(created|updated|deleted)$/.test(event.type)) {
-    const userId = await userFor(db, obj.metadata?.user_id, id(obj.customer));
-    // Newer API versions keep the period end on the subscription's items.
-    const end = obj.current_period_end ?? obj.items?.data?.[0]?.current_period_end ?? null;
-    const status = event.type === "customer.subscription.deleted" ? "canceled" : obj.status;
-    if (userId) await save(db, userId, { customer: id(obj.customer), sub_id: obj.id, status, period_end: end ? end * 1000 : null }, at);
-    else console.warn("subscription event for an unknown customer", obj.id);
+  const sub = await stripe(env, "GET", `/subscriptions/${encodeURIComponent(subId)}`);
+  // Only our own prices make an account ad-free.
+  const ours = new Set(Object.keys(PLANS).map((p) => priceId(env, p)).filter(Boolean));
+  if (!(sub.items?.data || []).some((it) => ours.has(it.price?.id))) {
+    console.warn("subscription for another product", sub.id);
+    return json(200, { received: true, ignored: true });
   }
+  // Our account ID is on the subscription (Checkout sets it); fall back to the stored customer.
+  let userId = Number(sub.metadata?.user_id);
+  if (!(Number.isInteger(userId) && userId > 0)) {
+    const row = await db.prepare("SELECT user_id FROM subscriptions WHERE customer = ?").bind(typeof sub.customer === "string" ? sub.customer : sub.customer?.id).first();
+    userId = row?.user_id;
+  }
+  if (!userId) {
+    console.warn("subscription with no account", sub.id);
+    return json(200, { received: true, ignored: true });
+  }
+  if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first())) return json(200, { received: true, ignored: true });
+  await save(db, userId, sub);
   return json(200, { received: true });
 }
 

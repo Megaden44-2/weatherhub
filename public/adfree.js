@@ -25,8 +25,9 @@
     const thanks = new URLSearchParams(location.search).get("adfree") === "thanks";
     const test = info.test ? `<p class="note">Test mode: use card 4242 4242 4242 4242, any future date and any CVC.</p>` : "";
     if (info.adFree) {
-      const renews = info.renews ? ` Renews ${new Date(info.renews).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.` : "";
-      box.innerHTML = `<p><strong>Ad-free.</strong> Thanks for supporting Fairweather!${info.status === "past_due" ? " Your last payment didn't go through; update your card to stay ad-free." : esc(renews)}</p>
+      const day = info.renews ? new Date(info.renews).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }) : "";
+      const renews = day ? ` ${info.ending ? "Ends" : "Renews"} ${day}.` : "";
+      box.innerHTML = `<p><strong>Ad-free.</strong> Thanks for supporting Fairweather!${info.status === "past_due" ? " Your last payment didn't go through. Update your card to stay ad-free." : esc(renews)}</p>
         <div class="account-actions"><button type="button" class="pill" data-portal>Manage subscription</button></div>${test}`;
     } else {
       const plans = info.plans.map((p) => `<button type="button" class="pill${p.plan === "yearly" ? " solid" : ""}" data-plan="${esc(p.plan)}">${esc(money(p))} / ${esc(per[p.interval] || p.interval || p.plan)}</button>`).join("");
