@@ -261,7 +261,11 @@ export function verdict(a, b) {
   else temps.push(`winter nights are about as cold`);
   parts.push(`${cap(temps.join(", and "))}.`);
   const dew = F(a.summerDew) - F(b.summerDew);
-  if (Math.abs(dew) >= 3) parts.push(`${dew > 0 ? a.city : b.city} is muggier in summer, with dew points ${deg(dew)} higher.`);
+  if (Math.abs(dew) >= 3) {
+    parts.push(Math.max(F(a.summerDew), F(b.summerDew)) < 55
+      ? `${dew > 0 ? a.city : b.city} is a little more humid in summer, though both stay comfortable.`
+      : `${dew > 0 ? a.city : b.city} is muggier in summer, with dew points ${deg(dew)} higher.`);
+  }
   const rain = a.precip - b.precip;
   if (Math.abs(rain) >= 76) parts.push(`${rain > 0 ? a.city : b.city} gets about ${Math.round(Math.abs(rain) / 25.4)} more inches of rain and melted snow a year.`);
   const snow = a.snow - b.snow;
@@ -281,7 +285,7 @@ function headToHead(a, b) {
     return `${esc(d > 0 ? a.city : b.city)} ${fmt(Math.abs(d))}${unit} ${words}`;
   };
 
-  row("Nice weather score", a.avg, b.avg, more(a.avg, b.avg, "", "points higher"), win(a.avg, b.avg, true));
+  row("Nice weather score", a.avg, b.avg, more(a.avg, b.avg, "", "points higher").replace(/ 1 points/, " 1 point"), win(a.avg, b.avg, true));
   if (a.great != null && b.great != null) {
     row("Great days a year", a.great, b.great, more(a.great, b.great, "", "more"), win(a.great, b.great, true));
     row("Poor days a year", a.poor, b.poor, more(b.poor, a.poor, "", "fewer"), win(a.poor, b.poor, false));
@@ -312,7 +316,9 @@ export function questions(a, b) {
   const feel = (d) => (F(d) >= 65 ? "muggy" : F(d) >= 55 ? "a bit sticky" : "comfortable");
   out.push([`Is ${A} more humid than ${B}?`, Math.abs(F(a.summerDew) - F(b.summerDew)) < 2
     ? `They're about as humid in summer, with dew points around ${F(a.summerDew)}°F, which feels ${feel(a.summerDew)}.`
-    : `${humid.city} is more humid. Its summer dew point averages ${F(humid.summerDew)}°F, which feels ${feel(humid.summerDew)}, against ${F(dry.summerDew)}°F in ${dry.city} (${feel(dry.summerDew)}).`]);
+    : F(humid.summerDew) < 55
+      ? `${humid.city} is a little more humid, but neither is muggy: summer dew points average ${F(humid.summerDew)}°F in ${humid.city} and ${F(dry.summerDew)}°F in ${dry.city}, both comfortable.`
+      : `${humid.city} is more humid. Its summer dew point averages ${F(humid.summerDew)}°F, which feels ${feel(humid.summerDew)}, against ${F(dry.summerDew)}°F in ${dry.city} (${feel(dry.summerDew)}).`]);
   const [wet, drier] = a.precip >= b.precip ? [a, b] : [b, a];
   out.push([`Does ${A} get more rain than ${B}?`,
     `${wet.city} gets more, about ${inch(wet.precip)} inches of rain and melted snow a year over ${wet.wetDays} wet days, compared with ${inch(drier.precip)} inches over ${drier.wetDays} days in ${drier.city}.`]);

@@ -14,9 +14,12 @@ import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretc
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 10;
+const TEMPLATE_VERSION = 11;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
+
+// Guide URLs that changed when a city's name was cleaned up.
+const RENAMED = { "/weather/ky/louisville-jefferson-county-metro-government": "/weather/ky/louisville" };
 
 export const STATES = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
@@ -65,6 +68,7 @@ export async function pages(request, url, env, ctx) {
   if (path === "/weather") return cached(request, ctx, () => indexPage(url, env));
   const m = path.match(/^\/weather\/([a-z]{2})\/([a-z0-9-]+)$/);
   if (!m) return notFound(url, null);
+  if (RENAMED[path]) return Response.redirect(`${url.origin}${RENAMED[path]}`, 301);
   return cached(request, ctx, () => cityPage(url, env, m[1].toUpperCase(), m[2]));
 }
 
@@ -108,7 +112,8 @@ export async function loadedCities(env) {
       `SELECT zip, city, state, avg, nice, great, poor, updated FROM board
         WHERE source = 'city' AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year >= ? ORDER BY avg DESC`
     ).bind(...SHOWN_VERSIONS, lastYear - 1).all();
-    return results.filter((r) => r.city && STATES[r.state]);
+    // Rows stored before a city was renamed in cities.json ("Louisville/Jefferson County metro government").
+    return results.filter((r) => r.city && STATES[r.state]).map((r) => ({ ...r, city: r.city.split("/")[0] }));
   } catch {
     return []; // table not created yet
   }
