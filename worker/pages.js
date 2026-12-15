@@ -119,7 +119,7 @@ async function cityPage(url, env, state, citySlug) {
   const wettest = months.reduce((b, m, i) => (m.precip > months[b].precip ? i : b), 0);
   const driest = months.reduce((b, m, i) => (m.precip < months[b].precip ? i : b), 0);
   const snowIn = (cell.year.snow || 0) / 2.54;
-  const nice = cell.counts ? cell.counts.year.great + cell.counts.year.nice : null;
+  const great = cell.counts ? cell.counts.year.great : null;
   const summary = visitSummary(city, months, cell.best);
   const path = cityPath(city, state);
   const canonical = `${url.origin}${path}`;
@@ -138,9 +138,9 @@ async function cityPage(url, env, state, citySlug) {
       ? `Yes. ${city} averages about ${Math.round(snowIn)} inches of snow a year, on roughly ${cell.year.snowDays} days with measurable snowfall.`
       : `Rarely. ${city} averages less than an inch of snow a year.`],
   ];
-  if (nice != null) {
-    faq.push([`How many nice days a year does ${city} get?`,
-      `About ${nice} days a year rate nice or great (a nice weather score of 60 or more), and about ${cell.counts.year.poor} rate poor, based on ${cell.years[0]} to ${cell.years[1]}.`]);
+  if (great != null) {
+    faq.push([`How many great weather days a year does ${city} get?`,
+      `About ${great} days a year rate great (a nice weather score of 80 or more), and about ${cell.counts.year.poor} rate poor, based on ${cell.years[0]} to ${cell.years[1]}.`]);
   }
 
   const sameState = others.filter((o) => o.state === state && o.zip !== zip).slice(0, 8);
@@ -194,7 +194,7 @@ async function cityPage(url, env, state, citySlug) {
     <div class="visit-row">
       <div><small>Best months</small><strong>${esc(listMonths(best))}</strong></div>
       ${avoid.length ? `<div><small>Least nice</small><strong>${esc(listMonths(avoid))}</strong></div>` : ""}
-      ${nice != null ? `<div><small>Nice days a year</small><strong>${nice}</strong></div>` : ""}
+      ${great != null ? `<div><small>Great days a year</small><strong>${great}</strong></div>` : ""}
       <div><small>Precipitation a year</small><strong>${inch(cell.year.precip)}″${snowIn >= 1 ? ` · ${Math.round(snowIn)}″ snow` : ""}</strong></div>
     </div>
   </section>

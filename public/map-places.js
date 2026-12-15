@@ -131,7 +131,7 @@ export function setupPlaces(opts) {
       ? `The nicest of ${board.total} places, ranked by ${opts.personal ? "your personalized" : "the"} year-round average score.`
       : "The leaderboard is just getting started.";
     $("topList").innerHTML = ranked.slice(0, 10)
-      .map((p, n) => row(p, n, `${p.zip}${p.nice != null ? ` · ${p.nice} nice days a year` : ""}`, " top-row")).join("");
+      .map((p, n) => row(p, n, `${p.zip}${p.great != null ? ` · ${p.great} great days a year` : ""}`, " top-row")).join("");
   }
 
   function setTab(next) {

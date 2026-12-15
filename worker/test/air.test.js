@@ -112,7 +112,7 @@ test("the climate answer gets air and pollen added without changing the standard
   assert.equal(remote.days.aqi, null);
 });
 
-test("leaderboard rows from before this change get air and pollen filled in from stored cells", async () => {
+test("leaderboard rows from before this change get air, pollen and great days filled in from stored cells", async () => {
   const updates = [];
   const DB = {
     prepare(sql) {
@@ -127,12 +127,13 @@ test("leaderboard rows from before this change get air and pollen filled in from
     },
     batch: async (stmts) => updates.push(...stmts),
   };
-  const CLIMATE = { get: async (key) => (key.endsWith("41.75,-87.75") ? { days: chicago } : null) };
+  const CLIMATE = { get: async (key) => (key.endsWith("41.75,-87.75") ? { days: chicago, counts: { year: { great: 93 } } } : null) };
   const n = await backfillExtras({ DB, CLIMATE, ASSETS });
   assert.equal(n, 1, "only the row whose cell is stored");
   const [aqi, pollen, version] = JSON.parse(updates[0].args[0]);
   assert.equal(version, 3, "marked with how it was made, so a later change can refresh it");
   assert.equal(aqi.length, 52);
   assert.equal(pollen.length, 52);
-  assert.equal(updates[0].args[1], "41.75,-87.75");
+  assert.equal(updates[0].args[1], 93, "great days a year");
+  assert.equal(updates[0].args[2], "41.75,-87.75");
 });
