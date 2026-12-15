@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
 <link rel="stylesheet" href="styles.css?v=12">
-<link rel="stylesheet" href="map.css?v=4">
+<link rel="stylesheet" href="map.css?v=5">
 </head>
 <body class="map-page">
 <header class="top map-top">
@@ -52,6 +52,10 @@
   <div id="map" class="map" role="application" aria-label="Map of the United States. Click or tap a place to see its year."></div>
 
   <section class="map-panel" aria-label="Map layer">
+    <div class="view-toggle map-view" role="group" aria-label="View">
+      <button type="button" data-view="year" aria-pressed="true">Typical year</button>
+      <button type="button" data-view="live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span>Live</button>
+    </div>
     <div class="layers" id="layers" role="radiogroup" aria-label="What to show"></div>
     <div class="map-legend" id="legend" aria-live="polite"></div>
   </section>
@@ -107,6 +111,6 @@
 </aside>
 
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
-<script type="module" src="map.js?v=4"></script>
+<script type="module" src="map.js?v=5"></script>
 </body>
 </html>

@@ -22,7 +22,7 @@
     "kv_namespaces": [{ "binding": "CLIMATE", "id": "b313fdaf04e1406bb3a16a391f77f4f2" }],
     "d1_databases": [{ "binding": "DB", "database_name": "weatherhub-preview", "database_id": "7f7be30e-ee94-46e0-bbe5-0dd723074951" }]
   },
-  // Hourly: load the next big city onto the leaderboard (worker/board.js).
+  // Hourly: load the next big city onto the leaderboard (worker/board.js) and refresh the live map (worker/livemap.js).
   "triggers": { "crons": ["17 * * * *"] },
   // Custom domain: Cloudflare creates the DNS record and certificate on deploy.
   "routes": [{ "pattern": "weather.megaden.cc", "custom_domain": true }],

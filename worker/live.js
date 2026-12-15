@@ -37,7 +37,7 @@ const rename = (obj, keys) => Object.fromEntries(Object.entries(keys).filter(([k
 
 // Live weather at one or more points, in the same order. Returns { data: [...] } or { status }.
 // detail "full" (the zip page) adds hourly and daily; "current" (the map) is current conditions only.
-export async function fetchLive(points, { detail = "full" } = {}) {
+export async function fetchLive(points, { detail = "full", air: withAir = true } = {}) {
   const params = new URLSearchParams({
     latitude: points.map((p) => p.lat.toFixed(3)).join(","),
     longitude: points.map((p) => p.lon.toFixed(3)).join(","),
@@ -54,7 +54,7 @@ export async function fetchLive(points, { detail = "full" } = {}) {
   const headers = { "User-Agent": "WeatherHub" };
   const [wx, air] = await Promise.all([
     fetch(`${FORECAST_URL}?${params}`, { headers }),
-    fetch(`${AIR_URL}?${airParams}`, { headers }).catch(() => null),
+    withAir ? fetch(`${AIR_URL}?${airParams}`, { headers }).catch(() => null) : null,
   ]);
   if (!wx.ok) {
     console.error("open-meteo forecast", wx.status, await wx.text());
