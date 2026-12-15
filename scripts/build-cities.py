@@ -98,6 +98,21 @@ def main():
     with open("public/data/cities.json", "w") as f:
         f.write("[\n" + ",\n".join(json.dumps(r) for r in out) + "\n]\n")
     print(f"wrote {len(out)} cities")
+    write_live(out, known)
+
+
+# The live map's cities, with their zip's location, so the Worker reads one file instead of a zip
+# shard per city (that many reads overran the Worker's subrequest limit).
+LIVE_COUNT = 150
+
+def write_live(cities, known):
+    rows = []
+    for z, name, st, _ in cities[:LIVE_COUNT]:
+        lat, lon = known(z)[:2]
+        rows.append([z, name, st, round(lat, 3), round(lon, 3)])
+    with open("public/data/live-cities.json", "w") as f:
+        f.write("[\n" + ",\n".join(json.dumps(r) for r in rows) + "\n]\n")
+    print(f"wrote {len(rows)} live-map cities")
 
 
 if __name__ == "__main__":

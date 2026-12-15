@@ -269,14 +269,17 @@ test("/api/live-map stores current weather at the big cities, reuses it, and kee
     }))), { status: 200 });
   };
   const kv = new Map();
+  let assetReads = 0;
   const withKv = {
     ...env,
+    ASSETS: { fetch: (req) => { assetReads++; return env.ASSETS.fetch(req); } },
     CLIMATE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => kv.set(k, v) },
   };
   const res = await worker.fetch(new Request("https://weather.megaden.cc/api/live-map"), withKv, ctx);
+  assert.equal(assetReads, 1, "one file for all the cities, well inside the Worker's subrequest limit");
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.ok(body.points.length > 100, "most of the 150 biggest cities");
+  assert.equal(body.points.length, 150);
   assert.equal(body.points[0].city, "New York");
   assert.equal(body.points[0].temp, 0);
   assert.equal(body.points[1].feels, -1);
