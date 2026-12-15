@@ -385,7 +385,7 @@ a.pill { text-decoration: none; }
 }
 
 .dlg {
-  width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 1px solid var(--card-line);
+  width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--card-line);
   border-radius: 22px; color: var(--text); background: var(--panel); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
 }
 .dlg::backdrop { background: rgb(var(--shade) / var(--scrim)); }
@@ -682,7 +682,12 @@ a.pill { text-decoration: none; }
 
 /* "Embed this" dialog and the /embed page (public/embed-ui.js) */
 .embed-dlg { width: min(560px, calc(100vw - 24px)); }
-.embed-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -6px -8px 0 0; }
+.embed-dlg .dlg-body { padding-top: 0; }
+/* The title and close button stay in view while the dialog scrolls. */
+.embed-head {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 0 -8px 0 0; padding: 14px 0 4px; background: var(--panel);
+}
 .embed-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .embed-opts { display: flex; flex-wrap: wrap; gap: 10px 18px; }
 .embed-opt { display: flex; align-items: center; gap: 8px; font: 500 14px Inter, sans-serif; color: var(--muted); }
@@ -700,3 +705,34 @@ a.pill { text-decoration: none; }
 .embed-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .embed-note { margin: 0; font-size: 13px; color: var(--muted); }
 .embed-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Dialogs on phones (public/viewport.js sets --vv-top, --vv-h and html.kb).
+   Kept inside the visible area, clear of the notch and Safari's toolbars; while the keyboard is up the dialog
+   sits at the top of what's visible above it and scrolls, with its buttons pinned to the bottom. */
+@media (max-width: 520px) {
+  .dlg {
+    width: calc(100vw - 16px);
+    max-height: calc(var(--vv-h, 100dvh) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border-radius: 18px;
+  }
+  .dlg-body { padding: 18px; }
+  .kb .dlg[open] { inset: auto 0 auto 0; top: calc(var(--vv-top, 0px) + 8px); margin: 0 auto; max-height: calc(var(--vv-h, 100dvh) - 16px); }
+  #feedbackDlg .dlg-body { padding-bottom: 0; }
+  #feedbackDlg .dlg-actions { position: sticky; bottom: 0; z-index: 1; margin: 6px -18px 0; padding: 10px 18px 14px; background: var(--panel); }
+  .kb #feedbackDlg .summary, .kb #feedbackDlg .fb-ctx { display: none; }
+  .kb .dlg textarea { min-height: 88px; }
+
+  /* Embed: options in one tidy grid (label over its switch), a shorter preview, and the paste code underneath. */
+  .embed-head { padding-top: 10px; }
+  .embed-head h2 { font-size: 19px; }
+  .embed-dlg .embed-opts { display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 10px 6px; }
+  .embed-dlg .embed-opt { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12.5px; }
+  .embed-dlg .embed-opt .seg button { height: 32px; padding: 0 9px; font-size: 13.5px; }
+  .embed-dlg .embed-preview { padding: 10px; border-radius: 14px; }
+  .embed-dlg .embed-actions { flex-wrap: nowrap; }
+  .embed-dlg .embed-actions label { margin: 0; font-size: 13px; }
+  .embed-dlg .embed-actions .pill { flex: none; }
+}
+@media (max-width: 380px) {
+  .embed-dlg .embed-opts { grid-template-columns: auto auto; justify-content: start; gap: 10px 16px; }
+}

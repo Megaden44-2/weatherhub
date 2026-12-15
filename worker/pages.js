@@ -553,7 +553,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=21">
+<link rel="stylesheet" href="/styles.css?v=22">
 <link rel="stylesheet" href="/city.css?v=6">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
@@ -636,6 +636,7 @@ ${body}
 </aside>
 <script type="module" src="/guide.js?v=4"></script>
 <script src="/theme.js?v=4" defer></script>
+<script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=1" defer></script>
 <script src="/ads.js?v=1" defer></script>
 <script src="/adfree.js?v=3" defer></script>
