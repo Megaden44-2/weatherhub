@@ -58,6 +58,11 @@ beforeEach(() => {
       return new Response(JSON.stringify({ elevation: [zipElevation] }), { status: 200 });
     }
     upstreamCalls.push(String(url));
+    if (String(url).includes("/v1/forecast")) {
+      const daily = { time: ["2026-12-14"] };
+      for (const v of new URL(String(url)).searchParams.get("daily").split(",")) daily[v] = [v === "temperature_2m_max" ? 11.7 : 3];
+      return new Response(JSON.stringify({ daily }), { status: 200 });
+    }
     return new Response(JSON.stringify(fakeArchive(String(url))), { status: 200 });
   };
 });
@@ -166,6 +171,22 @@ test("returns this year so far for the overlay, from Jan 1 through yesterday", a
   assert.ok(Array.isArray(body.days.score));
   assert.equal(body.precip.length, 12);
   assert.equal((await get("/api/recent?zip=9810")).status, 400);
+});
+
+test("returns today's forecast for the zip's own date, and caches it", async () => {
+  const res = await get("/api/today?zip=77002");
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.date, "2026-12-14");
+  assert.equal(body.hi, 11.7);
+  assert.equal(body.rainChance, 3);
+  const call = new URL(upstreamCalls[0]);
+  assert.equal(call.searchParams.get("forecast_days"), "1");
+  assert.equal(call.searchParams.get("timezone"), "auto");
+  await Promise.all(waits);
+  await get("/api/today?zip=77002");
+  assert.equal(upstreamCalls.length, 1);
+  assert.equal((await get("/api/today?zip=7700")).status, 400);
 });
 
 test("temperatures shift to the zip's elevation, and snow is matched to nearby stations", async () => {
