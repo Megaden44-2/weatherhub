@@ -19,7 +19,11 @@
 
   function render(note = "") {
     if (!info?.available) {
-      box.hidden = true;
+      // Only the site owner's account is told what's missing from the setup.
+      if (info?.setup?.length) {
+        box.innerHTML = `<p><strong>Ad-free setup (only you see this):</strong></p><ul>${info.setup.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+        box.hidden = false;
+      } else box.hidden = true;
       return;
     }
     const thanks = new URLSearchParams(location.search).get("adfree") === "thanks";
