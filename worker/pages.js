@@ -10,9 +10,10 @@ import { NOAA_LAST } from "./noaa.js";
 import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.js";
 import { MONTH_SLUGS, cityRanks, cityRanksCard, monthPage, monthPaths, rankingPage, rankingPaths, rankingsIndex, statePage } from "./rankings.js";
 import { INFO_PAGES } from "./info.js";
+import { top25Page } from "./top25.js";
 import { adsOn } from "./ads.js";
 import { EMBED_VERSION, embedMissing, embedOptions, embedPage, embedResponse } from "./embed.js";
-import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
+import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
@@ -51,6 +52,11 @@ export async function pages(request, url, env, ctx) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     return cached(request, ctx, () => infoPage(url, env, path), adsOn(env) ? "ads" : "");
   }
+  if (["/top-25", "/top25"].includes(path.toLowerCase().replace(/\/+$/, ""))) {
+    if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+    if (path !== "/top-25") return Response.redirect(`${url.origin}/top-25`, 301);
+    return cached(request, ctx, () => top25Page(url, env));
+  }
   if (path.startsWith("/embed/")) return embed(request, url, env, ctx);
   if (path === "/embed") {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
@@ -82,8 +88,9 @@ export async function pages(request, url, env, ctx) {
     if (path === "/compare") return cached(request, ctx, () => compareIndex(url, env));
     const c = path.match(/^\/compare\/([a-z0-9-]+-[a-z]{2})-vs-([a-z0-9-]+-[a-z]{2})$/);
     if (!c) return notFound(url, null);
-    // One address per pair: cities in alphabetical order.
-    if (c[1] > c[2]) return Response.redirect(`${url.origin}/compare/${c[2]}-vs-${c[1]}`, 301);
+    // Old city names ("urban-honolulu-hi") and one address per pair: cities in alphabetical order.
+    const [x, y] = [c[1], c[2]].map((k) => k.replace(/^(.+)-([a-z]{2})$/, (all, s, st) => (OLD_SLUGS[s] ? `${OLD_SLUGS[s]}-${st}` : all)));
+    if (x !== c[1] || y !== c[2] || x > y) return Response.redirect(`${url.origin}/compare/${[x, y].sort().join("-vs-")}`, 301);
     return cached(request, ctx, () => comparePage(url, env, c[1], c[2]));
   }
 
@@ -91,6 +98,7 @@ export async function pages(request, url, env, ctx) {
   const m = path.match(/^\/weather\/([a-z]{2})\/([a-z0-9-]+)$/);
   if (!m) return notFound(url, null);
   if (RENAMED[path]) return Response.redirect(`${url.origin}${RENAMED[path]}`, 301);
+  if (OLD_SLUGS[m[2]]) return Response.redirect(`${url.origin}/weather/${m[1]}/${OLD_SLUGS[m[2]]}`, 301);
   return cached(request, ctx, () => cityPage(url, env, m[1].toUpperCase(), m[2]));
 }
 
@@ -149,11 +157,11 @@ export async function loadedCities(env) {
       return []; // table not created yet
     }
   }
-  // Rows stored before a city was renamed in cities.json ("Louisville/Jefferson County metro government").
+  // Rows stored before a city was renamed in cities.json ("Louisville/Jefferson County metro government", "Urban Honolulu").
   // While the cron upgrades old rows a city can briefly have two; keep the first (best) one.
   const seen = new Set();
   return results.filter((r) => r.city && STATES[r.state] && !seen.has(r.zip) && seen.add(r.zip)).map((r) => ({
-    ...r, city: r.city.split("/")[0], summary: r.summary ? JSON.parse(r.summary) : null,
+    ...r, city: cityName(r.city), summary: r.summary ? JSON.parse(r.summary) : null,
   }));
 }
 
@@ -480,6 +488,7 @@ async function sitemap(url, env) {
     `<url><loc>${url.origin}/map</loc></url>`,
     `<url><loc>${url.origin}/weather</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`,
     `<url><loc>${url.origin}/about</loc></url>`,
+    ...(loaded.filter((c) => c.great != null).length >= 10 ? [`<url><loc>${url.origin}/top-25</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`] : []),
     `<url><loc>${url.origin}/embed</loc></url>`,
     ...loaded.map((c) => `<url><loc>${url.origin}${cityPath(c.city, c.state)}</loc>${c.updated ? `<lastmod>${day(c.updated)}</lastmod>` : ""}</url>`),
     ...[...rankingPaths(loaded), ...monthPaths(loaded)].map((p) => `<url><loc>${url.origin}${p}</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`),
@@ -509,7 +518,10 @@ function notFound(url, city) {
   return html(page({ title: "Not found | Fairweather", description: "", canonical: null, ld: [], body, noindex: true }), 300, 404);
 }
 
-export function page({ title, description, canonical, ld, body, noindex = false, nav = "guides" }) {
+// Link preview picture (1200x630) for pages that don't set their own.
+const DEFAULT_IMAGE = { src: "https://fairweather.megaden.cc/share/fairweather.png", width: 1200, height: 630, alt: "Fairweather: the year's weather for any US zip code" };
+
+export function page({ title, description, canonical, ld, body, noindex = false, nav = "guides", image = DEFAULT_IMAGE }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -526,7 +538,11 @@ ${canonical ? `<link rel="canonical" href="${canonical}">` : ""}
 <meta property="og:title" content="${esc(title.replace(/ \| Fairweather$/, ""))}">
 ${description ? `<meta property="og:description" content="${esc(description)}">` : ""}
 ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="${esc(image.src)}">
+<meta property="og:image:width" content="${image.width}">
+<meta property="og:image:height" content="${image.height}">
+<meta property="og:image:alt" content="${esc(image.alt)}">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">

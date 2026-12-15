@@ -345,6 +345,54 @@ test("megaden.cc serves only ads.txt and redirects everything else to the site",
   assert.equal((await worker.fetch(new Request("http://megaden.cc/api/ads"), idOnly, ctx)).status, 301, "no API on the root domain");
 });
 
+test("the Top 25 page ranks loaded cities by great days, with share image and data", async () => {
+  const cities = JSON.parse(await readFile(new URL("data/cities.json", PUBLIC)));
+  // 32 loaded cities: great days fall with population rank, except one old "Urban Honolulu" row on top.
+  boardRows = cities.slice(0, 32).map(([zip, city, state], i) => ({
+    zip, city: zip === "96813" ? "Urban Honolulu" : city, state, avg: 90 - i, great: 300 - i * 5, nice: 330 - i * 4, poor: i, updated: Date.UTC(2026, 11, 14),
+  }));
+  boardRows.push({ zip: "96813", city: "Urban Honolulu", state: "HI", avg: 95, great: 320, nice: 350, poor: 0, updated: Date.UTC(2026, 11, 14) });
+  const res = await get("/top-25");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.equal(upstreamCalls.length, 0);
+  assert.match(html, /<title>The 25 US Cities With the Most Great Weather Days \| Fairweather/);
+  assert.match(html, /<meta property="og:image" content="https:\/\/fairweather.megaden.cc\/share\/top-25.png">/);
+  assert.match(html, /summary_large_image/);
+  const order = [...html.matchAll(/<a class="t25-city" href="(\/weather\/[a-z]{2}\/[a-z-]+)"/g)].map((m) => m[1]);
+  assert.equal(order.length, 25);
+  assert.equal(order[0], "/weather/hi/honolulu", "old stored names show as the new name");
+  assert.doesNotMatch(html, /Urban Honolulu|NaN|undefined/);
+  // The embedded data adds up to a year per city.
+  const data = JSON.parse(html.match(/<script type="application\/json" id="t25Data">(.*?)<\/script>/)[1]);
+  assert.equal(data.rows.length, 25);
+  for (const r of data.rows) assert.equal(r.great + r.nice + r.fair + r.poor, 365);
+  assert.match(html, /Fewest great days/);
+  assert.match(html, /reddit.com\/submit\?url=https%3A%2F%2Ffairweather.megaden.cc%2Ftop-25/);
+
+  assert.equal((await get("/top25")).headers.get("location"), "https://fairweather.megaden.cc/top-25");
+  const xml = await (await get("/sitemap.xml")).text();
+  assert.match(xml, /\/top-25<\/loc>/);
+  assert.match(xml, /\/weather\/hi\/honolulu<\/loc>/);
+  assert.doesNotMatch(xml, /urban-honolulu/);
+  // Every page has a link preview picture.
+  assert.match(await (await get("/about")).text(), /og:image" content="https:\/\/fairweather.megaden.cc\/share\/fairweather.png"/);
+});
+
+test("the Top 25 page waits until enough cities are loaded", async () => {
+  boardRows = [{ zip: "98121", city: "Seattle", state: "WA", avg: 55, great: 100, nice: 120, poor: 90, updated: 1 }];
+  const html = await (await get("/top-25")).text();
+  assert.match(html, /noindex/);
+  assert.doesNotMatch(await (await get("/sitemap.xml")).text(), /top-25/);
+});
+
+test("old census city names redirect to the cleaned-up ones", async () => {
+  assert.equal((await get("/weather/hi/urban-honolulu")).headers.get("location"), "https://fairweather.megaden.cc/weather/hi/honolulu");
+  assert.equal((await get("/weather/id/boise-city")).headers.get("location"), "https://fairweather.megaden.cc/weather/id/boise");
+  assert.equal((await get("/compare/seattle-wa-vs-urban-honolulu-hi")).headers.get("location"),
+    "https://fairweather.megaden.cc/compare/honolulu-hi-vs-seattle-wa");
+});
+
 test("the /embed page offers loaded cities, biggest first as the default", async () => {
   await loadSeattle();
   const res = await get("/embed");

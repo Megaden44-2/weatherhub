@@ -15,6 +15,17 @@ const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + 
 export const slug = (name) => name.toLowerCase().replace(/['.]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const cityPath = (city, state) => `/weather/${state.toLowerCase()}/${slug(city)}`;
 
+// Census names stored for a city before cities.json was cleaned up -> the name people use.
+// Leaderboard rows keep the name they were saved with, so pages and the Top 10 pass names through this.
+const OLD_NAMES = {
+  "Urban Honolulu": "Honolulu", "Augusta-Richmond County": "Augusta", "Athens-Clarke County": "Athens",
+  "Macon-Bibb County": "Macon", "Lexington-Fayette urban county": "Lexington", "Boise City": "Boise",
+  "San Buenaventura (Ventura)": "Ventura",
+};
+export const cityName = (name) => OLD_NAMES[name] || String(name).split("/")[0];
+// Guide slugs of those old names -> the new slug, for redirects ("urban-honolulu" -> "honolulu").
+export const OLD_SLUGS = Object.fromEntries(Object.entries(OLD_NAMES).map(([a, b]) => [slug(a), slug(b)]));
+
 function monthOf(i) {
   let m = 11;
   while (MONTH_START[m] > i) m--;

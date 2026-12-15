@@ -15,6 +15,7 @@ import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { NOAA_LAST } from "./noaa.js";
 import { cToF, kmhToMph } from "../public/score.js";
 import { estimatePollen } from "../public/pollen.js";
+import { cityName } from "../public/visit.js";
 import { EXTRAS_VERSION, loadAir, nearestAir } from "./air.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
@@ -197,7 +198,7 @@ export async function leaderboard(request, url, env, ctx) {
   const json = (body, status = 200, headers = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
   if (!env.DB) return json({ places: [], total: 0 });
-  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x4`);
+  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x5`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   await init(env.DB);
@@ -208,16 +209,16 @@ export async function leaderboard(request, url, env, ctx) {
   ).bind(...SHOWN_VERSIONS, lastYear).all();
   // One entry per place name: a big city's own row wins over searched zips in the same city, and
   // among searched zips the best one (rows come best first).
-  const named = new Set(results.filter((r) => r.source === "city").map((r) => `${r.city}|${r.state}`));
+  const named = new Set(results.filter((r) => r.source === "city").map((r) => `${cityName(r.city)}|${r.state}`));
   const places = [];
   for (const r of results) {
-    const name = `${r.city}|${r.state}`;
+    const name = `${cityName(r.city)}|${r.state}`;
     if (r.source !== "city") {
       if (named.has(name)) continue;
       named.add(name);
     } else if (places.some((p) => p.city_seed && p.zip === r.zip)) continue; // old and new row during the upgrade
     places.push({
-      zip: r.zip, city: r.city, state: r.state, city_seed: r.source === "city",
+      zip: r.zip, city: r.city && cityName(r.city), state: r.state, city_seed: r.source === "city",
       avg: r.avg, peak: r.peak, nice: r.nice, great: r.great, poor: r.poor, inputs: JSON.parse(r.inputs),
       extras: r.extras ? JSON.parse(r.extras) : null,
     });
