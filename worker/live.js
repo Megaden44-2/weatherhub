@@ -51,7 +51,7 @@ export async function fetchLive(points, { detail = "full", air: withAir = true }
     params.set("forecast_days", "7");
   }
   const airParams = new URLSearchParams({ latitude: params.get("latitude"), longitude: params.get("longitude"), current: "us_aqi" });
-  const headers = { "User-Agent": "WeatherHub" };
+  const headers = { "User-Agent": "Fairweather" };
   const [wx, air] = await Promise.all([
     fetch(`${FORECAST_URL}?${params}`, { headers }),
     withAir ? fetch(`${AIR_URL}?${airParams}`, { headers }).catch(() => null) : null,

@@ -11,7 +11,7 @@ import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretc
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 2;
+const TEMPLATE_VERSION = 3;
 const GRID = 0.25;
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -123,7 +123,7 @@ async function cityPage(url, env, state, citySlug) {
   const summary = visitSummary(city, months, cell.best);
   const path = cityPath(city, state);
   const canonical = `${url.origin}${path}`;
-  const title = `Best Time to Visit ${name}: Weather by Month | WeatherHub`;
+  const title = `Best Time to Visit ${name}: Weather by Month | Fairweather`;
   const description = `The best time to visit ${city} is ${stretchText(cell.best)}. Average highs, lows, rain, humidity, wind, clouds and a nice weather score for every month in ${name}.`;
 
   const faq = [
@@ -151,7 +151,7 @@ async function cityPage(url, env, state, citySlug) {
     {
       "@context": "https://schema.org", "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "WeatherHub", item: `${url.origin}/` },
+        { "@type": "ListItem", position: 1, name: "Fairweather", item: `${url.origin}/` },
         { "@type": "ListItem", position: 2, name: "City weather guides", item: `${url.origin}/weather` },
         { "@type": "ListItem", position: 3, name, item: canonical },
       ],
@@ -178,7 +178,7 @@ async function cityPage(url, env, state, citySlug) {
   <td><span class="chip" style="background:${BAND_COLORS[band(m.score)]}">${m.score}</span></td></tr>`).join("\n");
 
   const body = `
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/">WeatherHub</a> › <a href="/weather">City guides</a> › ${esc(stateName)}</nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › <a href="/weather">City guides</a> › ${esc(stateName)}</nav>
 <section class="hero">
   <h1>Best time to visit ${esc(name)}</h1>
   <div class="hero-score">${avg}</div>
@@ -292,7 +292,7 @@ async function indexPage(url, env) {
   const top = loaded.slice(0, 12);
   const canonical = `${url.origin}/weather`;
   const body = `
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/">WeatherHub</a> › City guides</nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › City guides</nav>
 <section class="hero">
   <h1>Best time to visit US cities</h1>
   <p class="intro">Month-by-month weather and the nicest time of year for ${loaded.length} of the ${total} biggest US cities, from 10 years of daily weather history. More cities are added every hour. For anywhere else, <a href="/">look up a zip code</a>.</p>
@@ -303,7 +303,7 @@ ${states.map((st) => `<section class="card links"><h2 class="label">${esc(STATES
     .sort((a, b) => a.city.localeCompare(b.city))
     .map((o) => `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`).join("\n")}`;
   return html(page({
-    title: "Best Time to Visit US Cities: Weather by Month | WeatherHub",
+    title: "Best Time to Visit US Cities: Weather by Month | Fairweather",
     description: "When the weather is nicest in the biggest US cities: average temperature, rain, humidity, wind and clouds by month, with a nice weather score.",
     canonical,
     ld: [{
@@ -336,7 +336,7 @@ function notFound(url, city) {
     ? `<section class="hero"><h1>${esc(city.city)}, ${esc(city.state)} is on its way</h1>
 <p class="intro">We're still loading this city's 10-year weather history. Its guide will be ready within a day or two. Meanwhile, <a href="/?zip=${city.zip}">see ${esc(city.city)}'s year in the app</a>, or <a href="/weather">browse the cities that are ready</a>.</p></section>`
     : `<section class="hero"><h1>Page not found</h1><p class="intro"><a href="/weather">Browse city guides</a> or <a href="/">look up a zip code</a>.</p></section>`;
-  return html(page({ title: "Not found | WeatherHub", description: "", canonical: null, ld: [], body, noindex: true }), 300, 404);
+  return html(page({ title: "Not found | Fairweather", description: "", canonical: null, ld: [], body, noindex: true }), 300, 404);
 }
 
 function page({ title, description, canonical, ld, body, noindex = false }) {
@@ -351,23 +351,24 @@ ${noindex ? `<meta name="robots" content="noindex">` : ""}
 ${canonical ? `<link rel="canonical" href="${canonical}">` : ""}
 <meta name="theme-color" content="#1d3d6e">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="WeatherHub">
-<meta property="og:title" content="${esc(title.replace(/ \| WeatherHub$/, ""))}">
+<meta property="og:site_name" content="Fairweather">
+<meta property="og:title" content="${esc(title.replace(/ \| Fairweather$/, ""))}">
 ${description ? `<meta property="og:description" content="${esc(description)}">` : ""}
 ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <meta name="twitter:card" content="summary">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%23ffcf6e'/%3E%3C/svg%3E">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=12">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css?v=13">
 <link rel="stylesheet" href="/city.css?v=1">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
 <body class="guide">
 <div class="page">
   <header class="top">
-    <a class="brand" href="/">WeatherHub</a>
+    <a class="brand" href="/" aria-label="fairweather home"><svg class="brand-ring" viewBox="0 0 32 32" fill="none" stroke-width="5" aria-hidden="true"><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="18.85"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="12.57"/><circle cx="16" cy="16" r="12" stroke="#FFC46B" stroke-dasharray="4.08 71.32" stroke-dashoffset="6.28"/><circle cx="16" cy="16" r="12" stroke="#D9EC72" stroke-dasharray="4.08 71.32" stroke-dashoffset="0.00"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-6.28"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-12.57"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-18.85"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-25.13"/><circle cx="16" cy="16" r="12" stroke="#D9EC72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-31.42"/><circle cx="16" cy="16" r="12" stroke="#FFC46B" stroke-dasharray="4.08 71.32" stroke-dashoffset="-37.70"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-43.98"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-50.27"/></svg><span>fairweather</span></a>
     <form class="search" action="/" method="get">
       <label for="zip" class="sr-only">US zip code</label>
       <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Enter a zip code" required>

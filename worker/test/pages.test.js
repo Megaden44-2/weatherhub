@@ -69,7 +69,7 @@ beforeEach(() => {
   };
 });
 
-const get = (path) => worker.fetch(new Request(`https://weather.megaden.cc${path}`), env, ctx);
+const get = (path) => worker.fetch(new Request(`https://fairweather.megaden.cc${path}`), env, ctx);
 
 async function loadSeattle() {
   const res = await get("/api/climate?zip=98121");
@@ -90,8 +90,8 @@ test("city page renders from stored data without calling Open-Meteo", async () =
   assert.match(res.headers.get("Content-Type"), /text\/html/);
   const html = await res.text();
   assert.equal(upstreamCalls.length, 0);
-  assert.match(html, /<title>Best Time to Visit Seattle, WA: Weather by Month \| WeatherHub<\/title>/);
-  assert.match(html, /<link rel="canonical" href="https:\/\/weather.megaden.cc\/weather\/wa\/seattle">/);
+  assert.match(html, /<title>Best Time to Visit Seattle, WA: Weather by Month \| Fairweather<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/fairweather.megaden.cc\/weather\/wa\/seattle">/);
   assert.match(html, /"@type":"FAQPage"/);
   assert.match(html, /"@type":"BreadcrumbList"/);
   assert.match(html, /Best time to visit Seattle, WA/);
@@ -119,7 +119,7 @@ test("a city that isn't loaded yet is a noindex 404 and never triggers a lookup"
 test("non-canonical paths redirect", async () => {
   const res = await get("/weather/WA/Seattle/");
   assert.equal(res.status, 301);
-  assert.equal(res.headers.get("Location"), "https://weather.megaden.cc/weather/wa/seattle");
+  assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/weather/wa/seattle");
 });
 
 test("index page and sitemap list loaded cities only", async () => {
@@ -131,15 +131,15 @@ test("index page and sitemap list loaded cities only", async () => {
   const res = await get("/sitemap.xml");
   assert.match(res.headers.get("Content-Type"), /xml/);
   const xml = await res.text();
-  assert.match(xml, /<loc>https:\/\/weather.megaden.cc\/weather\/wa\/seattle<\/loc><lastmod>2026-12-13<\/lastmod>/);
-  assert.match(xml, /<loc>https:\/\/weather.megaden.cc\/map<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/weather\/wa\/seattle<\/loc><lastmod>2026-12-13<\/lastmod>/);
+  assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/map<\/loc>/);
   assert.equal((xml.match(/<url>/g) || []).length, 6); // home, map, guide index, 3 cities
   assert.doesNotMatch(xml, /austin/);
 });
 
 test("robots.txt points to the sitemap", async () => {
   const txt = await (await get("/robots.txt")).text();
-  assert.match(txt, /Sitemap: https:\/\/weather.megaden.cc\/sitemap.xml/);
+  assert.match(txt, /Sitemap: https:\/\/fairweather.megaden.cc\/sitemap.xml/);
   assert.match(txt, /Disallow: \/api\//);
 });
 
