@@ -103,9 +103,9 @@ export function synthDaily(lat, info, stations, cloud, cal = CALENDAR) {
   const wD = new Float64Array(N_DAYS), wW = new Float64Array(N_DAYS);
   for (const [id, km10] of near) {
     const st = stations[id];
+    if (!st) continue; // this year's records skip stations NOAA's daily service doesn't carry
     const w = 1 / Math.max(km10 / 10, 5) ** 2;
     const lapse = (st.elevation - elevation) * LAPSE;
-    if (!st) continue;
     const dhi = z24 ? byDay(st.tmaxMonths.map((s, m) => z24[m] / 10 - s), cal) : null;
     const dlo = z24 ? byDay(st.tminMonths.map((s, m) => z24[12 + m] / 10 - s), cal) : null;
     const dewShift = (st.elevation - elevation) * DEW_LAPSE;
@@ -180,9 +180,17 @@ export async function noaaDaily(zip, lat, getJson, getBytes) {
 
 // NOAA's daily records (GHCN-Daily, through NCEI's data service) for this year: highs, lows, wind
 // and rain at the same stations, a day or two behind. GHCN ids for US airports are USW000 + the
-// station's 5-digit WBAN number (the last 5 digits of its ISD id).
+// station's 5-digit WBAN number (the last 5 digits of its ISD id); RQW000/VQW000 in Puerto Rico
+// and the Virgin Islands.
 const NCEI = "https://www.ncei.noaa.gov/access/services/data/v1";
-export const ghcnId = (isd) => (isd.endsWith("99999") ? null : `USW000${isd.slice(-5)}`);
+// Puerto Rico and the US Virgin Islands have their own GHCN country codes (RQ, VQ).
+const VI_WBAN = new Set(["11624", "11640"]);
+export const ghcnId = (isd) => {
+  if (isd.endsWith("99999")) return null;
+  const wban = isd.slice(-5);
+  const country = isd.startsWith("785") ? (VI_WBAN.has(wban) ? "VQ" : "RQ") : "US";
+  return `${country}W000${wban}`;
+};
 
 // CSV from the data service -> { ghcnId: { date: { TMAX, TMIN, AWND, PRCP } } }
 export function parseGhcn(csv) {

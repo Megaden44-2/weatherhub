@@ -12,6 +12,10 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
+// Live weather and today's forecast: always ask the server (which caches them for 10 minutes and an
+// hour), never the browser's own cache. Cloudflare's default Browser Cache TTL raises their
+// max-age to 4 hours, which would show hours-old "live" weather on a return visit.
+const FRESH = { cache: "no-cache" };
 const SAVED_KEY = "savedPlaces";
 
 const $ = (id) => document.getElementById(id);
@@ -911,7 +915,7 @@ function todayForecast() {
 async function loadForecast(zip) {
   if (forecast && forecast.zip === zip && !forecast.error && Date.now() - forecast.at < 30 * 60000) return;
   try {
-    const res = await fetch(`/api/today?zip=${encodeURIComponent(zip)}`);
+    const res = await fetch(`/api/today?zip=${encodeURIComponent(zip)}`, FRESH);
     const body = await res.json().catch(() => ({}));
     forecast = res.ok ? { ...body, at: Date.now() } : { zip, error: true };
   } catch {
@@ -1266,7 +1270,7 @@ async function loadLive(zip) {
   live = { zip, loading: true };
   renderLiveView();
   try {
-    const res = await fetch(`/api/now?zip=${encodeURIComponent(zip)}`);
+    const res = await fetch(`/api/now?zip=${encodeURIComponent(zip)}`, FRESH);
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error || "Couldn't load live weather. Please try again.");
     if (live?.zip !== zip) return;

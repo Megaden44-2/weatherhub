@@ -1,0 +1,51 @@
+// This year's NOAA daily records (worker/noaa.js recentDaily) at zips whose nearby stations NOAA's
+// daily service doesn't carry, and GHCN ids outside the 50 states. Static files come from disk.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { ghcnId, recentDaily } from "../noaa.js";
+import { dayIndex } from "../climate.js";
+
+const PUBLIC = new URL("../../public/", import.meta.url);
+const getJson = async (p) => JSON.parse(await readFile(new URL(p.slice(1), PUBLIC)));
+const getBytes = async (p) => {
+  const b = await readFile(new URL(p.slice(1), PUBLIC));
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+};
+const typical = { cloud: new Array(366).fill(50), dew: new Array(366).fill(5), hi: new Array(366).fill(12), feels: new Array(366).fill(12) };
+
+// GHCN-Daily CSV for whatever stations are asked: 10 °C / 2 °C every day.
+function fakeNcei(asked) {
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    const rows = ['"STATION","DATE","TMAX","TMIN","AWND","PRCP"'];
+    for (const id of u.searchParams.get("stations").split(",")) {
+      asked.push(id);
+      for (let d = 1; d <= 20; d++) rows.push(`"${id}","2026-01-${String(d).padStart(2, "0")}","10","2","3","0"`);
+    }
+    return new Response(rows.join("\n"));
+  };
+}
+
+test("New York's year so far works although one nearby station has no daily records", async () => {
+  // 10001's nearest stations include 720553-99999, which has no WBAN number, so no GHCN id.
+  const info = (await getJson("/data/noaa/zips/100.json"))["10001"];
+  assert.ok(info[1].some(([id]) => id.endsWith("99999")));
+  const asked = [];
+  fakeNcei(asked);
+  const got = await recentDaily("10001", 40.75, 2026, "2026-01-20", typical, getJson, getBytes, dayIndex);
+  assert.ok(asked.includes("USW00094728"), "Central Park");
+  assert.equal(got.daily.temperature_2m_max.filter((v) => v != null).length, 20);
+});
+
+test("Puerto Rico and Virgin Islands airports use their own GHCN country codes", async () => {
+  assert.equal(ghcnId("72505394728"), "USW00094728");
+  assert.equal(ghcnId("78526011641"), "RQW00011641"); // San Juan
+  assert.equal(ghcnId("78543011640"), "VQW00011640"); // St. Thomas
+  assert.equal(ghcnId("72055399999"), null);
+  const asked = [];
+  fakeNcei(asked);
+  const got = await recentDaily("00901", 18.47, 2026, "2026-01-20", typical, getJson, getBytes, dayIndex);
+  assert.ok(asked.includes("RQW00011641"));
+  assert.equal(got.daily.temperature_2m_max.filter((v) => v != null).length, 20);
+});
