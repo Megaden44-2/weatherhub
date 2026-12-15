@@ -1,8 +1,8 @@
 // City vs city weather pages for search engines: /compare/austin-tx-vs-phoenix-az ("Austin vs Phoenix
 // weather"), and /compare, a list of popular comparisons.
 //
-// Like the city guides (worker/pages.js), these only read climate data the hourly cron already stored
-// in KV, so a crawler can never trigger an Open-Meteo lookup. Any two loaded cities have a page, but
+// Like the city guides (worker/pages.js), these only read climate data the cron already stored
+// in KV, so a crawler can never trigger a climate build. Any two loaded cities have a page, but
 // only a curated set of pairs (comparePairs) is linked and listed in the sitemap; the rest are
 // noindex, so search engines see ~10 sensible comparisons per city rather than all 45,000 pairs.
 

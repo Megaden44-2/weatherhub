@@ -1,4 +1,5 @@
-// Runs the Worker's fetch handler with Open-Meteo, the edge cache and static assets faked out.
+// Runs the Worker's fetch handler with Open-Meteo and the edge cache faked out; static assets
+// (including the NOAA files in public/data/noaa/) are read from disk.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -69,7 +70,7 @@ beforeEach(() => {
 
 const get = (path) => worker.fetch(new Request(`https://fairweather.megaden.cc${path}`), env, ctx);
 
-test("returns the averaged year for a real zip code and caches it", async () => {
+test("builds the averaged year for a real zip code from NOAA data, without calling Open-Meteo, and caches it", async () => {
   const res = await get("/api/climate?zip=98101");
   assert.equal(res.status, 200);
   const body = await res.json();
@@ -77,21 +78,20 @@ test("returns the averaged year for a real zip code and caches it", async () => 
   assert.equal(body.place.state, "WA");
   assert.equal(body.days.score.length, 365);
   assert.equal(body.months.length, 12);
-  assert.equal(body.years[1] - body.years[0], 9);
-
-  const call = new URL(upstreamCalls[0]);
-  assert.equal(call.hostname, "archive-api.open-meteo.com");
-  assert.equal(call.searchParams.get("models"), "era5");
-  assert.equal(call.searchParams.get("latitude"), "47.5", "snapped to the 0.25° ERA5 grid");
-  assert.equal(call.searchParams.get("longitude"), "-122.25");
+  assert.deepEqual(body.years, [2016, 2025]);
+  assert.equal(body.stations, undefined, "station picks stay server-side");
+  assert.equal(upstreamCalls.length + elevationCalls.length, 0, "no outside calls at all");
+  const july = body.months[6];
+  assert.ok(july.hi > 22 && july.hi < 28, `Seattle July highs are about 25 °C, got ${july.hi}`);
+  assert.ok(body.counts.year.great > 100 && body.counts.year.great < 170, `great days ${body.counts.year.great}`);
 
   await Promise.all(waits);
   const again = await get("/api/climate?zip=98101");
   assert.equal(again.status, 200);
-  assert.equal(upstreamCalls.length, 1, "second lookup is served from the cache");
+  assert.deepEqual(await again.json(), body, "second lookup is served from the cache");
 });
 
-test("zips in the same grid cell share one stored lookup in KV", async () => {
+test("each zip keeps its own year in KV", async () => {
   const kv = new Map();
   const withKv = {
     ...env,
@@ -100,18 +100,19 @@ test("zips in the same grid cell share one stored lookup in KV", async () => {
   const first = await worker.fetch(new Request("https://fairweather.megaden.cc/api/climate?zip=98101"), withKv, ctx);
   assert.equal(first.status, 200);
   await Promise.all(waits);
-  assert.deepEqual([...kv.keys()].map((k) => k.split(":")[0]).sort(), ["raw", `v${SCORE_VERSION}.${DATA_VERSION}`]);
-  // 98104 is also downtown Seattle, in the same cell, but not yet in the per-zip edge cache.
+  assert.deepEqual([...kv.keys()], [`v${SCORE_VERSION}.${DATA_VERSION}:2025:47.50,-122.25:98101`]);
+  const stored = JSON.parse([...kv.values()][0]);
+  assert.equal(stored.source, "noaa");
+  assert.ok(stored.stations.length >= 1 && stored.stations.length <= 3);
+  // 98104 is also downtown Seattle, in the same 0.25° cell, but built from its own position.
   const second = await worker.fetch(new Request("https://fairweather.megaden.cc/api/climate?zip=98104"), withKv, ctx);
   const body = await second.json();
   assert.equal(body.zip, "98104");
   assert.equal(body.place.city, "Seattle");
-  assert.equal(body.days.score.length, 365);
-  assert.equal(upstreamCalls.length, 1, "the second zip reused the stored cell");
-  assert.equal(kv.size, 3, "each zip keeps its own rain-corrected year");
+  assert.equal(kv.size, 2);
 });
 
-test("rain is scaled to the zip's NOAA normals, and this year's rain uses the same factors", async () => {
+test("rain is scaled to the zip's NOAA normals; this year so far keeps ERA5's own rain for now", async () => {
   const kv = new Map();
   const withKv = {
     ...env,
@@ -124,15 +125,13 @@ test("rain is scaled to the zip's NOAA normals, and this year's rain uses the sa
   const inches = body.year.precip / 25.4;
   assert.ok(inches > 28 && inches < 32, `Port Ludlow gets about 30 in a year, got ${inches}`);
   assert.equal(body.wetMm, undefined);
-  // The fake model rains every day, so wet days come down to the cutoffs; with every day the same,
-  // the cutoff lands on that day's amount and every day counts. Real data is tested in climate.test.js.
-  assert.ok(body.months.every((m) => m.wet >= 0 && m.wet <= 100));
-  assert.equal(wetDays.length, 12);
+  // Wet days come from the station's real rain, with the cutoff matched to the gauges' 1 mm days.
+  const len = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  body.months.forEach((m, i) => assert.ok(Math.abs(m.wet - (100 * wetDays[i]) / len[i]) < 6, `month ${i} wet ${m.wet}%`));
 
   await Promise.all(waits);
   const recentBody = await (await worker.fetch(new Request("https://fairweather.megaden.cc/api/recent?zip=98365"), withKv, ctx)).json();
-  const jan = recentBody.precip[0];
-  assert.ok(Math.abs(jan - normals[0]) < 1.5, `January so far ${jan} vs normal ${normals[0]}`);
+  assert.equal(recentBody.precip[0], 5 * 31, "the fake ERA5 rains 5 mm a day, unscaled");
 });
 
 test("rejects a malformed zip code", async () => {
@@ -147,9 +146,15 @@ test("says when a zip code doesn't exist", async () => {
   assert.equal(upstreamCalls.length, 0);
 });
 
-test("explains when Open-Meteo is rate limiting", async () => {
+test("says when a zip has no weather station nearby", async () => {
+  const res = await get("/api/climate?zip=96910"); // Guam
+  assert.equal(res.status, 404);
+  assert.match((await res.json()).error, /no weather station/);
+});
+
+test("explains when Open-Meteo is rate limiting this year so far", async () => {
   globalThis.fetch = async () => new Response("Too many requests", { status: 429 });
-  const res = await get("/api/climate?zip=98101");
+  const res = await get("/api/recent?zip=98101");
   assert.equal(res.status, 503);
   assert.match((await res.json()).error, /busy/);
 });
@@ -189,14 +194,18 @@ test("returns today's forecast for the zip's own date, and caches it", async () 
   assert.equal((await get("/api/today?zip=7700")).status, 400);
 });
 
-test("temperatures shift to the zip's elevation, and snow is matched to nearby stations", async () => {
-  zipElevation = 1072; // 1 km above the fake grid point
-  const body = await (await get("/api/climate?zip=98365")).json();
-  assert.equal(elevationCalls.length, 1);
-  assert.equal(body.place.elevation, 1072);
-  assert.ok(Math.abs(body.months[0].hi - (20 - 6.5)) < 0.05, `6.5 °C cooler: ${body.months[0].hi}`);
-  assert.ok(Math.abs(body.months[0].dew - (20 - 2)) < 0.05, `2 °C lower dew point: ${body.months[0].dew}`);
-  assert.equal(body.gridElevation, undefined);
+test("temperatures follow the zip's own NOAA normals, and snow is matched to nearby stations", async () => {
+  const info = JSON.parse(await readFile(new URL("data/noaa/zips/802.json", PUBLIC)))["80202"];
+  const body = await (await get("/api/climate?zip=80202")).json();
+  assert.equal(body.place.elevation, info[0], "elevation from the build, no elevation API");
+  assert.equal(elevationCalls.length, 0);
+  const z24 = info[5];
+  body.months.forEach((m, i) => {
+    assert.ok(Math.abs(m.hi - z24[i] / 10) < 0.8, `month ${i} high ${m.hi} vs nClimGrid ${z24[i] / 10}`);
+    assert.ok(Math.abs(m.lo - z24[12 + i] / 10) < 0.8, `month ${i} low ${m.lo} vs nClimGrid ${z24[12 + i] / 10}`);
+  });
+  const snowInches = body.year.snow / 2.54;
+  assert.ok(snowInches > 35 && snowInches < 70, `Denver gets about 50 in of snow, got ${snowInches}`);
 });
 
 test("/api/where answers the visitor's zip from Cloudflare's location, never cached", async () => {

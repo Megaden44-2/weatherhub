@@ -25,13 +25,14 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
    PBKDF2 (100,000 rounds), the same as stackUp. Free-plan Workers get 10 ms of CPU per request, and
    a password check is the heaviest step; if sign-ins ever fail with error 1102, Workers Paid lifts it.
 
-7. The leaderboard's hourly cron (`triggers.crons` in `wrangler.jsonc`) loads one big city per run,
-   about 260 Open-Meteo calls, so ~6,200 of the 10,000 free daily calls. All 300 cities take about
-   12 days. Cities already stored in KV cost nothing. Cron logs are under Logs, filtered to "scheduled".
+7. The leaderboard's cron (`triggers.crons` in `wrangler.jsonc`, every 5 minutes) loads one big city
+   per run from the NOAA files, so all 300 cities take about a day. Cities already stored in KV cost
+   almost nothing. Once an hour (the :15 run) it also refreshes the live map from Open-Meteo. Cron
+   logs are under Logs, filtered to "scheduled".
 
 8. City guide pages (`worker/pages.js`): `/weather`, `/weather/<state>/<city>` and `/sitemap.xml` are
-   rendered by the Worker from the climate already stored in KV, so crawlers never cause Open-Meteo calls.
-   A city gets its page (and a sitemap entry) once the hourly cron has loaded it. After deploying, add
+   rendered by the Worker from the climate already stored in KV, so crawlers never cause climate builds.
+   A city gets its page (and a sitemap entry) once the cron has loaded it. After deploying, add
    `https://fairweather.megaden.cc/sitemap.xml` in Google Search Console and Bing Webmaster Tools.
 
 ## Day to day

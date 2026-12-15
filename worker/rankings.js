@@ -3,7 +3,7 @@
 //
 // Every ranking comes from one D1 query (loadedCities): the leaderboard row of each loaded city carries
 // a small month summary (worker/board.js summarize), so no page reads KV or calls Open-Meteo. Lists
-// only rank cities the hourly cron has loaded, and grow as it loads more.
+// only rank cities the cron has loaded, and grow as it loads more.
 
 import { MONTHS, band, cityPath } from "../public/visit.js";
 import { BAND_COLORS, STATES, asset, esc, html, loadedCities, page } from "./pages.js";

@@ -293,7 +293,8 @@ test("ads stay off until switched on, and ads.txt appears with a publisher ID", 
 
 test("an Open-Meteo API key moves calls to the customer servers", async () => {
   const keyed = { ...env, OPEN_METEO_KEY: "test-key" };
-  const res = await worker.fetch(new Request("https://fairweather.megaden.cc/api/climate?zip=98121"), keyed, ctx);
+  // The averaged year no longer calls Open-Meteo; this year so far still does.
+  const res = await worker.fetch(new Request("https://fairweather.megaden.cc/api/recent?zip=98121"), keyed, ctx);
   assert.equal(res.status, 200);
   const urls = upstreamCalls.map((u) => new URL(u));
   assert.ok(urls.length > 0);
@@ -302,6 +303,7 @@ test("an Open-Meteo API key moves calls to the customer servers", async () => {
     assert.equal(u.searchParams.get("apikey"), "test-key");
   }
   upstreamCalls = [];
-  await worker.fetch(new Request("https://fairweather.megaden.cc/api/climate?zip=10001"), env, ctx);
+  await worker.fetch(new Request("https://fairweather.megaden.cc/api/recent?zip=10001"), env, ctx);
+  assert.ok(upstreamCalls.length > 0);
   assert.ok(upstreamCalls.every((u) => !new URL(u).hostname.startsWith("customer-") && !u.includes("apikey")), "no key, free servers");
 });

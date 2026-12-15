@@ -1,0 +1,174 @@
+// 10 years of daily weather for a zip code, built from free NOAA data instead of Open-Meteo.
+//
+// scripts/build-noaa.py picks, for every zip, the up to 3 nearest NOAA airport stations (hourly
+// Integrated Surface Database, ~2,000 US stations), the nearest station that reports rain, and the
+// 0.25° ERA5 cell for cloud cover, and writes their daily records to public/data/noaa/ (format at
+// the top of that script). This module puts them back together into an object shaped like
+// Open-Meteo's `daily`, so the rest of the pipeline (rain and snow correction, buildClimate) runs
+// unchanged. It does exactly what synth() in build-noaa.py does; scripts/noaa-check.mjs compares them.
+
+export const NOAA_FIRST = 2016;
+export const NOAA_LAST = 2025;
+const N_DAYS = 3653; // 2016-01-01 to 2025-12-31
+const MISSING = -32768;
+const WIND_SCALE = 0.86; // keeps wind at the level the site showed with ERA5
+const SUN_SCALE = 0.81;
+const LAPSE = 0.0065; // °C per m
+const DEW_LAPSE = 0.002;
+const MONTH_MID = [15.5, 45, 74.5, 105, 135.5, 166, 196.5, 227.5, 258, 288.5, 319, 349.5];
+
+// The dates, month and day of year of each of the N_DAYS days.
+const CALENDAR = (() => {
+  const time = [];
+  const doy = new Int16Array(N_DAYS);
+  const start = Date.UTC(NOAA_FIRST, 0, 1);
+  for (let i = 0; i < N_DAYS; i++) {
+    const d = new Date(start + i * 86400000);
+    time.push(d.toISOString().slice(0, 10));
+    doy[i] = Math.round((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000) + 1;
+  }
+  return { time, doy };
+})();
+
+// 12 monthly values -> one per day, straight lines between mid-months (wrapping round the year).
+function byDay(monthly) {
+  const xs = [...MONTH_MID.map((x) => x - 365), ...MONTH_MID, ...MONTH_MID.map((x) => x + 365)];
+  const ys = [...monthly, ...monthly, ...monthly];
+  const perDoy = new Float64Array(367);
+  for (let d = 1; d <= 366; d++) {
+    const x = d - 0.5;
+    let k = 0;
+    while (xs[k + 1] < x) k++;
+    perDoy[d] = ys[k] + ((ys[k + 1] - ys[k]) * (x - xs[k])) / (xs[k + 1] - xs[k]);
+  }
+  return Float64Array.from(CALENDAR.doy, (d) => perDoy[d]);
+}
+
+const vapour = (dew) => 6.105 * Math.exp((17.27 * dew) / (237.7 + dew));
+
+// A station file: { elevation, tmax, tmin (12 monthly means), and daily arrays in °C, km/h, mm }.
+export function parseStation(buffer) {
+  const v = new Int16Array(buffer);
+  const head = 25;
+  const block = (k) => {
+    const out = new Float64Array(N_DAYS);
+    for (let i = 0; i < N_DAYS; i++) {
+      const x = v[head + k * N_DAYS + i];
+      out[i] = x === MISSING ? NaN : x / 10;
+    }
+    return out;
+  };
+  return {
+    elevation: v[0],
+    tmaxMonths: Array.from(v.slice(1, 13), (x) => x / 10),
+    tminMonths: Array.from(v.slice(13, 25), (x) => x / 10),
+    tmax: block(0), tmin: block(1), app: block(2), dew: block(3), wind: block(4), pr: block(5),
+  };
+}
+
+// Daily cloud % for one cell from a cloud tile file.
+export function parseCloud(buffer, slot) {
+  const v = new Uint8Array(buffer, slot * N_DAYS, N_DAYS);
+  return Float64Array.from(v, (x) => (x === 255 ? NaN : x));
+}
+
+function sunshine(lat, elevation, cloud) {
+  const phi = (lat * Math.PI) / 180;
+  const rso = new Float64Array(367);
+  for (let doy = 1; doy <= 366; doy++) {
+    const dr = 1 + 0.033 * Math.cos((2 * Math.PI * doy) / 365);
+    const d = 0.409 * Math.sin((2 * Math.PI * doy) / 365 - 1.39);
+    const ws = Math.acos(Math.max(-1, Math.min(1, -Math.tan(phi) * Math.tan(d))));
+    const ra = ((24 * 60) / Math.PI) * 0.082 * dr * (ws * Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.sin(ws));
+    rso[doy] = (0.75 + 2e-5 * elevation) * ra;
+  }
+  return Float64Array.from(cloud, (c, i) => {
+    const sun = Math.max(0.1, Math.min(1, SUN_SCALE * (1 - 0.75 * (c / 100) ** 3.4)));
+    return rso[CALENDAR.doy[i]] * sun;
+  });
+}
+
+const SCALE = [1, 10, 100];
+const r1 = (x, digits = 1) => (x === x ? Math.round(x * SCALE[digits]) / SCALE[digits] : null);
+
+// info: the zip's entry from public/data/noaa/zips/ (see build-noaa.py). stations: { id: parsed
+// station }, cloud: the cell's daily cloud. Returns Open-Meteo-shaped `daily`.
+export function synthDaily(lat, info, stations, cloud) {
+  const [elevation, near, rainId, , , z24] = info;
+  const tmax = new Float64Array(N_DAYS), tmin = new Float64Array(N_DAYS), app = new Float64Array(N_DAYS);
+  const dew = new Float64Array(N_DAYS), wind = new Float64Array(N_DAYS);
+  const wT = new Float64Array(N_DAYS), wN = new Float64Array(N_DAYS), wA = new Float64Array(N_DAYS);
+  const wD = new Float64Array(N_DAYS), wW = new Float64Array(N_DAYS);
+  for (const [id, km10] of near) {
+    const st = stations[id];
+    const w = 1 / Math.max(km10 / 10, 5) ** 2;
+    const lapse = (st.elevation - elevation) * LAPSE;
+    const dhi = z24 ? byDay(st.tmaxMonths.map((s, m) => z24[m] / 10 - s)) : null;
+    const dlo = z24 ? byDay(st.tminMonths.map((s, m) => z24[12 + m] / 10 - s)) : null;
+    const dewShift = (st.elevation - elevation) * DEW_LAPSE;
+    for (let i = 0; i < N_DAYS; i++) {
+      const hi = dhi ? dhi[i] : lapse;
+      const lo = dlo ? dlo[i] : lapse;
+      let v = st.tmax[i] + hi;
+      if (v === v) { tmax[i] += w * v; wT[i] += w; }
+      v = st.tmin[i] + lo;
+      if (v === v) { tmin[i] += w * v; wN[i] += w; }
+      const sd = st.dew[i];
+      const d = sd + dewShift;
+      if (d === d) { dew[i] += w * d; wD[i] += w; }
+      v = st.app[i] + hi + (dewShift ? 0.33 * (vapour(d) - vapour(sd)) : 0);
+      if (v === v) { app[i] += w * v; wA[i] += w; }
+      v = st.wind[i] * WIND_SCALE;
+      if (v === v) { wind[i] += w * v; wW[i] += w; }
+    }
+  }
+  const precip = rainId ? stations[rainId].pr : new Float64Array(N_DAYS).fill(NaN);
+  const out = {
+    time: CALENDAR.time,
+    temperature_2m_max: new Array(N_DAYS), temperature_2m_min: new Array(N_DAYS), apparent_temperature_max: new Array(N_DAYS),
+    precipitation_sum: new Array(N_DAYS), wind_speed_10m_mean: new Array(N_DAYS), dew_point_2m_mean: new Array(N_DAYS),
+    relative_humidity_2m_mean: new Array(N_DAYS), cloud_cover_mean: new Array(N_DAYS), snowfall_sum: new Array(N_DAYS),
+    shortwave_radiation_sum: new Array(N_DAYS),
+  };
+  const shortwave = sunshine(lat, elevation, cloud);
+  for (let i = 0; i < N_DAYS; i++) {
+    const t = wT[i] > 0 ? tmax[i] / wT[i] : NaN;
+    const n = wN[i] > 0 ? tmin[i] / wN[i] : NaN;
+    const dw = Math.min(wD[i] > 0 ? dew[i] / wD[i] : NaN, t); // NaN if either is
+    const mean = (t + n) / 2;
+    const p = precip[i];
+    out.temperature_2m_max[i] = r1(t);
+    out.temperature_2m_min[i] = r1(n);
+    out.apparent_temperature_max[i] = r1(wA[i] > 0 ? app[i] / wA[i] : NaN);
+    out.precipitation_sum[i] = r1(p);
+    out.wind_speed_10m_mean[i] = r1(wW[i] > 0 ? wind[i] / wW[i] : NaN);
+    out.dew_point_2m_mean[i] = r1(dw);
+    out.relative_humidity_2m_mean[i] = r1(Math.max(0, Math.min(100, (100 * vapour(dw)) / vapour(mean))), 0);
+    out.cloud_cover_mean[i] = r1(cloud[i], 0);
+    out.snowfall_sum[i] = r1(p * Math.max(0, Math.min(1, (3 - mean) / 4)) * 0.7, 2);
+    out.shortwave_radiation_sum[i] = r1(shortwave[i], 2);
+  }
+  return out;
+}
+
+// Loads what a zip needs from the static files (getAsset(path) -> ArrayBuffer or parsed JSON, or
+// null) and returns { elevation, daily, stations } or null when the zip has no data (no station
+// within 150 km, or outside the cloud data: Guam, American Samoa).
+export async function noaaDaily(zip, lat, getJson, getBytes) {
+  const shard = await getJson(`/data/noaa/zips/${zip.slice(0, 3)}.json`);
+  const info = shard?.[zip];
+  if (!info) return null;
+  const [elevation, near, rainId, tile, slot] = info;
+  const ids = [...new Set([...near.map(([id]) => id), ...(rainId ? [rainId] : [])])];
+  const [cloudBytes, ...stationBytes] = await Promise.all([
+    getBytes(`/data/noaa/cloud/${tile}.bin`),
+    ...ids.map((id) => getBytes(`/data/noaa/st/${id}.bin`)),
+  ]);
+  if (!cloudBytes || stationBytes.some((b) => !b)) return null;
+  const stations = Object.fromEntries(ids.map((id, k) => [id, parseStation(stationBytes[k])]));
+  return {
+    elevation,
+    daily: synthDaily(lat, info, stations, parseCloud(cloudBytes, slot)),
+    stations: near.map(([id, km10]) => [id, km10 / 10]),
+  };
+}

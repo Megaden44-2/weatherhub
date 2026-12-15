@@ -32,12 +32,24 @@ Downloads (all public, no keys), cached in the download dir (~6 GB peak, ~1 GB k
 Usage:
   python3 scripts/build-noaa.py stations DIR     # ISD hourly -> DIR/st/<id>.npz (~40 min)
   python3 scripts/build-noaa.py clouds DIR       # ERA5 cloud -> DIR/era/<yyyymm>.npy (~40 min)
+  python3 scripts/build-noaa.py data DIR         # public/data/noaa/ for the Worker (~10 min)
   python3 scripts/build-noaa.py synth DIR OUT ZIP [ZIP...]   # OUT/<zip>.json daily histories
+
+What the Worker reads (worker/noaa.js rebuilds a zip's daily history from these, the same way synth
+does here), all in public/data/noaa/:
+  st/<station>.bin   little-endian int16: elevation m; 12 monthly tmax and 12 tmin means x10 (°C,
+                     2016-2025, from the station's own days); then 6 blocks of one value a day x10:
+                     tmax, tmin, apparent max, dew point (°C), wind (km/h, as measured), rain (mm).
+                     Missing: -32768.
+  cloud/<tile>.bin   uint8 daily cloud % for each 0.25° cell a zip uses, one block per cell (255 missing).
+  zips/<abc>.json    {zip: [elevation m, [[station, km x10], ...], rain station or null, cloud tile,
+                     cell's block in it, 24 nClimGrid monthly tmax then tmin means x10 or null]}
 Needs numpy, pandas, netCDF4, h5py, fsspec, scipy, pillow.
 """
 import calendar
 import csv
 import datetime
+import functools
 import glob
 import io
 import json
@@ -214,10 +226,20 @@ class Clouds:
         rc = self.cell(lat, lon)
         if rc is None:
             return np.full(N_DAYS, np.nan, np.float32)
-        r, c = rc
+        return self.at_cell(*rc)
+
+    def at_cell(self, r, c):
         out = np.concatenate([m[:, r, c] for m in self.months]).astype(np.float32)
         out[out > 100] = np.nan
         return out
+
+
+@functools.lru_cache(maxsize=256)
+def terrain_tile(folder, z, x, y):
+    from PIL import Image
+    os.makedirs(os.path.join(folder, "terrain"), exist_ok=True)
+    path = fetch(TERRAIN.format(z=z, x=x, y=y), os.path.join(folder, "terrain", f"{z}-{x}-{y}.png"))
+    return np.asarray(Image.open(path).convert("RGB"), np.float32)
 
 
 def elevation(lat, lon, folder, z=10):
@@ -227,9 +249,7 @@ def elevation(lat, lon, folder, z=10):
     fx = (lon + 180) / 360 * n
     fy = (1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * n
     x, y = int(fx), int(fy)
-    os.makedirs(os.path.join(folder, "terrain"), exist_ok=True)
-    path = fetch(TERRAIN.format(z=z, x=x, y=y), os.path.join(folder, "terrain", f"{z}-{x}-{y}.png"))
-    img = np.asarray(Image.open(path).convert("RGB"), np.float32)
+    img = terrain_tile(folder, z, x, y)
     px, py = min(int((fx - x) * 256), 255), min(int((fy - y) * 256), 255)
     r, g, b = img[py, px]
     return max(-50.0, float(r * 256 + g + b / 256 - 32768))
@@ -252,22 +272,10 @@ def vapour(dew):
     return 6.105 * np.exp(17.27 * dew / (237.7 + dew))
 
 
-def nearest_stations(stations, lat, lon, k=STATIONS_PER_ZIP, need=None):
-    cos = math.cos(math.radians(lat))
-    near = []
-    for sid, (slat, slon, selev, arr) in stations.items():
-        if abs(slat - lat) > 1.5:
-            continue
-        km = KM_PER_DEG * math.hypot(slat - lat, (slon - lon) * cos)
-        if km <= STATION_KM and (need is None or need(arr)):
-            near.append((km, sid))
-    near.sort()
-    return near[:k]
-
-
-def synth(lat, lon, elev, stations, grid, clouds):
-    """Open-Meteo-shaped `daily` for the point, plus which stations made it."""
-    near = nearest_stations(stations, lat, lon)
+def synth(lat, lon, elev, stations, grid, clouds, every, rainy):
+    """Open-Meteo-shaped `daily` for the point, plus which stations made it. every and rainy are
+    StationIndex objects for all stations and for those that report rain."""
+    near = every.near(lat, lon, STATIONS_PER_ZIP)
     if not near:
         return None
     target = grid.at(lat, lon) if grid else None
@@ -297,7 +305,7 @@ def synth(lat, lon, elev, stations, grid, clouds):
         out = {k: np.where(wsum[k] > 0, acc[k] / wsum[k], np.nan) for k in acc}
     out["dew"] = np.minimum(out["dew"], out["tmax"])
     # Rain: the nearest station with hourly rain on 70% of days.
-    rain_st = nearest_stations(stations, lat, lon, k=1, need=lambda a: np.isnan(a["pr"]).mean() < 0.3)
+    rain_st = rainy.near(lat, lon, 1)
     precip = stations[rain_st[0][1]][3]["pr"].astype(np.float64) if rain_st else np.full(N_DAYS, np.nan)
     cloud = clouds.at(lat, lon)
     tmean = (out["tmax"] + out["tmin"]) / 2
@@ -340,6 +348,82 @@ def sunshine(lat, elev, cloud):
     return rso * sun
 
 
+class StationIndex:
+    """Nearest-station lookups for many points at once."""
+
+    def __init__(self, stations, need=None):
+        from scipy.spatial import cKDTree
+        self.ids = [sid for sid, v in stations.items() if need is None or need(v[3])]
+        pts = np.array([stations[s][:2] for s in self.ids], np.float64)
+        self.tree = cKDTree(self._xyz(pts[:, 0], pts[:, 1]))
+
+    @staticmethod
+    def _xyz(lat, lon):
+        la, lo = np.radians(lat), np.radians(lon)
+        return np.column_stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)]) * 6371.0
+
+    def near(self, lat, lon, k):
+        """[(km, id)] of the k nearest within STATION_KM, nearest first (great-circle chord km)."""
+        d, i = self.tree.query(self._xyz(np.array([lat]), np.array([lon])), k=k)
+        d, i = np.atleast_1d(d[0]), np.atleast_1d(i[0])
+        return [(float(dd), self.ids[ii]) for dd, ii in zip(d, i) if dd <= STATION_KM]
+
+
+def write_data(folder):
+    """public/data/noaa/ (see the top of this file)."""
+    out = os.path.join(ROOT, "noaa")
+    for sub in ("st", "cloud", "zips"):
+        os.makedirs(os.path.join(out, sub), exist_ok=True)
+    stations = load_stations(folder)
+    every = StationIndex(stations)
+    rainy = StationIndex(stations, need=lambda a: np.isnan(a["pr"]).mean() < 0.3)
+    grid, clouds = NClimGrid(folder), Clouds(folder)
+    points = zip_points()
+    print(len(stations), "stations,", len(points), "zips")
+    index, used, cells = {}, set(), {}
+    for n, (z, (lat, lon, *_)) in enumerate(sorted(points.items())):
+        near = every.near(lat, lon, STATIONS_PER_ZIP)
+        if not near:
+            continue
+        rc = clouds.cell(lat, lon)
+        if rc is None:  # outside the cloud data (American Samoa, Guam)
+            continue
+        rain = rainy.near(lat, lon, 1)
+        tile = f"{rc[0] // 4}-{rc[1] // 4}"
+        slot = cells.setdefault(tile, {}).setdefault(rc, len(cells[tile]))
+        target = grid.at(lat, lon)
+        z24 = None if target is None else [int(round(v * 10)) for v in np.concatenate(target)]
+        index[z] = [round(elevation(lat, lon, folder)), [[sid, int(round(km * 10))] for km, sid in near],
+                    rain[0][1] if rain else None, tile, slot, z24]
+        used.update(sid for _, sid in near)
+        if rain:
+            used.add(rain[0][1])
+        if n % 2000 == 0:
+            print(n, "zips")
+    for sid in sorted(used):
+        slat, slon, selev, arr = stations[sid]
+        head = [round(selev)] + [int(round(v * 10)) for v in np.concatenate([monthly_mean(arr["tmax"]), monthly_mean(arr["tmin"])])]
+        body = np.concatenate([arr[k] for k in ("tmax", "tmin", "app", "dew", "wind", "pr")]).astype(np.float64)
+        body = np.where(np.isnan(body), -32768, np.clip(np.round(body * 10), -32767, 32767))
+        np.concatenate([np.array(head, np.float64), body]).astype("<i2").tofile(os.path.join(out, "st", f"{sid}.bin"))
+    for tile, slots in cells.items():
+        blocks = [None] * len(slots)
+        for (r, c), k in slots.items():
+            v = clouds.at_cell(r, c)
+            blocks[k] = np.where(np.isnan(v), 255, v).astype(np.uint8)
+        np.concatenate(blocks).tofile(os.path.join(out, "cloud", f"{tile}.bin"))
+    shards = {}
+    for z, v in index.items():
+        shards.setdefault(z[:3], {})[z] = v
+    for prefix, shard in shards.items():
+        with open(os.path.join(out, "zips", f"{prefix}.json"), "w") as f:
+            json.dump(shard, f, separators=(",", ":"))
+    with open(os.path.join(out, "meta.json"), "w") as f:
+        json.dump({"first": FIRST, "last": LAST, "days": N_DAYS, "stations": len(used),
+                   "cloudTiles": len(cells), "zips": len(index), "windScale": WIND_SCALE}, f)
+    print(len(index), "zips,", len(used), "stations,", len(cells), "cloud tiles")
+
+
 def zip_points():
     out = {}
     for path in glob.glob(os.path.join(ROOT, "zips", "*.json")):
@@ -354,6 +438,8 @@ def main():
         download_stations(folder)
     elif cmd == "clouds":
         download_clouds(folder)
+    elif cmd == "data":
+        write_data(folder)
     elif cmd == "synth":
         out_dir, zips = sys.argv[3], sys.argv[4:]
         os.makedirs(out_dir, exist_ok=True)
@@ -361,10 +447,12 @@ def main():
         stations = load_stations(folder)
         print(len(stations), "stations")
         grid, clouds = NClimGrid(folder), Clouds(folder)
+        every = StationIndex(stations)
+        rainy = StationIndex(stations, need=lambda a: np.isnan(a["pr"]).mean() < 0.3)
         for z in zips:
             lat, lon = points[z][:2]
             elev = elevation(lat, lon, folder)
-            res = synth(lat, lon, elev, stations, grid, clouds)
+            res = synth(lat, lon, elev, stations, grid, clouds, every, rainy)
             if res is None:
                 print(z, "no station within", STATION_KM, "km")
                 continue
