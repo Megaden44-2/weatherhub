@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 <div class="page">
@@ -23,8 +23,8 @@
     <a class="brand" href="/">WeatherHub</a>
     <form id="search" class="search" autocomplete="off">
       <label for="zip" class="sr-only">US zip code</label>
-      <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
-      <button type="submit">Show year</button>
+      <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Enter a zip code" required>
+      <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button>
     </form>
     <nav class="site-nav" aria-label="Site">
       <a href="/map" class="places-btn nav-btn" aria-label="Map">
@@ -81,7 +81,7 @@
         </div>
         <form id="vsForm" class="vs-form" autocomplete="off" hidden>
           <label for="vsZip">Compare with zip code</label>
-          <input id="vsZip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
+          <input id="vsZip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Enter a zip code" required>
           <button type="submit" class="pill solid">Compare</button>
         </form>
         <div id="heroScore" class="hero-score"></div>
@@ -305,6 +305,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>

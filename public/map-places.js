@@ -77,8 +77,8 @@ export function setupPlaces(opts) {
       `<div class="saved-main"><a href="/?zip=${p.zip}" class="saved-name"><strong>${esc(name)}</strong><span>${sub}</span></a>` +
       `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score ?? 0}%;background:${BAND_COLORS[band(p.score ?? 0)]}"></span></span></div>` +
       `<span class="saved-score" aria-label="Average score ${p.score ?? "loading"}">${p.score ?? "…"}</span>` +
-      `<button type="button" class="remove" data-show="${p.zip}" aria-label="Show ${esc(name)} on the map" title="Show on the map">` +
-      `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-10.5a6 6 0 0 1 12 0C18 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></button></li>`;
+      (opts.onShow ? `<button type="button" class="remove" data-show="${p.zip}" aria-label="Show ${esc(name)} on the map" title="Show on the map">` +
+      `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-10.5a6 6 0 0 1 12 0C18 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></button>` : "") + `</li>`;
   };
 
   function renderSaved() {
@@ -88,7 +88,7 @@ export function setupPlaces(opts) {
     $("placesCount").textContent = list.length;
     $("savedEmpty").hidden = list.length > 0;
     $("savedHint").hidden = list.length === 0;
-    $("savedHint").textContent = `Ranked by ${opts.personal ? "your personalized" : "the"} year-round average score. Starred on the map.`;
+    $("savedHint").textContent = `Ranked by ${opts.personal ? "your personalized" : "the"} year-round average score.${opts.onShow ? " Starred on the map." : " Tap a place to open it."}`;
     $("savedList").innerHTML = list.map((p, n) => row(p, n, `${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}`)).join("");
   }
 
@@ -171,6 +171,21 @@ export function setupPlaces(opts) {
       opts.onShow(show.dataset.show);
     });
   }
+  // Your account, as on the home page: signing in and managing it happen there.
+  fetch("/api/me", { credentials: "same-origin" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((me) => {
+      if (!me || !("email" in me)) return;
+      const signedIn = Boolean(me.email);
+      $("accountText").textContent = signedIn
+        ? `Signed in as ${me.email}. Your places and score settings save to your account.`
+        : "Sign in to keep your places and score settings on every device.";
+      $("accountBtn").textContent = signedIn ? "Account" : "Sign in";
+      $("accountBtn").href = signedIn ? "/#account" : "/#signin";
+      $("signupBtn").hidden = signedIn;
+      $("account").hidden = false;
+    })
+    .catch(() => {});
   $("prefsSummary").textContent = opts.personal ? "Your score is personalized · Edit" : "Personalize your score";
   renderSaved();
   // Another tab (the home page) saving or removing a place updates this list and the stars.

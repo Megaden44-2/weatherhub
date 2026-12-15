@@ -16,16 +16,16 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=11">
-<link rel="stylesheet" href="map.css?v=3">
+<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="map.css?v=4">
 </head>
 <body class="map-page">
 <header class="top map-top">
   <a class="brand" href="/">WeatherHub</a>
   <form id="search" class="search" autocomplete="off" action="/">
     <label for="zip" class="sr-only">US zip code</label>
-    <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
-    <button type="submit">Show year</button>
+    <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Enter a zip code" required>
+    <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button>
   </form>
   <nav class="site-nav" aria-label="Site">
     <a href="/map" class="places-btn nav-btn" aria-label="Map" aria-current="page">
@@ -90,6 +90,13 @@
     <ol id="topList" class="saved-list"></ol>
   </div>
   <div id="panelPlaces" role="tabpanel" aria-labelledby="tabPlaces" class="panel">
+  <div id="account" class="account" hidden>
+    <p id="accountText">Sign in to keep your places and score settings on every device.</p>
+    <div class="account-actions">
+      <a id="accountBtn" class="pill solid" href="/#signin">Sign in</a>
+      <a id="signupBtn" class="pill" href="/#signup">Create account</a>
+    </div>
+  </div>
     <a class="pill wide" href="/#personalize">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="prefsSummary">Personalize your score</span>
     </a>
@@ -100,6 +107,6 @@
 </aside>
 
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
-<script type="module" src="map.js?v=3"></script>
+<script type="module" src="map.js?v=4"></script>
 </body>
 </html>

@@ -1786,5 +1786,13 @@ fromUrl();
     fillPrefs();
     prefsDlg.showModal();
   } else if (want === "places" || want === "top") setDrawer(true, want);
+  else if (want === "signin" || want === "signup" || want === "account") {
+    // From the sidebar on other pages: open the drawer and the account dialog once we know who's signed in.
+    setDrawer(true, "places");
+    api("GET", "/me").then((r) => {
+      showAcct(r.data?.email ? "manage" : want === "signup" ? "signup" : "login");
+      acctDlg.showModal();
+    }).catch(() => {});
+  }
   if (want) history.replaceState(null, "", location.pathname + location.search);
 }

@@ -34,15 +34,16 @@ a:hover { color: #dbe8ff; }
 .brand { font-weight: 700; font-size: 20px; text-decoration: none; margin-right: auto; }
 .search { display: flex; gap: 8px; }
 .search input {
-  width: 150px; height: 44px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.3);
+  width: 170px; height: 44px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.3);
   background: rgba(255, 255, 255, 0.15); color: #fff; padding: 0 18px; font: 500 16px Inter, sans-serif;
 }
 .search input::placeholder { color: rgba(255, 255, 255, 0.7); }
 .search input:focus-visible, button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .search button {
-  height: 44px; padding: 0 20px; border-radius: 22px; border: none; background: #fff; color: #1d3d6e;
-  font: 600 15px Inter, sans-serif; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 18px; border-radius: 22px; border: none;
+  background: #fff; color: #1d3d6e; font: 600 15px Inter, sans-serif; cursor: pointer;
 }
+.search button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .units { display: flex; background: rgba(255, 255, 255, 0.13); border-radius: 22px; padding: 3px; }
 .units button {
   min-width: 48px; height: 38px; border: none; border-radius: 19px; background: none; color: #fff;
@@ -244,18 +245,20 @@ a.nav-btn[aria-current="page"]:hover { background: #fff; color: #1d3d6e; }
   .hero-score { font-size: 72px; }
   .welcome h1 { font-size: 30px; }
 }
-/* Narrower screens: the nav keeps its icons and drops its words. */
-@media (max-width: 1080px) {
-  .nav-btn span:not(.count) { display: none; }
-  .nav-btn { padding: 0 11px; min-width: 44px; justify-content: center; gap: 6px; }
-}
-/* Phones: brand and nav on the first row, zip search and units on the second. */
-@media (max-width: 700px) {
+/* Narrower screens: brand, nav and units on the first row, the zip search on its own row below. */
+@media (max-width: 1000px) {
   .top { column-gap: 8px; }
   .brand { order: 1; }
   .site-nav { order: 2; gap: 6px; }
-  .search { order: 3; flex: 1 1 220px; min-width: 0; }
+  .units { order: 3; }
+  .search { order: 4; flex: 1 1 100%; min-width: 0; }
   .search input { flex: 1; width: auto; min-width: 0; }
+}
+/* Phones: the nav keeps its icons and drops its words; units move down beside the search. */
+@media (max-width: 600px) {
+  .nav-btn span:not(.count) { display: none; }
+  .nav-btn { padding: 0 11px; min-width: 44px; justify-content: center; gap: 6px; }
+  .search { order: 3; flex: 1 1 220px; }
   .units { order: 4; }
 }
 @media (max-width: 520px) {
@@ -280,6 +283,8 @@ a.nav-btn[aria-current="page"]:hover { background: #fff; color: #1d3d6e; }
   font: 600 14px Inter, sans-serif; cursor: pointer;
 }
 .pill svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+a.pill { text-decoration: none; }
+.account[hidden] { display: none; }
 .pill.solid { background: #fff; color: #1d3d6e; border-color: #fff; }
 .pill.danger { background: #ff6b6b; border-color: #ff6b6b; color: #fff; }
 .pill.wide { width: 100%; min-height: 44px; margin: 4px 0 10px; }
