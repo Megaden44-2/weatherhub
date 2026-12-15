@@ -170,7 +170,7 @@ function monthTicks(h, k, short) {
     const name = short ? MONTHS[m].slice(0, 3) : MONTHS[m][0];
     return `<text x="${x}" y="${h + 16 * k}" text-anchor="middle" font-size="${12 * k}">${name}</text>`;
   }).join("") +
-    MONTH_START.slice(1).map((d) => `<line x1="${d * 2}" x2="${d * 2}" y1="0" y2="${h}" stroke="rgba(255,255,255,0.10)"/>`).join("");
+    MONTH_START.slice(1).map((d) => `<line x1="${d * 2}" x2="${d * 2}" y1="0" y2="${h}" stroke="currentColor" stroke-opacity="0.10"/>`).join("");
 }
 
 // A 365-day chart.
@@ -191,7 +191,7 @@ function dailyChart(el, opts, onHover) {
     const top = y(Math.min(b.to, opts.max));
     const bottom = y(Math.max(b.from, opts.min));
     if (b.color) body += `<rect x="0" width="${W}" y="${top}" height="${Math.max(0, bottom - top)}" fill="${b.color}"/>`;
-    if (b.to < opts.max) body += `<line x1="0" x2="${W}" y1="${top}" y2="${top}" stroke="rgba(255,255,255,0.16)" stroke-dasharray="${4 * k} ${4 * k}"/>`;
+    if (b.to < opts.max) body += `<line x1="0" x2="${W}" y1="${top}" y2="${top}" stroke="currentColor" stroke-opacity="0.16" stroke-dasharray="${4 * k} ${4 * k}"/>`;
     if (b.solid) labels += `<rect x="0" width="${strip}" y="${top}" height="${Math.max(0, bottom - top)}" fill="${b.solid}"/>`;
     if (b.label && bottom - top >= 13 * k) {
       const x = b.solid ? strip + 6 * k : 6 * k;
@@ -209,35 +209,35 @@ function dailyChart(el, opts, onHover) {
     });
     if (cur.length) segs.push(cur);
     return segs.map((pts) =>
-      `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`
+      `<polyline points="${pts.join(" ")}" fill="none" style="stroke:${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`
     ).join("");
   };
   if (opts.range) {
     const top = opts.range.hi.map((v, i) => `${i * 2 + 1},${y(v).toFixed(1)}`);
     const bottom = opts.range.lo.map((v, i) => `${i * 2 + 1},${y(v).toFixed(1)}`).reverse();
-    body += `<polygon points="${top.join(" ")} ${bottom.join(" ")}" fill="rgba(255,255,255,0.18)"/>`;
-    body += line(opts.range.hi, "rgba(255,255,255,0.9)", 2) + line(opts.range.lo, "rgba(255,255,255,0.55)", 2);
+    body += `<polygon points="${top.join(" ")} ${bottom.join(" ")}" fill="currentColor" fill-opacity="0.18"/>`;
+    body += line(opts.range.hi, "rgb(var(--fg) / 0.9)", 2) + line(opts.range.lo, "rgb(var(--fg) / 0.55)", 2);
   } else if (opts.kind === "bars") {
     body += opts.values
       .map((v, i) => `<rect x="${i * 2}" width="2.2" y="${y(v)}" height="${h - y(v)}" fill="${opts.color(v, i)}"/>`)
       .join("");
   } else {
     const pts = opts.values.map((v, i) => `${i * 2 + 1},${y(v).toFixed(1)}`).join(" ");
-    body += `<polygon points="1,${h} ${pts} ${W - 1},${h}" fill="rgba(255,255,255,0.12)"/>`;
-    body += `<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+    body += `<polygon points="1,${h} ${pts} ${W - 1},${h}" fill="currentColor" fill-opacity="0.12"/>`;
+    body += `<polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
   }
   const tx = TODAY * 2 + 1;
   const anchor = TODAY > 330 ? "end" : TODAY < 30 ? "start" : "middle";
   const today =
-    `<line x1="${tx}" x2="${tx}" y1="${14 * k}" y2="${h}" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` +
-    `<circle cx="${tx}" cy="${y(opts.values[TODAY])}" r="${4.5 * k}" fill="#fff" stroke="#1d3d6e" stroke-width="${2 * k}"/>` +
+    `<line x1="${tx}" x2="${tx}" y1="${14 * k}" y2="${h}" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` +
+    `<circle cx="${tx}" cy="${y(opts.values[TODAY])}" r="${4.5 * k}" fill="currentColor" class="dot-ring" stroke-width="${2 * k}"/>` +
     `<text x="${tx}" y="${9 * k}" text-anchor="${anchor}" font-size="${11 * k}" font-weight="600" class="today">Today</text>`;
   const overlay = (opts.overlay || []).map((o) => line(o.values, o.color, o.width)).join("");
   el.innerHTML =
     `<svg viewBox="0 ${-4 * k} ${W} ${h + 26 * k}" role="img" aria-label="${esc(opts.label)}">` +
     monthTicks(h, k, short) + body + overlay + labels + today +
-    `<line class="cursor" x1="0" x2="0" y1="0" y2="${h}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke" visibility="hidden"/>` +
-    `<circle class="dot" r="${5 * k}" fill="#fff" visibility="hidden"/>` +
+    `<line class="cursor" x1="0" x2="0" y1="0" y2="${h}" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" visibility="hidden"/>` +
+    `<circle class="dot" r="${5 * k}" fill="currentColor" visibility="hidden"/>` +
     `</svg>`;
 
   const svg = el.querySelector("svg");
@@ -267,7 +267,7 @@ function dailyChart(el, opts, onHover) {
 }
 
 // ---------- this year so far ----------
-const YEAR_COLOR = "#ff8ad8";
+const YEAR_COLOR = "var(--this-year)";
 // This year's values for one field, converted with conv, when the comparison is on.
 function thisYear(key, conv = (v) => v) {
   if (!compare || !recent?.days?.[key]?.length) return null;
@@ -275,7 +275,7 @@ function thisYear(key, conv = (v) => v) {
 }
 // Overlay lines: a dark outline under the this-year color, so it reads on any background.
 const yearLines = (...series) => series.filter(Boolean).flatMap((values) => [
-  { values, color: "rgba(16,34,66,0.75)", width: 5 },
+  { values, color: "var(--halo)", width: 5 },
   { values, color: YEAR_COLOR, width: 2.5 },
 ]);
 const yearText = (key, i, show) => {
@@ -492,17 +492,17 @@ function spark({ values, lo = null, min, max, colors = null, marker = true }) {
   if (values.length === 12) {
     return `<svg viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">` + values.map((v, i) =>
       `<rect x="${i * 10 + 1}" width="8" y="${y(v)}" height="${Math.max(0.5, 30 - y(v))}" rx="1.5" fill="${colors?.[i] || "#8cc8ff"}"` +
-      `${i === THIS_MONTH ? ` stroke="#fff" stroke-width="1" vector-effect="non-scaling-stroke"` : ""}/>`).join("") + `</svg>`;
+      `${i === THIS_MONTH ? ` stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"` : ""}/>`).join("") + `</svg>`;
   }
   const pts = (arr) => arr.map((v, i) => `${((i / 364) * 120).toFixed(1)},${y(v)}`);
   const top = pts(values);
   const fill = lo ? `${top.join(" ")} ${pts(lo).reverse().join(" ")}` : `0,32 ${top.join(" ")} 120,32`;
   const tx = ((TODAY / 364) * 120).toFixed(1);
   return `<svg viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">` +
-    `<polygon points="${fill}" fill="rgba(255,255,255,0.18)"/>` +
-    `<polyline points="${top.join(" ")}" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
-    (lo ? `<polyline points="${pts(lo).join(" ")}" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : "") +
-    (marker ? `<line x1="${tx}" x2="${tx}" y1="0" y2="32" stroke="#fff" stroke-width="1" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>` : "") +
+    `<polygon points="${fill}" fill="currentColor" fill-opacity="0.18"/>` +
+    `<polyline points="${top.join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
+    (lo ? `<polyline points="${pts(lo).join(" ")}" fill="none" stroke="currentColor" stroke-opacity="0.6" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : "") +
+    (marker ? `<line x1="${tx}" x2="${tx}" y1="0" y2="32" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>` : "") +
     `</svg>`;
 }
 
@@ -865,7 +865,7 @@ function renderAirPollen() {
       const kinds = Object.keys(POLLEN_TYPES).map((k) => [k, Math.max(...ms.map((m) => monthMean(p[k], m)))]).sort((a, b) => b[1] - a[1]);
       const what = kinds[0][1] >= 1.5 ? POLLEN_TYPES[kinds[0][0]] : "Little pollen";
       return `<div class="season" title="${name}: up to ${pollenLevel(v).toLowerCase()}"><span>${name}</span>` +
-        `<strong><i style="background:${kinds[0][1] >= 1.5 ? POLLEN_COLORS[kinds[0][0]] : "rgba(255,255,255,0.4)"}"></i>${pollenLevel(v)}</strong><small>${what}</small></div>`;
+        `<strong><i style="background:${kinds[0][1] >= 1.5 ? POLLEN_COLORS[kinds[0][0]] : "rgb(var(--fg) / 0.4)"}"></i>${pollenLevel(v)}</strong><small>${what}</small></div>`;
     }).join("");
     $("pollenKey").innerHTML = Object.entries(POLLEN_TYPES).map(([k, name]) =>
       `<span class="key"><i style="background:${POLLEN_COLORS[k]}"></i>${name}</span>`).join("");
@@ -1378,7 +1378,7 @@ function go(zip, vs = null) {
 // ---------- Compare two places ----------
 let vsZip = null;
 let vsClimate = null; // climate for vsZip, "loading", or { zip, error }
-const VS_COLOR = "#ffb86b";
+const VS_COLOR = "var(--vs)";
 
 async function loadVs() {
   if (!vsZip) {
@@ -1474,7 +1474,7 @@ function renderVersus() {
     `<div class="vs-actions"><button type="button" class="pill" data-vs-swap>Open ${esc(nameOf(B))}</button>` +
     `<button type="button" class="pill" data-vs-close>Stop comparing</button></div>`;
   const lines = (values) => [
-    { values, color: "rgba(16,34,66,0.75)", width: 5 },
+    { values, color: "var(--halo)", width: 5 },
     { values, color: VS_COLOR, width: 2.5 },
   ];
   const t = (arr) => arr.map((v) => (units === "us" ? fmt.tempF(v) : v));
