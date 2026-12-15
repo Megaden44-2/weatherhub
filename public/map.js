@@ -770,8 +770,10 @@ async function baseStyle() {
     clearTimeout(timer);
     if (!res.ok) throw new Error(res.status);
     const style = await res.json();
-    // Drop the base map's own borders: the state outlines below are drawn crisper on top.
-    style.layers = style.layers.filter((x) => !/boundary/.test(x.id));
+    // Drop the base map's own borders: the state outlines below are drawn crisper on top. The dark
+    // style also draws roads, railways and big gray state and country names over the heat map: drop those too.
+    const drop = theme() === "dark" ? /boundary|^place_state|^place_country|^highway|^road|^railway|^aeroway/ : /boundary/;
+    style.layers = style.layers.filter((x) => !drop.test(x.id));
     return style;
   } catch {
     return { version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": theme() === "dark" ? "#1a1c21" : "#dfe7ef" } }] };
