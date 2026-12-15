@@ -335,6 +335,7 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
     dir: val("windDirection") ?? dir[h],
     cloud: (o ? layersCloud(o.cloudLayers) : null) ?? sky[h],
   };
+  if (cur.gust != null && cur.wind != null) cur.gust = Math.max(cur.gust, cur.wind);
   cur.rh = val("relativeHumidity") ?? rh(cur.temp, cur.dew) ?? humid[h];
   cur.feels = o ? feelsLike(cur.temp, cur.dew, cur.wind) : app[h] ?? cur.temp;
   cur.precip = val("precipitationLastHour") ?? qpf[h] ?? 0;

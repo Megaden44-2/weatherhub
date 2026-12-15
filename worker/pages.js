@@ -102,8 +102,7 @@ export async function asset(env, path) {
   return res.ok ? res.json() : null;
 }
 
-// The stored average year for a city's zip, from KV only. Falls back to the previous data version
-// (ERA5 from Open-Meteo) until the cron has reloaded the city with NOAA data.
+// The stored average year for a city's zip, from KV only (the current data version).
 export async function storedCell(env, zip, lat, lon) {
   if (!env.CLIMATE) return null;
   const key = `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;

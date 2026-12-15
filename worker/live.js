@@ -15,14 +15,14 @@ async function elevationOf(zip, env) {
   return (await res.json())[zip]?.[0] ?? 0;
 }
 
-// Returns { data: { tz, time, current, hours, days, aqi } } or { status } when NWS is down.
-export async function zipLive(zip, lat, lon, env, { air = true } = {}) {
+// Returns { data: { tz, time, current, hours, days, aqi, aqiSource } } or { status } when NWS is down.
+export async function zipLive(zip, lat, lon, env, { air: withAir = true } = {}) {
   try {
-    const [weather, aqi] = await Promise.all([
+    const [weather, air] = await Promise.all([
       elevationOf(zip, env).then((elevation) => nwsLive(zip, lat, lon, elevation, env)),
-      air ? currentAqi(lat, lon, env) : null,
+      withAir ? currentAqi(lat, lon, env) : null,
     ]);
-    return { data: { ...weather, aqi } };
+    return { data: { ...weather, aqi: air?.aqi ?? null, aqiSource: air?.source } };
   } catch (err) {
     if (err instanceof NwsError) return { status: err.status };
     console.error("live", err);

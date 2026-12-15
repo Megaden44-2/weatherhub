@@ -26,7 +26,8 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
 
 7. The leaderboard's cron (`triggers.crons` in `wrangler.jsonc`, every 5 minutes) loads one big city
    per run from the NOAA files, so all 300 cities take about a day. Cities already stored in KV cost
-   almost nothing. Once an hour (the :15 run) it also refreshes the live map from NOAA airport reports. Cron
+   almost nothing. Before that, it rebuilds one leaderboard place left from an older data version per run (or drops
+   it if there's no NOAA data there). Once an hour (the :15 run) it also refreshes the live map from NOAA airport reports. Cron
    logs are under Logs, filtered to "scheduled".
 
 8. Live air quality (optional): get a free key at https://docs.airnowapi.org/ and add it as a
