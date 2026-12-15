@@ -11,7 +11,7 @@ import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretc
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 7;
+const TEMPLATE_VERSION = 8;
 const GRID = 0.25;
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -362,7 +362,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=16">
+<link rel="stylesheet" href="/styles.css?v=18">
 <link rel="stylesheet" href="/city.css?v=1">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
@@ -384,26 +384,25 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v14"/></svg>
         <span>City guides</span>
       </a>
-      <button type="button" id="placesBtn" class="places-btn nav-btn" aria-controls="drawer" aria-expanded="false" aria-label="Places: my places and Top 10">
+      <button type="button" id="placesBtn" class="places-btn nav-btn" aria-controls="drawer" aria-expanded="false" aria-label="Favorites: saved places, Top 10 and settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
-        <span>Places</span><span id="placesCount" class="count" hidden></span>
+        <span>Favorites</span><span id="placesCount" class="count" hidden></span>
       </button>
     </nav>
-    <button type="button" class="theme-btn" aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></button>
   </header>
   <main>
 ${body}
   </main>
   <footer class="foot">
     <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals, and temperatures adjusted for elevation.</p>
-    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a></p>
+    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
   </footer>
 </div>
 <div id="scrim" class="scrim" hidden></div>
-<aside id="drawer" class="drawer" aria-label="Places" aria-hidden="true" inert>
+<aside id="drawer" class="drawer" aria-label="Favorites and settings" aria-hidden="true" inert>
   <div class="drawer-head">
     <div class="tabs" role="tablist">
-      <button type="button" role="tab" id="tabPlaces" aria-controls="panelPlaces" aria-selected="true">My places</button>
+      <button type="button" role="tab" id="tabPlaces" aria-controls="panelPlaces" aria-selected="true">Favorites</button>
       <button type="button" role="tab" id="tabTop" aria-controls="panelTop" aria-selected="false">Top 10</button>
     </div>
     <button type="button" id="drawerClose" class="remove" aria-label="Close">
@@ -429,9 +428,21 @@ ${body}
     <ol id="savedList" class="saved-list"></ol>
     <p id="savedEmpty" class="note">No saved places yet. Look up a place and tap Save to add it here.</p>
   </div>
+  <section class="drawer-settings" aria-label="Settings">
+    <div class="set-row"><span id="themeLbl">Theme</span>
+      <div class="seg" role="group" aria-labelledby="themeLbl">
+        <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
+        <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+    <button type="button" class="set-link feedback-btn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/></svg><span>Send feedback or report a bug</span>
+    </button>
+  </section>
 </aside>
 <script type="module" src="/guide.js?v=3"></script>
-<script src="/theme.js?v=2" defer></script>
+<script src="/theme.js?v=3" defer></script>
+<script src="/feedback.js?v=1" defer></script>
 </body>
 </html>`;
 }

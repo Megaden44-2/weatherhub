@@ -63,16 +63,6 @@
 
 * { box-sizing: border-box; }
 .dot-ring { stroke: var(--card); }
-/* Moon/sun button in the header (public/theme.js): shows the moon in light, the sun in dark. */
-.theme-btn, .help-btn {
-  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
-  border-radius: 22px; border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint))); background: rgb(var(--fg) / calc(0.13 * var(--tint)));
-  color: var(--text); cursor: pointer;
-}
-.theme-btn:hover, .help-btn:hover { background: rgb(var(--fg) / calc(0.2 * var(--tint))); }
-.theme-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.theme-btn .sun, [data-theme="dark"] .theme-btn .moon { display: none; }
-[data-theme="dark"] .theme-btn .sun { display: inline; }
 /* Light theme: deepen the chart colors (they're tuned for dark) so they pop on white. */
 .brand-ring, .card svg:not(.wx):not(.mini-more), .card [style*="background"], .card .key i, .mchart, .score-pill { filter: var(--viz); }
 [hidden] { display: none !important; }
@@ -127,12 +117,12 @@ a:hover { color: var(--muted); }
 .suggest .suggest-st { font-size: 13px; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .suggest li.suggest-none { color: var(--muted); cursor: default; }
 .suggest li.suggest-none:hover { background: none; }
-.units { display: flex; background: rgb(var(--fg) / calc(0.13 * var(--tint))); border-radius: 22px; padding: 3px; }
-.units button {
-  min-width: 48px; height: 38px; border: none; border-radius: 19px; background: none; color: var(--text);
+.units, .seg { display: flex; background: rgb(var(--fg) / calc(0.13 * var(--tint))); border-radius: 20px; padding: 3px; }
+.units button, .seg button {
+  min-width: 64px; height: 34px; border: none; border-radius: 17px; background: none; color: var(--text);
   font: 600 15px Inter, sans-serif; cursor: pointer;
 }
-.units button[aria-pressed="true"] { background: var(--text); color: var(--inv-text); }
+.units button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--text); color: var(--inv-text); }
 
 .welcome { text-align: center; padding: 64px 0; }
 .welcome h1 { font-size: 40px; font-weight: 500; margin: 0 0 12px; }
@@ -333,32 +323,27 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
   .hero-score { font-size: 72px; }
   .welcome h1 { font-size: 30px; }
 }
-/* Narrower screens (the full header needs about 1,150px): brand, nav, theme and units on the first row, the zip search on its own row below. */
+/* Narrower screens: brand and nav on the first row, the zip search on its own row below. */
 @media (max-width: 1180px) {
   .top { column-gap: 8px; }
   .brand { order: 1; }
   .site-nav { order: 2; gap: 6px; }
-  .theme-btn { order: 2; }
-  .units { order: 3; }
   .search { order: 4; flex: 1 1 100%; min-width: 0; }
   .search input { flex: 1; width: auto; min-width: 0; }
 }
-/* Phones: the nav keeps its icons and drops its words; units move down beside the search. */
+/* Phones: the nav keeps its icons and drops its words. */
 @media (max-width: 600px) {
   .nav-btn span:not(.count) { display: none; }
   .nav-btn { padding: 0 11px; min-width: 44px; justify-content: center; gap: 6px; }
   .search { order: 3; flex: 1 1 220px; }
-  .units { order: 4; }
 }
 @media (max-width: 520px) {
   .page { padding: 18px 14px 40px; gap: 18px; }
   .card { padding: 16px; border-radius: 18px; }
   .why-row { grid-template-columns: minmax(0, 1fr) 64px 62px; gap: 10px; }
   .nav-btn { padding: 0 10px; min-width: 40px; height: 40px; }
-  .theme-btn, .help-btn { width: 40px; height: 40px; }
   .brand { font-size: 19px; gap: 7px; }
   .brand-ring { width: 26px; height: 26px; }
-  .units button { min-width: 40px; height: 34px; }
   .today-list dd { font-size: 15px; }
   .month-bars { gap: 3px; }
   .month-bars > div { font-size: 10px; }
@@ -412,6 +397,31 @@ a.pill { text-decoration: none; }
 .ideal legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
 .ideal label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); }
 .ideal input { width: 80px; }
+
+/* Settings at the bottom of the Favorites sidebar: units, theme, the tour and feedback. */
+.drawer-settings {
+  margin-top: auto; padding-top: 14px; border-top: 1px solid var(--card-line); display: flex; flex-direction: column; gap: 4px;
+}
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font: 500 15px Inter, sans-serif; }
+.set-link {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 4px; border: none; border-radius: 12px;
+  background: none; color: var(--text); font: 500 15px Inter, sans-serif; text-align: left; cursor: pointer;
+}
+.set-link:hover { background: rgb(var(--fg) / calc(0.08 * var(--tint))); }
+.set-link svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Feedback dialog (public/feedback.js) */
+.fb-step { display: flex; flex-direction: column; gap: 6px; }
+.fb-kind { align-self: flex-start; margin: 8px 0 2px; flex-wrap: wrap; }
+.fb-kind button { min-width: 0; padding: 0 14px; }
+.dlg textarea {
+  min-height: 120px; resize: vertical; border-radius: 12px; border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint)));
+  background: var(--field); color: var(--text); padding: 10px 12px; font: 400 16px/1.45 Inter, sans-serif;
+}
+.dlg textarea:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.fb-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.fb-ctx { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.fb-thanks { margin: 8px 0 0; font-size: 17px; }
 
 /* drawer tabs and top 10 */
 .tabs { display: flex; background: rgb(var(--fg) / calc(0.12 * var(--tint))); border-radius: 20px; padding: 3px; }
@@ -626,9 +636,6 @@ a.pill { text-decoration: none; }
 }
 
 /* "?" button in the header (public/tour.js), styled like the theme button. */
-.help-btn { font: 600 17px/1 Inter, system-ui, sans-serif; }
-@media (max-width: 1180px) { .help-btn { order: 2; } }
-@media (max-width: 600px) { .help-btn { order: 5; } }
 /* First-visit tour (public/tour.js): a ring around one part of the page whose shadow dims the rest, and a bubble. */
 .tour { position: fixed; inset: 0; z-index: 100; }
 .tour-ring {
