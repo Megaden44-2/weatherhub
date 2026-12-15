@@ -64,12 +64,12 @@
 * { box-sizing: border-box; }
 .dot-ring { stroke: var(--card); }
 /* Moon/sun button in the header (public/theme.js): shows the moon in light, the sun in dark. */
-.theme-btn {
+.theme-btn, .help-btn {
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
   border-radius: 22px; border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint))); background: rgb(var(--fg) / calc(0.13 * var(--tint)));
   color: var(--text); cursor: pointer;
 }
-.theme-btn:hover { background: rgb(var(--fg) / calc(0.2 * var(--tint))); }
+.theme-btn:hover, .help-btn:hover { background: rgb(var(--fg) / calc(0.2 * var(--tint))); }
 .theme-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .theme-btn .sun, [data-theme="dark"] .theme-btn .moon { display: none; }
 [data-theme="dark"] .theme-btn .sun { display: inline; }
@@ -355,7 +355,7 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
   .card { padding: 16px; border-radius: 18px; }
   .why-row { grid-template-columns: minmax(0, 1fr) 64px 62px; gap: 10px; }
   .nav-btn { padding: 0 10px; min-width: 40px; height: 40px; }
-  .theme-btn { width: 40px; height: 40px; }
+  .theme-btn, .help-btn { width: 40px; height: 40px; }
   .brand { font-size: 19px; gap: 7px; }
   .brand-ring { width: 26px; height: 26px; }
   .units button { min-width: 40px; height: 34px; }
@@ -624,3 +624,35 @@ a.pill { text-decoration: none; }
 @media (max-width: 520px) {
   .week li { grid-template-columns: 46px 36px 32px minmax(40px, 1fr) 32px 36px; gap: 6px; font-size: 14px; }
 }
+
+/* "?" button in the header (public/tour.js), styled like the theme button. */
+.help-btn { font: 600 17px/1 Inter, system-ui, sans-serif; }
+@media (max-width: 1180px) { .help-btn { order: 2; } }
+@media (max-width: 600px) { .help-btn { order: 5; } }
+/* First-visit tour (public/tour.js): a ring around one part of the page whose shadow dims the rest, and a bubble. */
+.tour { position: fixed; inset: 0; z-index: 100; }
+.tour-ring {
+  position: fixed; pointer-events: none; border: 2px solid #7fe3a5;
+  box-shadow: 0 0 0 9999px rgb(var(--shade) / 0.55); transition: left .3s, top .3s, width .3s, height .3s, border-radius .3s;
+}
+.tour-center { background: rgb(var(--shade) / 0.55); }
+.tour-box {
+  position: fixed; width: min(340px, calc(100vw - 24px)); padding: 18px 18px 14px; border-radius: 20px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--card-line);
+  box-shadow: 0 12px 40px rgb(var(--shade) / 0.35); outline: none;
+}
+.tour-center .tour-box { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.tour-box.docked { left: 12px !important; right: 12px; bottom: 12px; top: auto !important; width: auto; max-width: 420px; margin: 0 auto; }
+.tour-step { margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tour-box h2 { margin: 0 0 6px; font-size: 19px; font-weight: 700; }
+.tour-box #tourText { margin: 0 0 16px; font-size: 15px; line-height: 1.45; color: var(--muted); }
+.tour-actions { display: flex; align-items: center; gap: 8px; }
+.tour-actions .pill { min-height: 38px; padding: 0 16px; }
+.tour-skip { margin-right: auto; padding: 8px 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.tour-skip:hover { color: var(--text); }
+.tour-dots { display: flex; gap: 4px; margin-right: auto; }
+.tour-skip:not([hidden]) + .tour-dots { margin-right: 4px; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 3px; background: rgb(var(--fg) / 0.2); }
+.tour-dots i.on { width: 16px; background: var(--great); }
+@media (max-width: 400px) { .tour-dots { display: none; } }
+@media (prefers-reduced-motion: reduce) { .tour-ring { transition: none; } }

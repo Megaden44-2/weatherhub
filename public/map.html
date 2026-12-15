@@ -18,8 +18,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=16">
-<link rel="stylesheet" href="map.css?v=7">
+<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="map.css?v=8">
 </head>
 <body class="map-page">
 <header class="top map-top">
@@ -43,7 +43,8 @@
       <span>Places</span><span id="placesCount" class="count" hidden></span>
     </button>
   </nav>
-  <button type="button" class="theme-btn" aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></button>
+  <button type="button" class="help-btn" aria-label="Show me around">?</button>
+    <button type="button" class="theme-btn" aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></button>
   <div class="units" role="group" aria-label="Units">
     <button type="button" data-units="us" aria-pressed="true">°F</button>
     <button type="button" data-units="metric" aria-pressed="false">°C</button>
@@ -116,5 +117,6 @@
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
 <script type="module" src="map.js?v=9"></script>
 <script src="theme.js?v=2" defer></script>
+<script src="tour.js?v=1" defer></script>
 </body>
 </html>
