@@ -214,3 +214,45 @@ test("/api/where answers the visitor's zip from Cloudflare's location, never cac
   assert.equal(await ask({ country: "US" }), null);
   assert.equal(await ask(null), null);
 });
+
+test("/api/now answers live weather for a zip, with the air quality, and caches it", async () => {
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes("air-quality")) return new Response(JSON.stringify({ current: { us_aqi: 31 } }), { status: 200 });
+    return new Response(JSON.stringify({
+      timezone: "America/Los_Angeles",
+      current: { time: "2026-12-14T18:30", temperature_2m: 7.2, weather_code: 61, is_day: 0 },
+      hourly: { time: ["2026-12-14T18:00"], temperature_2m: [7], precipitation_probability: [60], weather_code: [61], is_day: [0] },
+      daily: { time: ["2026-12-14"], temperature_2m_max: [9], temperature_2m_min: [4], precipitation_probability_max: [85] },
+    }), { status: 200 });
+  };
+  const res = await worker.fetch(new Request("https://weather.megaden.cc/api/now?zip=98121"), env, ctx);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.place.city, "Seattle");
+  assert.equal(body.current.temp, 7.2);
+  assert.equal(body.current.code, 61);
+  assert.deepEqual(body.days.hi, [9]);
+  assert.deepEqual(body.hours.pop, [60]);
+  assert.equal(body.aqi, 31);
+  assert.match(calls[0], /forecast_days=7/);
+  await Promise.all(waits);
+  await worker.fetch(new Request("https://weather.megaden.cc/api/now?zip=98121"), env, ctx);
+  assert.equal(calls.length, 2, "second request comes from the cache");
+});
+
+test("/api/now still answers when air quality fails, and says when the forecast is down", async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("air-quality")) throw new Error("down");
+    return new Response(JSON.stringify({ current: { temperature_2m: 1 }, hourly: {}, daily: {} }), { status: 200 });
+  };
+  let res = await worker.fetch(new Request("https://weather.megaden.cc/api/now?zip=98121"), env, ctx);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).aqi, null);
+  cached = new Map();
+  globalThis.fetch = async () => new Response("busy", { status: 429 });
+  res = await worker.fetch(new Request("https://weather.megaden.cc/api/now?zip=98121"), env, ctx);
+  assert.equal(res.status, 503);
+  assert.match((await res.json()).error, /busy/);
+});

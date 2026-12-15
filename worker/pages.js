@@ -10,6 +10,8 @@ import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretc
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
+// Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
+const TEMPLATE_VERSION = 2;
 const GRID = 0.25;
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -50,7 +52,7 @@ export async function pages(request, url, env, ctx) {
 }
 
 async function cached(request, ctx, build) {
-  const key = new Request(new URL(request.url).toString().split("?")[0] + `?v=${VERSION}`);
+  const key = new Request(new URL(request.url).toString().split("?")[0] + `?v=${VERSION}.${TEMPLATE_VERSION}`);
   const hit = await caches.default.match(key);
   if (hit) return hit;
   const res = await build();
@@ -358,7 +360,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=11">
+<link rel="stylesheet" href="/styles.css?v=12">
 <link rel="stylesheet" href="/city.css?v=1">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
@@ -368,22 +370,22 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
     <a class="brand" href="/">WeatherHub</a>
     <form class="search" action="/" method="get">
       <label for="zip" class="sr-only">US zip code</label>
-      <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Zip code" required>
-      <button type="submit">Show year</button>
+      <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Enter a zip code" required>
+      <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button>
     </form>
     <nav class="site-nav" aria-label="Site">
-      <a href="/map" class="places-btn nav-btn">
+      <a href="/map" class="places-btn nav-btn" aria-label="Map">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>
         <span>Map</span>
       </a>
-      <a href="/weather" class="places-btn nav-btn" aria-current="page">
+      <a href="/weather" class="places-btn nav-btn" aria-label="City guides" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v14"/></svg>
         <span>City guides</span>
       </a>
-      <a href="/#places" class="places-btn nav-btn">
+      <button type="button" id="placesBtn" class="places-btn nav-btn" aria-controls="drawer" aria-expanded="false" aria-label="Places: my places and Top 10">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
-        <span>Places</span>
-      </a>
+        <span>Places</span><span id="placesCount" class="count" hidden></span>
+      </button>
     </nav>
   </header>
   <main>
@@ -394,6 +396,38 @@ ${body}
     <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a></p>
   </footer>
 </div>
+<div id="scrim" class="scrim" hidden></div>
+<aside id="drawer" class="drawer" aria-label="Places" aria-hidden="true" inert>
+  <div class="drawer-head">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabPlaces" aria-controls="panelPlaces" aria-selected="true">My places</button>
+      <button type="button" role="tab" id="tabTop" aria-controls="panelTop" aria-selected="false">Top 10</button>
+    </div>
+    <button type="button" id="drawerClose" class="remove" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div id="panelTop" role="tabpanel" aria-labelledby="tabTop" class="panel" hidden>
+    <p id="topHint" class="summary"></p>
+    <ol id="topList" class="saved-list"></ol>
+  </div>
+  <div id="panelPlaces" role="tabpanel" aria-labelledby="tabPlaces" class="panel">
+  <div id="account" class="account" hidden>
+    <p id="accountText">Sign in to keep your places and score settings on every device.</p>
+    <div class="account-actions">
+      <a id="accountBtn" class="pill solid" href="/#signin">Sign in</a>
+      <a id="signupBtn" class="pill" href="/#signup">Create account</a>
+    </div>
+  </div>
+    <a class="pill wide" href="/#personalize">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="prefsSummary">Personalize your score</span>
+    </a>
+    <p id="savedHint" class="summary"></p>
+    <ol id="savedList" class="saved-list"></ol>
+    <p id="savedEmpty" class="note">No saved places yet. Look up a zip code and tap Save to add it here.</p>
+  </div>
+</aside>
+<script type="module" src="/guide.js?v=1"></script>
 </body>
 </html>`;
 }
@@ -401,6 +435,7 @@ ${body}
 function html(text, maxAge = PAGE_SECONDS, status = 200) {
   return new Response(text, {
     status,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${maxAge}` },
+    // The edge keeps a page for maxAge (s-maxage); browsers check back after 5 minutes.
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${Math.min(maxAge, 300)}, s-maxage=${maxAge}` },
   });
 }
