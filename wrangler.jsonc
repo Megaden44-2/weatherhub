@@ -32,5 +32,8 @@
     { "pattern": "fairweather.megaden.cc", "custom_domain": true },
     { "pattern": "weather.megaden.cc", "custom_domain": true }
   ],
+  // Plain settings (not secrets). ADSENSE_CLIENT is the AdSense publisher ID: it turns on /ads.txt and
+  // the site-verification meta tag only. Ads stay off until ADS_ENABLED is "true" (worker/ads.js).
+  "vars": { "ADSENSE_CLIENT": "ca-pub-2915587520277011" },
   "observability": { "enabled": true }
 }
