@@ -3,6 +3,7 @@ import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=2";
+import "./embed-ui.js?v=1"; // "Embed" button next to Save and Compare
 
 // Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
 // The API returns metric values; everything shown is converted here for the °F/°C toggle.
@@ -1168,9 +1169,14 @@ function renderVisit(months, best) {
     `<span>${MONTHS[i].slice(0, 3)}</span><b>${m.score}</b></div>`).join("");
   const link = $("visitLink");
   link.hidden = true;
+  // The embed widget for this zip; its link points at the city's guide once we know there is one.
+  const embed = $("embedBtn").dataset;
+  Object.assign(embed, { zip: c.zip, city: c.place.city || "", state: c.place.state || "" });
+  delete embed.guide;
   if (!c.place.city) return;
   const show = () => {
     if (climate !== c || !(guides instanceof Set) || !guides.has(`${c.place.city}|${c.place.state}`)) return;
+    embed.guide = cityPath(c.place.city, c.place.state);
     link.href = cityPath(c.place.city, c.place.state);
     link.textContent = `${c.place.city} travel weather guide, month by month →`;
     link.hidden = false;

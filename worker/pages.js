@@ -11,12 +11,13 @@ import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.j
 import { MONTH_SLUGS, cityRanks, cityRanksCard, monthPage, monthPaths, rankingPage, rankingPaths, rankingsIndex, statePage } from "./rankings.js";
 import { INFO_PAGES } from "./info.js";
 import { adsOn } from "./ads.js";
+import { EMBED_VERSION, embedMissing, embedOptions, embedPage, embedResponse } from "./embed.js";
 import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 15;
+const TEMPLATE_VERSION = 16;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -49,6 +50,11 @@ export async function pages(request, url, env, ctx) {
   if (INFO_PAGES[path]) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     return cached(request, ctx, () => infoPage(url, env, path), adsOn(env) ? "ads" : "");
+  }
+  if (path.startsWith("/embed/")) return embed(request, url, env, ctx);
+  if (path === "/embed") {
+    if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+    return cached(request, ctx, () => embedIndex(url, env));
   }
   const section = ["/weather", "/compare", "/rankings", "/where-to-go"].find((s) => path.toLowerCase() === s || path.toLowerCase().startsWith(`${s}/`));
   if (!section) return null;
@@ -136,6 +142,91 @@ export async function loadedCities(env) {
   // Rows stored before a city was renamed in cities.json ("Louisville/Jefferson County metro government").
   return results.filter((r) => r.city && STATES[r.state]).map((r) => ({
     ...r, city: r.city.split("/")[0], summary: r.summary ? JSON.parse(r.summary) : null,
+  }));
+}
+
+// ---------- embeddable widget (worker/embed.js) ----------
+async function embed(request, url, env, ctx) {
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+  const opts = embedOptions(url);
+  const variant = `.e${EMBED_VERSION}.${opts.units}.${opts.theme}.${opts.size}`;
+  return cached(request, ctx, async () => {
+    const cities = (await asset(env, "/data/cities.json")) || [];
+    let zip, name, guide;
+    const p = url.pathname.toLowerCase().replace(/\/+$/, "");
+    const z = p.match(/^\/embed\/zip\/(\d{5})$/);
+    const c = p.match(/^\/embed\/([a-z]{2})\/([a-z0-9-]+)$/);
+    if (z) {
+      zip = z[1];
+    } else if (c) {
+      const entry = cities.find(([, city, st]) => st === c[1].toUpperCase() && slug(city) === c[2]);
+      if (entry) zip = entry[0];
+    }
+    if (!zip) return embedResponse(embedMissing(url.origin, null, opts), 404);
+    const place = (await asset(env, `/data/zips/${zip.slice(0, 3)}.json`))?.[zip];
+    if (!place) return embedResponse(embedMissing(url.origin, null, opts), 404);
+    const entry = cities.find(([cz]) => cz === zip);
+    if (entry) {
+      name = `${entry[1]}, ${entry[2]}`;
+      guide = cityPath(entry[1], entry[2]);
+    } else {
+      name = place[2] ? `${place[2]}, ${place[3]} ${zip}` : `Zip ${zip}`;
+      guide = `/?zip=${zip}`;
+    }
+    const cell = await storedCell(env, zip, place[0], place[1]);
+    if (!cell) return embedResponse(embedMissing(url.origin, { name, zip, guide }, opts), 404);
+    return embedResponse(embedPage(url.origin, { name, zip, guide }, cell, opts));
+  }, variant);
+}
+
+// The /embed page: what the free widget is, and a picker with preview and paste code.
+async function embedIndex(url, env) {
+  const [loaded, cities] = await Promise.all([loadedCities(env), asset(env, "/data/cities.json")]);
+  const ready = new Set(loaded.map((c) => `${c.city}|${c.state}`));
+  // Biggest cities first in the picker's default, alphabetical in the list.
+  const first = (cities || []).find(([, city, st]) => ready.has(`${city.split("/")[0]}|${st}`));
+  const pick = first ? { city: first[1].split("/")[0], state: first[2] } : null;
+  const options = loaded.slice().sort((a, b) => a.city.localeCompare(b.city) || a.state.localeCompare(b.state))
+    .map((c) => `<option value="${c.state}|${esc(c.city)}"${pick && c.city === pick.city && c.state === pick.state ? " selected" : ""}>${esc(c.city)}, ${c.state}</option>`).join("");
+  const faq = [
+    ["Is it free?", "Yes. Use it on as many pages as you like, on any site, personal or commercial. We only ask that you keep the small link under the widget."],
+    ["Does it track my readers?", "No. The widget has no ads, cookies or scripts, and loads nothing from anyone else."],
+    ["Will it stay up to date?", "Yes. It shows the latest 10-year averages, and updates on its own when we refresh the data."],
+    ["Does it work on phones?", "Yes. It shrinks to fit narrow screens. The compact size suits sidebars."],
+    ["Can I embed a place that isn't listed?", "Yes. Look up any US zip code on Fairweather and tap Embed next to Save."],
+  ];
+  const body = `
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › Weather widget</nav>
+<section class="hero">
+  <h1>Free climate widget for your site</h1>
+  <p class="intro">Show readers when the weather is nicest in any US city: a year-round score, each month's score, and average highs and lows. Made for travel blogs, moving guides and real estate listings. Pick a city, choose a style, and paste the code.</p>
+</section>
+${pick ? `<section class="card span4 embed-card">
+  <label class="label" for="embedCity">City</label>
+  <select id="embedCity" class="embed-select">${options}</select>
+  <div id="embedPanel"></div>
+</section>
+<script type="module">
+import { mountEmbed } from "/embed-ui.js?v=1";
+const sel = document.getElementById("embedCity");
+const place = () => { const [state, city] = sel.value.split("|"); return { city, state }; };
+const panel = mountEmbed(document.getElementById("embedPanel"), place());
+sel.addEventListener("change", () => panel.setPlace(place()));
+</script>` : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}
+<section class="card faq embed-card">
+  <h2 class="label">Questions</h2>
+  ${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("\n  ")}
+</section>`;
+  return html(page({
+    title: "Free Weather Widget for Your Website: Climate by Month | Fairweather",
+    description: "A free, ad-free climate widget for travel and real estate sites: the nicest months, monthly scores and average highs and lows for any US city. Copy and paste.",
+    canonical: `${url.origin}/embed`,
+    ld: [{
+      "@context": "https://schema.org", "@type": "FAQPage",
+      mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+    }],
+    body,
+    nav: null,
   }));
 }
 
@@ -229,6 +320,7 @@ async function cityPage(url, env, state, citySlug) {
   <div class="hero-label">Year-round nice weather score · ${band(avg)}</div>
   <div class="hero-best">Nicest ${esc(stretchText(cell.best))}</div>
   <a class="cta" href="/?zip=${zip}">Open the interactive year for ${esc(city)} →</a>
+  <button type="button" class="pill embed-btn" data-embed data-city="${esc(city)}" data-state="${state}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span>Embed on your site</span></button>
 </section>
 
 <div class="grid">
@@ -376,6 +468,7 @@ async function sitemap(url, env) {
     `<url><loc>${url.origin}/map</loc></url>`,
     `<url><loc>${url.origin}/weather</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`,
     `<url><loc>${url.origin}/about</loc></url>`,
+    `<url><loc>${url.origin}/embed</loc></url>`,
     ...loaded.map((c) => `<url><loc>${url.origin}${cityPath(c.city, c.state)}</loc>${c.updated ? `<lastmod>${day(c.updated)}</lastmod>` : ""}</url>`),
     ...[...rankingPaths(loaded), ...monthPaths(loaded)].map((p) => `<url><loc>${url.origin}${p}</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`),
     ...(pairs.size ? [`<url><loc>${url.origin}/compare</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`] : []),
@@ -432,8 +525,8 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=20">
-<link rel="stylesheet" href="/city.css?v=5">
+<link rel="stylesheet" href="/styles.css?v=21">
+<link rel="stylesheet" href="/city.css?v=6">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
 <body class="guide">
@@ -465,7 +558,7 @@ ${body}
   </main>
   <footer class="foot">
     <p>Averages of 10 years of daily records from the nearest NOAA airport weather stations, with temperatures adjusted to the zip code's own NOAA normals, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals. Cloud cover from ERA5.</p>
-    <p>Weather history from NOAA · Cloud cover: contains modified Copernicus Climate Change Service information (ERA5) · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="/rankings">Rankings</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
+    <p>Weather history from NOAA · Cloud cover: contains modified Copernicus Climate Change Service information (ERA5) · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="/rankings">Rankings</a> · <a href="/embed">Free weather widget</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
     <p class="foot-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
@@ -513,7 +606,7 @@ ${body}
     <p class="set-legal"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </section>
 </aside>
-<script type="module" src="/guide.js?v=3"></script>
+<script type="module" src="/guide.js?v=4"></script>
 <script src="/theme.js?v=4" defer></script>
 <script src="/feedback.js?v=1" defer></script>
 <script src="/ads.js?v=1" defer></script>
