@@ -397,7 +397,6 @@ async function draw() {
   if (pin) updatePin();
   if (m === LIVE) renderLegend();
   updateStars();
-  renderCities();
 }
 
 // Heat goes under the outlines and the place names, over everything else.
@@ -678,7 +677,7 @@ function renderLegend() {
     `<div class="map-legend-ticks${l.ticks ? " words" : ""}">${ticks}</div>` +
     (l.id === "score" && personal ? `<div class="map-legend-note">Using your score settings · <a href="/#personalize">Edit</a></div>` : "") +
     (m === LIVE
-      ? `<div class="map-legend-note">Current conditions at ${liveData?.points.length || "the"} biggest cities, blended between them</div>`
+      ? `<div class="map-legend-note">Live weather blended from the ${liveData?.points.length || ""} biggest cities</div>`
       : l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
 }
 
@@ -706,52 +705,6 @@ function setLive(on) {
   setUrl();
   if (live) showLoading("Loading live weather…");
   draw().catch(() => showLoading("Couldn't load live weather. Please try again in a minute."));
-  if (!live) renderCities();
-}
-
-// Big cities' live values as chips, more of them as you zoom in.
-let cityMarkers = [];
-function renderCities() {
-  cityMarkers.forEach((c) => c.marker.remove());
-  cityMarkers = [];
-  if (!live || !liveData || !map) return;
-  const saved = new Set(stars.map((s) => s.zip));
-  const l = layer;
-  liveData.points.forEach((p, rank) => {
-    if (saved.has(p.zip)) return;
-    const v = pointValue(p, l);
-    const el = document.createElement("button");
-    el.type = "button";
-    el.className = "star city";
-    el.title = `${p.city}, ${p.state}`;
-    el.innerHTML = `<span class="star-v"></span><span class="star-n">${esc(shortCity(p.city))}</span>`;
-    const badge = el.firstChild;
-    badge.textContent = v == null ? "–" : shortValue(l, v, false);
-    badge.style.setProperty("--c", v == null ? "#c9d3e0" : `rgb(${colorAt(l.stops, l.toUS(v)).join(",")})`);
-    el.setAttribute("aria-label", `${p.city}, ${p.state}: ${v == null ? "no data" : l.text(v, false)} now`);
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      dropPin({ lng: p.lon, lat: p.lat });
-    });
-    const marker = new maplibregl.Marker({ element: el, anchor: "left", offset: [-4, 0] }).setLngLat([p.lon, p.lat]).addTo(map);
-    cityMarkers.push({ marker, el, rank });
-  });
-  showCitiesForZoom();
-}
-const shortCity = (name) => name.split("/")[0].replace(/ (metro|consolidated|unified) .*$/i, "").replace(/-.*$/, "");
-
-// Shows as many city chips as fit without overlapping, biggest cities first, around your saved places.
-function showCitiesForZoom() {
-  if (!map || !cityMarkers.length) return;
-  const taken = stars.map((st) => st.el.getBoundingClientRect()).filter((r) => r.width);
-  const pad = 3;
-  for (const c of cityMarkers) {
-    c.el.hidden = false;
-    const r = c.el.getBoundingClientRect();
-    const hit = taken.some((t) => r.left < t.right + pad && r.right > t.left - pad && r.top < t.bottom + pad && r.bottom > t.top - pad);
-    if (hit) c.el.hidden = true;
-    else taken.push(r);
-  }
 }
 
 function setLayer(id) {
@@ -792,7 +745,6 @@ function setUnits(u) {
   renderLegend();
   if (pin) updatePin();
   updateStars();
-  renderCities();
 }
 
 function showLoading(text) {
@@ -863,7 +815,6 @@ async function init() {
     await draw().catch(() => live && showLoading("Couldn't load live weather. Please try again in a minute."));
     renderStars();
   });
-  map.on("moveend", showCitiesForZoom);
   map.on("mousemove", hover);
   map.on("mouseout", () => ($("tip").hidden = true));
   map.on("click", (e) => {

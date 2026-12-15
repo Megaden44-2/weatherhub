@@ -15,8 +15,6 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 .map-view { display: flex; margin: 0 0 10px; }
 .map-view button { flex: 1; justify-content: center; height: 32px; font-size: 13.5px; }
 .months[hidden] { display: none; }
-.star.city { background: rgba(22, 44, 82, 0.78); border-color: rgba(255, 255, 255, 0.7); }
-.star.city[hidden] { display: none; }
 .layers { display: flex; flex-wrap: wrap; gap: 6px; }
 .layers button, .month-list button, .regions button {
   height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.22); background: none;
