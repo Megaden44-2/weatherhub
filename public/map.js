@@ -11,7 +11,9 @@ const $ = (id) => document.getElementById(id);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+// OpenFreeMap base maps, one for each site theme (public/theme.js).
+const STYLE_URLS = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
+const theme = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 const VIEWS = {
   conus: [[-124.7, 24.5], [-66.9, 49.4]],
   ak: [[-168, 54.5], [-130, 71.4]],
@@ -760,11 +762,11 @@ const viewPadding = () =>
   innerWidth < 760 ? { top: 50, bottom: 175, left: 4, right: 4 } : { top: 70, bottom: 90, left: 340, right: 30 };
 
 async function baseStyle() {
-  // OpenFreeMap's light style (free, no key). If it can't load, a plain background still works.
+  // OpenFreeMap's light or dark style (free, no key). If it can't load, a plain background still works.
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 6000);
-    const res = await fetch(STYLE_URL, { signal: ctrl.signal });
+    const res = await fetch(STYLE_URLS[theme()], { signal: ctrl.signal });
     clearTimeout(timer);
     if (!res.ok) throw new Error(res.status);
     const style = await res.json();
@@ -772,9 +774,31 @@ async function baseStyle() {
     style.layers = style.layers.filter((x) => !/boundary/.test(x.id));
     return style;
   } catch {
-    return { version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#dfe7ef" } }] };
+    return { version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": theme() === "dark" ? "#1a1c21" : "#dfe7ef" } }] };
   }
 }
+
+// Our own layers: the heat map images and the state outlines. Everything else comes from the base map.
+const ours = (id) => id === "states" || id === "state-lines" || id.startsWith("heat-");
+
+// Theme switched: swap the base map under our layers, keeping them and their order.
+window.addEventListener("themechange", async () => {
+  if (!map) return;
+  const next = await baseStyle();
+  map.setStyle(next, {
+    diff: false,
+    transformStyle: (prev, style) => {
+      if (!prev) return style;
+      const sources = { ...style.sources };
+      for (const [id, src] of Object.entries(prev.sources)) if (ours(id)) sources[id] = src;
+      const mine = prev.layers.filter((l) => ours(l.id));
+      const layers = [...style.layers];
+      const at = layers.findIndex((l) => l.type === "symbol");
+      layers.splice(at < 0 ? layers.length : at, 0, ...mine);
+      return { ...style, sources, layers };
+    },
+  });
+});
 
 async function init() {
   setUnits(units);

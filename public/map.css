@@ -93,7 +93,11 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 
 .maplibregl-ctrl-bottom-right { margin-bottom: 70px; }
 .maplibregl-ctrl-attrib.maplibregl-compact { background: var(--glass); }
-.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib a { color: var(--muted); }
+.maplibregl-ctrl.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib-inner, .maplibregl-ctrl-attrib a { color: var(--muted); }
+/* MapLibre's own controls are drawn for a light map; match them to the dark theme. */
+[data-theme="dark"] .maplibregl-ctrl-group { background: var(--panel); box-shadow: 0 0 0 1px var(--card-line); }
+[data-theme="dark"] .maplibregl-ctrl-group button + button { border-top-color: var(--card-line); }
+[data-theme="dark"] .maplibregl-ctrl-icon, [data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
 
 /* Phones: layers scroll in one row at the top, legend and months stack at the bottom. */
 @media (max-width: 760px) {

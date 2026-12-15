@@ -28,6 +28,7 @@
   --halo: rgba(255, 255, 255, 0.9);  /* outline under overlay lines */
   --vs: #e07a1f;
   --viz: saturate(1.45) brightness(0.86);  /* deepens the pastel chart colors so they pop on white */
+  --scrim: 0.25;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -57,6 +58,7 @@
   --halo: rgba(0, 0, 0, 0.6);
   --vs: #ffb86b;
   --viz: none;
+  --scrim: 0.5;
 }
 
 * { box-sizing: border-box; }
@@ -215,6 +217,10 @@ a:hover { color: var(--muted); }
 }
 .month-bars > .current .bar { background: var(--text); }
 .month-bars > .current { font-weight: 700; }
+/* Light theme: a solid ink bar reads as a hole, so keep the data color and ring it instead. */
+[data-theme="light"] .month-bars > .current .bar:not(.this-year):not(.snow),
+[data-theme="light"] .month-bars > .current .pair .bar:not(.this-year):not(.snow) { background: var(--rain-bar); box-shadow: 0 0 0 2px var(--text); }
+[data-theme="light"] .month-bars > .current .bar.snow { background: var(--snow); box-shadow: 0 0 0 2px var(--text); }
 
 .saved-list { list-style: none; margin: 0; padding: 0; }
 .saved-row {
@@ -256,7 +262,7 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
 }
 
 /* My places drawer */
-.scrim { position: fixed; inset: 0; background: rgb(var(--shade) / 0.45); z-index: 10; }
+.scrim { position: fixed; inset: 0; background: rgb(var(--shade) / var(--scrim)); z-index: 10; }
 .drawer {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); z-index: 11; overflow-y: auto;
   padding: 20px 20px 32px; display: flex; flex-direction: column; gap: 6px;
@@ -327,8 +333,8 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
   .hero-score { font-size: 72px; }
   .welcome h1 { font-size: 30px; }
 }
-/* Narrower screens: brand, nav and units on the first row, the zip search on its own row below. */
-@media (max-width: 1000px) {
+/* Narrower screens (the full header needs about 1,150px): brand, nav, theme and units on the first row, the zip search on its own row below. */
+@media (max-width: 1180px) {
   .top { column-gap: 8px; }
   .brand { order: 1; }
   .site-nav { order: 2; gap: 6px; }
@@ -386,7 +392,7 @@ a.pill { text-decoration: none; }
   width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 1px solid var(--card-line);
   border-radius: 22px; color: var(--text); background: var(--panel); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
 }
-.dlg::backdrop { background: rgb(var(--shade) / 0.5); }
+.dlg::backdrop { background: rgb(var(--shade) / var(--scrim)); }
 .dlg-body { display: flex; flex-direction: column; gap: 6px; padding: 22px; }
 .dlg h2 { margin: 0; font-size: 21px; font-weight: 600; }
 .dlg label { font-size: 14px; color: var(--muted); margin-top: 6px; }
