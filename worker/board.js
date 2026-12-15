@@ -11,6 +11,7 @@ import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { NOAA_LAST } from "./noaa.js";
 import { cToF, kmhToMph } from "../public/score.js";
 import { estimatePollen } from "../public/pollen.js";
+import { cityName } from "../public/visit.js";
 import { EXTRAS_VERSION, loadAir, nearestAir } from "./air.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
@@ -181,7 +182,7 @@ export async function leaderboard(request, url, env, ctx) {
   const json = (body, status = 200, headers = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
   if (!env.DB) return json({ places: [], total: 0 });
-  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x2`);
+  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x3`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   await init(env.DB);
@@ -191,7 +192,7 @@ export async function leaderboard(request, url, env, ctx) {
       WHERE version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year = ? ORDER BY avg DESC`
   ).bind(...SHOWN_VERSIONS, lastYear).all();
   const places = results.map((r) => ({
-    zip: r.zip, city: r.city, state: r.state, city_seed: r.source === "city",
+    zip: r.zip, city: r.city && cityName(r.city), state: r.state, city_seed: r.source === "city",
     avg: r.avg, peak: r.peak, nice: r.nice, great: r.great, poor: r.poor, inputs: JSON.parse(r.inputs),
     extras: r.extras ? JSON.parse(r.extras) : null,
   }));

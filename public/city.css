@@ -139,3 +139,39 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 .months-nav strong { padding: 0; font-weight: 700; }
 .mcard .month-link { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
 .mcard .month-link:hover { color: var(--text); text-decoration: underline; }
+
+/* Top 25 share page (/top-25, worker/top25.js) */
+.kicker { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--great); text-align: center; }
+.t25-hero h1 { max-width: 820px; margin-left: auto; margin-right: auto; }
+.t25 .seg.great, .t25-legend .great { background: var(--great); }
+.t25 .seg.nice { background: var(--nice); }
+.t25 .seg.fair { background: var(--fair); }
+.t25 .seg.poor { background: var(--poor); }
+.t25-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); align-items: center; }
+.t25-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.t25-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.t25-scale { margin-left: auto; }
+.t25-list { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; }
+.t25-row {
+  display: grid; grid-template-columns: 30px minmax(150px, 210px) 1fr 96px; align-items: center; gap: 14px;
+  padding: 8px 0; border-bottom: 1px solid rgb(var(--fg) / calc(0.1 * var(--tint)));
+}
+.t25-row:nth-child(-n+3) .t25-rank { color: var(--text); font-weight: 700; }
+.t25-rank { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.t25-city { font-weight: 600; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t25-city small { font-weight: 400; color: var(--muted); font-size: inherit; }
+.t25-city:hover { text-decoration: underline; }
+.yearbar { display: flex; height: 16px; border-radius: 8px; overflow: hidden; gap: 1px; background: rgb(var(--fg) / 0.06); }
+.yearbar .seg { display: block; min-width: 2px; }
+.t25-num { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.t25-num strong { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.t25-num small { font-size: 11px; color: var(--muted); }
+.t25-share { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; }
+.t25-share .note { margin: 0; min-height: 0; }
+@media (max-width: 760px) {
+  .t25-row { grid-template-columns: 22px 1fr 64px; grid-template-areas: "rank city num" "bar bar bar"; gap: 6px 10px; }
+  .t25-rank { grid-area: rank; } .t25-city { grid-area: city; } .t25-num { grid-area: num; }
+  .yearbar { grid-area: bar; height: 12px; }
+  .t25-num strong { font-size: 17px; }
+  .t25-scale { margin-left: 0; }
+}

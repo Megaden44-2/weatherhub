@@ -220,6 +220,7 @@ ${crumbs(list.short)}
     <tbody>${top.map((c, i) => `<tr><td class="rank">${i + 1}</td><th scope="row">${cityLink(c)}</th><td class="metric">${esc(list.fmt(list.value(c.stats)))}</td>${extra ? extra(c) : ""}${showGreat ? `<td class="opt">${c.great ?? ""}</td>` : ""}<td>${chip(c.avg)}</td></tr>`).join("\n")}</tbody>
   </table></div>
   ${ranked.length > SHOW ? `<p class="note">Showing the top ${SHOW} of ${ranked.length} cities.</p>` : ""}
+  ${slug === "most-great-days" ? `<p class="note"><a href="/top-25">See it as a chart you can share</a></p>` : ""}
 </section>
 ${otherLists(slug)}
 ${howScore()}`;
@@ -288,6 +289,7 @@ ${crumbs(null)}
 <section class="hero">
   <h1>US city weather rankings</h1>
   <p class="intro">Which US cities have the most great days, the least humidity, the sunniest skies or the mildest winters. ${esc(await coverage(env, ready.length))}</p>
+  <a class="cta" href="/top-25">See the Top 25 for great weather</a>
 </section>
 <div class="rank-grid">${cards}</div>
 ${monthsCard()}

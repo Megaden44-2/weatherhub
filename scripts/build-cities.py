@@ -43,12 +43,21 @@ def path(name):
     return p
 
 
+# Census names that aren't what people call the city (same as build-places.py and build-zips.py).
+RENAMES = {
+    "Urban Honolulu": "Honolulu", "Augusta-Richmond County": "Augusta", "Athens-Clarke County": "Athens",
+    "Macon-Bibb County": "Macon", "Lexington-Fayette": "Lexington", "Boise City": "Boise",
+    "San Buenaventura (Ventura)": "Ventura",
+}
+
+
 def clean(name):
-    for suffix in (" city and borough", " consolidated government (balance)", " metropolitan government (balance)",
+    for suffix in (" city and borough", " urban county", " consolidated government (balance)", " metropolitan government (balance)",
                    " unified government (balance)", " (balance)", " municipality", " city", " town", " village", " CDP"):
         if name.endswith(suffix):
             name = name[: -len(suffix)]
-    return name.split("-")[0] if name.startswith("Nashville-Davidson") else name.split("/")[0]
+    name = name.split("-")[0] if name.startswith("Nashville-Davidson") else name.split("/")[0]
+    return RENAMES.get(name, name)
 
 
 def main():
