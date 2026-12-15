@@ -10,10 +10,10 @@
 // The page sends `X-Robots-Tag: noindex` so the frame itself never competes with the city guide in search;
 // the snippet's plain link under the iframe is what points readers and search engines at the guide.
 
-import { MONTHS, band, bestMonths, cityPath, listMonths, slug, stretchText } from "../public/visit.js";
+import { MONTHS, band, bestMonths, listMonths, stretchText } from "../public/visit.js";
 
+export { EMBED_SIZES, embedSnippet, embedSrc } from "../public/embed-snippet.js";
 export const EMBED_VERSION = 1;
-export const EMBED_SIZES = { full: { width: 400, height: 430 }, compact: { width: 340, height: 200 } };
 const SECONDS = 24 * 3600;
 const COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -28,23 +28,6 @@ export function embedOptions(url) {
     theme: q.get("theme") === "dark" ? "dark" : "light",
     size: q.get("size") === "compact" ? "compact" : "full",
   };
-}
-
-// The snippet a blogger pastes: the iframe plus a plain link to the city guide under it.
-export function embedSnippet(origin, { city, state, zip }, opts = {}) {
-  const o = { units: "f", theme: "light", size: "full", ...opts };
-  const path = city ? `/embed/${state.toLowerCase()}/${slug(city)}` : `/embed/zip/${zip}`;
-  const qs = new URLSearchParams();
-  if (o.units === "c") qs.set("units", "c");
-  if (o.theme === "dark") qs.set("theme", "dark");
-  if (o.size === "compact") qs.set("size", "compact");
-  const src = `${origin}${path}${qs.toString() ? `?${qs}` : ""}`;
-  const { width, height } = EMBED_SIZES[o.size];
-  const name = city ? `${city}, ${state}` : `zip ${zip}`;
-  const guide = city ? `${origin}${cityPath(city, state)}` : `${origin}/?zip=${zip}`;
-  const linkText = city ? `${city} weather by month` : `Weather by month for ${zip}`;
-  return `<iframe src="${esc(src)}" width="${width}" height="${height}" style="border:0;max-width:100%" loading="lazy" title="${esc(name)} climate by month"></iframe>\n` +
-    `<p style="font:12px sans-serif;margin:4px 0 0"><a href="${esc(guide)}">${esc(linkText)}</a> from Fairweather</p>`;
 }
 
 // The widget page. place = { name: "Seattle, WA", zip, guide: "/weather/wa/seattle" }, cell = stored climate.

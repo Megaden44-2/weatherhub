@@ -99,6 +99,7 @@ test("city page renders from stored data without calling Open-Meteo", async () =
   assert.match(html, /href="\/weather\/wa\/spokane"/, "links to other cities in the state");
   assert.match(html, /href="\/weather\/ca\/san-diego"/, "links to cities with a similar score");
   assert.match(html, /href="\/\?zip=98121"/, "links to the interactive app");
+  assert.match(html, /data-embed data-city="Seattle" data-state="WA"/, "has the Embed button");
   assert.doesNotMatch(html, /noindex/);
   assert.equal((html.match(/<article class="mcard">/g) || []).length, 12);
   // JSON-LD must parse.
@@ -136,8 +137,8 @@ test("index page and sitemap list loaded cities only", async () => {
   const xml = await res.text();
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/weather\/wa\/seattle<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/map<\/loc>/);
-  // home, map, guide index, about, 3 cities, the comparison index and the 3 pairs of loaded cities
-  assert.equal((xml.match(/<url>/g) || []).length, 11);
+  // home, map, guide index, about, embed, 3 cities, the comparison index and the 3 pairs of loaded cities
+  assert.equal((xml.match(/<url>/g) || []).length, 12);
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/compare\/seattle-wa-vs-spokane-wa<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.doesNotMatch(xml, /austin/);
 });
@@ -342,4 +343,16 @@ test("megaden.cc serves only ads.txt and redirects everything else to the site",
   assert.equal(res.status, 301);
   assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/weather?x=1");
   assert.equal((await worker.fetch(new Request("http://megaden.cc/api/ads"), idOnly, ctx)).status, 301, "no API on the root domain");
+});
+
+test("the /embed page offers loaded cities, biggest first as the default", async () => {
+  await loadSeattle();
+  const res = await get("/embed");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /<link rel="canonical" href="https:\/\/fairweather.megaden.cc\/embed">/);
+  assert.match(html, /<option value="CA\|San Diego" selected>San Diego, CA<\/option>/);
+  assert.match(html, /<option value="WA\|Seattle">Seattle, WA<\/option>/);
+  assert.match(html, /mountEmbed/);
+  for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(m[1]);
 });
