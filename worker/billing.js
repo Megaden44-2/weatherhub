@@ -1,0 +1,266 @@
+// Ad-free subscriptions with Stripe: Checkout to subscribe, Stripe's customer portal to manage or cancel,
+// and a webhook that keeps the subscriptions table (worker/accounts.js) in step. An ad-free account gets
+// no ads (worker/ads.js). Talks to Stripe's REST API with fetch, so there's no SDK to bundle.
+//
+// Settings (nothing here works until they're set; none of them go in the repo):
+//   STRIPE_SECRET_KEY      secret: sk_test_... while testing, sk_live_... for real payments
+//   STRIPE_WEBHOOK_SECRET  secret: whsec_... from the webhook endpoint for https://fairweather.megaden.cc/api/stripe-webhook,
+//                          sending checkout.session.completed, customer.subscription.created/updated/deleted,
+//                          invoice.paid and invoice.payment_failed
+//   STRIPE_PRICE_MONTHLY   var: price_... of the monthly price (optional if there's a yearly one)
+//   STRIPE_PRICE_YEARLY    var: price_... of the yearly price (optional if there's a monthly one)
+// The "Go ad-free" offer shows only once ads are on (ADS_ENABLED). With a test key it shows any time, but
+// only to the site owner's accounts (ADMIN_EMAIL), so the flow can be tried with Stripe's test cards on
+// the live site without visitors seeing a test checkout.
+
+import { currentUser, init } from "./accounts.js";
+import { adsOn } from "./ads.js";
+
+const API = "https://api.stripe.com/v1";
+const AD_FREE = new Set(["active", "trialing", "past_due"]); // past_due: Stripe is still retrying the card
+const PLANS = { monthly: "STRIPE_PRICE_MONTHLY", yearly: "STRIPE_PRICE_YEARLY" };
+const TOLERANCE_S = 300; // reject webhook signatures older than 5 minutes (replays)
+const enc = new TextEncoder();
+const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+const priceId = (env, plan) => (/^price_\w+$/.test(env[PLANS[plan]] || "") ? env[PLANS[plan]] : null);
+const testMode = (env) => /^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY || "");
+export const billingOn = (env) =>
+  Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && (priceId(env, "monthly") || priceId(env, "yearly")) && (adsOn(env) || testMode(env)));
+
+function json(code, body) {
+  return new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+// One Stripe API call. Params become a form body (Stripe's format: a[b][c]=v).
+// idem: an idempotency key, so a retried or double-clicked request can't do the same thing twice.
+async function stripe(env, method, path, params, idem) {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+      ...(params ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
+      ...(idem ? { "Idempotency-Key": idem } : {}),
+    },
+    body: params ? new URLSearchParams(params) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(`stripe ${path} ${res.status}: ${data?.error?.message || ""}`), { stripe: true });
+  return data;
+}
+
+const isOwner = (env, u) => Boolean(u) && String(env.ADMIN_EMAIL || "").toLowerCase().split(",").map((x) => x.trim()).includes(u.email.toLowerCase());
+// Who may see the offer and check out: everyone with a live key, only the owner with a test key.
+const mayBuy = (env, u) => !testMode(env) || isOwner(env, u);
+
+const subRow = (db, userId) => db.prepare("SELECT * FROM subscriptions WHERE user_id = ?").bind(userId).first();
+const isActive = (row) => Boolean(row && AD_FREE.has(row.status));
+
+// True when the visitor is signed in with a live ad-free subscription.
+export async function isAdFree(env, req) {
+  if (!env.DB || !/(?:^|;\s*)(__Host-weatherhub|weatherhub_sid)=/.test(req.headers.get("Cookie") || "")) return false;
+  try {
+    await init(env.DB);
+    const u = await currentUser(env.DB, req);
+    return u ? isActive(await subRow(env.DB, u.id)) : false;
+  } catch (e) {
+    console.error("ad-free check", e);
+    return false;
+  }
+}
+
+// When an account is deleted, its subscription is cancelled right away so it isn't charged again.
+export async function cancelForUser(env, db, userId) {
+  const row = await subRow(db, userId).catch(() => null);
+  if (!row?.sub_id || !isActive(row) || !env.STRIPE_SECRET_KEY) return;
+  try {
+    await stripe(env, "DELETE", `/subscriptions/${encodeURIComponent(row.sub_id)}`, null, `cancel-${row.sub_id}`);
+  } catch (e) {
+    console.error("cancel on delete", e);
+  }
+}
+
+// A price's amount and interval, for the offer's labels. Cached at the edge for an hour.
+async function priceInfo(env, id) {
+  const key = new Request(`https://billing.local/price/${id}`);
+  const hit = await caches.default.match(key);
+  if (hit) return hit.json();
+  const p = await stripe(env, "GET", `/prices/${encodeURIComponent(id)}`);
+  const info = { amount: p.unit_amount, currency: p.currency, interval: p.recurring?.interval || null };
+  await caches.default.put(key, new Response(JSON.stringify(info), { headers: { "Cache-Control": "max-age=3600" } }));
+  return info;
+}
+
+// Where to send someone back to: a path on this site only.
+const backPath = (v) => (typeof v === "string" && /^\/(?!\/)[\w\-./?=&%#]*$/.test(v) && v.length < 300 ? v : "/");
+const withParam = (path, k, v) => {
+  const [p, hash = ""] = path.split("#");
+  return `${p}${p.includes("?") ? "&" : "?"}${k}=${v}${hash ? `#${hash}` : ""}`;
+};
+
+const routes = {
+  // What the Favorites sidebar shows (public/adfree.js).
+  "GET /api/billing": async (req, env, db) => {
+    if (!billingOn(env)) return json(200, { available: false });
+    const u = await currentUser(db, req);
+    if (!mayBuy(env, u)) return json(200, { available: false });
+    const row = u ? await subRow(db, u.id) : null;
+    const plans = [];
+    for (const plan of Object.keys(PLANS)) {
+      const id = priceId(env, plan);
+      if (!id) continue;
+      try {
+        plans.push({ plan, ...(await priceInfo(env, id)) });
+      } catch (e) {
+        console.error("price", plan, e);
+      }
+    }
+    return json(200, {
+      available: plans.length > 0,
+      test: testMode(env),
+      signedIn: Boolean(u),
+      adFree: isActive(row),
+      status: row?.status || null,
+      renews: row?.period_end || null,
+      ending: Boolean(row?.cancel_at_end),
+      manage: Boolean(row?.customer),
+      plans,
+    });
+  },
+
+  // Starts Stripe Checkout and answers with the page to send the visitor to.
+  "POST /api/billing/checkout": async (req, env, db, url) => {
+    if (!billingOn(env)) return json(404, { error: "Ad-free isn't available yet." });
+    const u = await currentUser(db, req);
+    if (!u) return json(401, { error: "Sign in first, so the ad-free subscription can go on your account." });
+    if (!mayBuy(env, u)) return json(404, { error: "Ad-free isn't available yet." });
+    const b = await req.json().catch(() => ({}));
+    const price = priceId(env, b.plan);
+    if (!price) return json(400, { error: "Pick monthly or yearly." });
+    const row = await subRow(db, u.id);
+    if (isActive(row)) return json(409, { error: "Your account is already ad-free." });
+    const back = backPath(b.back);
+    const params = {
+      mode: "subscription",
+      "line_items[0][price]": price,
+      "line_items[0][quantity]": "1",
+      client_reference_id: String(u.id),
+      "metadata[user_id]": String(u.id),
+      "subscription_data[metadata][user_id]": String(u.id),
+      allow_promotion_codes: "true",
+      success_url: `${url.origin}${withParam(back, "adfree", "thanks")}`,
+      cancel_url: `${url.origin}${back}`,
+    };
+    if (row?.customer) params.customer = row.customer;
+    else params.customer_email = u.email;
+    // Same account, plan and page within 10 minutes (a double click, a retry) reuses one Checkout Session.
+    const idem = `checkout-${await sha256(JSON.stringify(params))}-${Math.floor(Date.now() / 600e3)}`;
+    const session = await stripe(env, "POST", "/checkout/sessions", params, idem);
+    return json(200, { url: session.url });
+  },
+
+  // Opens Stripe's customer portal: cancel, switch plans, update the card, see invoices.
+  "POST /api/billing/portal": async (req, env, db, url) => {
+    if (!env.STRIPE_SECRET_KEY) return json(404, { error: "Ad-free isn't available yet." });
+    const u = await currentUser(db, req);
+    if (!u) return json(401, { error: "Sign in first." });
+    const row = await subRow(db, u.id);
+    if (!row?.customer) return json(404, { error: "There's no subscription on this account." });
+    const b = await req.json().catch(() => ({}));
+    const session = await stripe(env, "POST", "/billing_portal/sessions", { customer: row.customer, return_url: `${url.origin}${backPath(b.back)}` });
+    return json(200, { url: session.url });
+  },
+};
+
+// Stripe-Signature: "t=1700000000,v1=hex,..." signs `${t}.${body}` with the endpoint's secret (HMAC-SHA256).
+export async function verifySignature(secret, header, payload, nowS = Math.floor(Date.now() / 1000)) {
+  const parts = String(header || "").split(",").map((p) => p.split("="));
+  const t = Number(parts.find(([k]) => k === "t")?.[1]);
+  const sigs = parts.filter(([k]) => k === "v1").map(([, v]) => v);
+  if (!Number.isFinite(t) || !sigs.length || Math.abs(nowS - t) > TOLERANCE_S) return false;
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`${t}.${payload}`)));
+  const want = [...mac].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return sigs.some((s) => {
+    if (s.length !== want.length) return false;
+    let diff = 0;
+    for (let i = 0; i < s.length; i++) diff |= s.charCodeAt(i) ^ want.charCodeAt(i);
+    return diff === 0;
+  });
+}
+
+// Stores a subscription as Stripe has it now. Every webhook re-reads the subscription from Stripe
+// rather than trusting the event's copy, so duplicate, late or out-of-order events all end up storing
+// the same, current state.
+async function save(db, userId, sub) {
+  // Newer API versions keep the period end on the subscription's items.
+  const end = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end ?? null;
+  const customer = typeof sub.customer === "string" ? sub.customer : sub.customer?.id || null;
+  await db.prepare(`INSERT INTO subscriptions (user_id, customer, sub_id, status, period_end, cancel_at_end, updated) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET customer = excluded.customer, sub_id = excluded.sub_id, status = excluded.status,
+      period_end = excluded.period_end, cancel_at_end = excluded.cancel_at_end, updated = excluded.updated`)
+    .bind(userId, customer, sub.id, sub.status, end ? end * 1000 : null, sub.cancel_at_period_end || sub.cancel_at ? 1 : 0, Date.now())
+    .run();
+}
+
+// Which subscription an event is about, whatever its type.
+function subscriptionOf(event) {
+  const o = event.data?.object || {};
+  const id = (v) => (typeof v === "string" ? v : v?.id || null);
+  if (event.type === "checkout.session.completed") return o.mode === "subscription" ? id(o.subscription) : null;
+  if (event.type.startsWith("customer.subscription.")) return o.id || null;
+  if (event.type.startsWith("invoice.")) return id(o.subscription) || id(o.parent?.subscription_details?.subscription) || null;
+  return null;
+}
+
+async function webhook(req, env, db) {
+  if (!env.STRIPE_WEBHOOK_SECRET) return json(404, { error: "Not set up" });
+  const payload = await req.text();
+  if (payload.length > 512 * 1024) return json(413, { error: "Too big" });
+  if (!(await verifySignature(env.STRIPE_WEBHOOK_SECRET, req.headers.get("Stripe-Signature"), payload))) return json(400, { error: "Bad signature" });
+  const event = JSON.parse(payload);
+  const subId = subscriptionOf(event);
+  if (!subId) return json(200, { received: true, ignored: true });
+
+  const sub = await stripe(env, "GET", `/subscriptions/${encodeURIComponent(subId)}`);
+  // Only our own prices make an account ad-free.
+  const ours = new Set(Object.keys(PLANS).map((p) => priceId(env, p)).filter(Boolean));
+  if (!(sub.items?.data || []).some((it) => ours.has(it.price?.id))) {
+    console.warn("subscription for another product", sub.id);
+    return json(200, { received: true, ignored: true });
+  }
+  // Our account ID is on the subscription (Checkout sets it); fall back to the stored customer.
+  let userId = Number(sub.metadata?.user_id);
+  if (!(Number.isInteger(userId) && userId > 0)) {
+    const row = await db.prepare("SELECT user_id FROM subscriptions WHERE customer = ?").bind(typeof sub.customer === "string" ? sub.customer : sub.customer?.id).first();
+    userId = row?.user_id;
+  }
+  if (!userId) {
+    console.warn("subscription with no account", sub.id);
+    return json(200, { received: true, ignored: true });
+  }
+  if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first())) return json(200, { received: true, ignored: true });
+  await save(db, userId, sub);
+  return json(200, { received: true });
+}
+
+// Handles /api/billing, /api/billing/checkout, /api/billing/portal and /api/stripe-webhook, or null.
+export async function billing(req, env, url) {
+  const isHook = url.pathname === "/api/stripe-webhook";
+  const route = routes[`${req.method} ${url.pathname}`];
+  if (!route && !(isHook && req.method === "POST")) return null;
+  if (!env.DB) return json(503, { error: "Accounts are not set up on this server." });
+  if (!isHook && req.method !== "GET") {
+    // Same-origin JSON only, like the account routes.
+    const origin = req.headers.get("Origin");
+    if (origin && origin !== url.origin) return json(403, { error: "Cross-site request refused" });
+    if (!/^application\/json\b/.test(req.headers.get("Content-Type") || "")) return json(415, { error: "Send JSON" });
+  }
+  try {
+    await init(env.DB);
+    return isHook ? await webhook(req, env, env.DB) : await route(req, env, env.DB, url);
+  } catch (e) {
+    console.error(url.pathname, e);
+    return json(e.stripe ? 502 : 500, { error: e.stripe ? "Stripe didn't respond. Please try again." : "Something went wrong on our end." });
+  }
+}

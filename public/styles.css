@@ -270,6 +270,9 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
   line-height: 1.4; background: rgb(var(--fg) / calc(0.06 * var(--tint)));
 }
 .account:empty { display: none; }
+.adfree p { margin: 0 0 10px; }
+.adfree .account-actions { flex-wrap: wrap; }
+.adfree .note { margin: 10px 0 0; min-height: 0; font-size: 13px; }
 
 /* compare with this year */
 .compare {

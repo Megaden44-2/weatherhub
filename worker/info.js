@@ -55,7 +55,7 @@ export const INFO_PAGES = {
   <p>Fairweather doesn't show ads yet. If that changes, this policy will be updated first to explain the ad provider's cookies and your choices.</p>`}
 
   <h2 class="label">Who else handles your data</h2>
-  <p>Cloudflare hosts the site and its database. Weather lookups go to Open-Meteo with only the location's coordinates, never anything about you. Fonts load from Google Fonts and map tiles from OpenFreeMap, which see your IP address like any website you load files from.${ads ? " Google serves the ads as described above." : ""}</p>
+  <p>Cloudflare hosts the site and its database. Weather lookups go to Open-Meteo with only the location's coordinates, never anything about you. Fonts load from Google Fonts and map tiles from OpenFreeMap, which see your IP address like any website you load files from.${ads ? " Google serves the ads as described above. If you buy an ad-free subscription, Stripe handles the payment; we never see your card number, only whether your subscription is active." : ""}</p>
 
   <h2 class="label">Your choices</h2>
   <ul>

@@ -20,6 +20,7 @@ import { EXTRAS_VERSION, withExtras } from "./air.js";
 import { fetchLive, liveError, LIVE_SECONDS } from "./live.js";
 import { cronLiveMap, liveMap } from "./livemap.js";
 import { ads, withAdsMeta } from "./ads.js";
+import { billing } from "./billing.js";
 import { omUrl, useOpenMeteoKey } from "./openmeteo.js";
 
 const YEARS = 10;
@@ -36,8 +37,10 @@ export default {
     // path and query intact, to the new one so links and search rankings carry over.
     if (url.hostname === OLD_HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
     useOpenMeteoKey(env);
-    const adRoute = ads(request, url, env);
+    const adRoute = await ads(request, url, env);
     if (adRoute) return adRoute;
+    const billed = await billing(request, env, url);
+    if (billed) return billed;
     const account = await accounts(request, env);
     if (account) return account;
     const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap }[url.pathname];
