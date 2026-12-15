@@ -332,3 +332,14 @@ test("plain http on the live site redirects to https", async () => {
   assert.equal(res.status, 301);
   assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/feedback-inbox?x=1");
 });
+
+test("megaden.cc serves only ads.txt and redirects everything else to the site", async () => {
+  const idOnly = { ...env, ADSENSE_CLIENT: "ca-pub-1234567890123456" };
+  const txt = await worker.fetch(new Request("https://megaden.cc/ads.txt"), idOnly, ctx);
+  assert.equal(txt.status, 200);
+  assert.equal(await txt.text(), "google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n");
+  const res = await worker.fetch(new Request("https://megaden.cc/weather?x=1"), idOnly, ctx);
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/weather?x=1");
+  assert.equal((await worker.fetch(new Request("http://megaden.cc/api/ads"), idOnly, ctx)).status, 301, "no API on the root domain");
+});

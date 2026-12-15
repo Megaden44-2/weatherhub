@@ -25,6 +25,8 @@ const CACHE_SECONDS = 30 * 24 * 3600;
 const RECENT_SECONDS = 6 * 3600; // this year so far: refreshed a few times a day
 const HOST = "fairweather.megaden.cc";
 const OLD_HOST = "weather.megaden.cc";
+// The root domain only exists for Google AdSense, which approves root domains and reads megaden.cc/ads.txt.
+const ROOT_HOST = "megaden.cc";
 const GRID = 0.25; // ERA5 resolution in degrees
 
 export default {
@@ -32,6 +34,10 @@ export default {
     const url = new URL(request.url);
     // The site was renamed from WeatherHub (weather.megaden.cc) to Fairweather: send the old address,
     // path and query intact, to the new one so links and search rankings carry over.
+    if (url.hostname === ROOT_HOST) {
+      if (url.pathname === "/ads.txt") return (await ads(request, url, env)) || new Response("Not found\n", { status: 404 });
+      return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
+    }
     if (url.hostname === OLD_HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
     // Plain http on the live site: send it to https, where sign-in cookies (Secure, __Host-) work.
     if (url.protocol === "http:" && url.hostname === HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
