@@ -13,7 +13,7 @@ import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretc
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 9;
+const TEMPLATE_VERSION = 10;
 const GRID = 0.25;
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -382,7 +382,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=19">
+<link rel="stylesheet" href="/styles.css?v=20">
 <link rel="stylesheet" href="/city.css?v=2">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
@@ -442,6 +442,7 @@ ${body}
       <a id="signupBtn" class="pill" href="/#signup">Create account</a>
     </div>
   </div>
+  <div id="adfree" class="account adfree" hidden></div>
     <a class="pill wide" href="/#personalize">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="prefsSummary">Personalize your score</span>
     </a>
@@ -466,6 +467,7 @@ ${body}
 <script src="/theme.js?v=4" defer></script>
 <script src="/feedback.js?v=1" defer></script>
 <script src="/ads.js?v=1" defer></script>
+<script src="/adfree.js?v=1" defer></script>
 </body>
 </html>`;
 }

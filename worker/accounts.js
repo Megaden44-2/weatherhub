@@ -6,6 +6,8 @@ const SESSION_DAYS = 30;
 const PBKDF2_ITERATIONS = 100000; // the most Workers' WebCrypto allows
 const enc = new TextEncoder();
 
+import { cancelForUser } from './billing.js';
+
 // ---- schema: created on first use, so there is no migration step to run ----
 let ready = null;
 function init(db) {
@@ -37,9 +39,20 @@ function init(db) {
       theme TEXT,
       ua TEXT,
       status TEXT NOT NULL DEFAULT 'new')`),
+    // Ad-free subscriptions (worker/billing.js), kept in step with Stripe by its webhook.
+    db.prepare(`CREATE TABLE IF NOT EXISTS subscriptions (
+      user_id INTEGER PRIMARY KEY,
+      customer TEXT,
+      sub_id TEXT,
+      status TEXT,
+      period_end INTEGER,
+      updated INTEGER NOT NULL)`),
+    db.prepare('CREATE INDEX IF NOT EXISTS subscriptions_customer ON subscriptions(customer)'),
   ]).catch(e => { ready = null; throw e; });
   return ready;
 }
+
+export { init };
 
 // ---- helpers ----
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -85,7 +98,7 @@ async function newSession(db, req, userId) {
     .bind(await sha256(raw), userId, now() + SESSION_DAYS * 864e5).run();
   return cookie(req, raw, SESSION_DAYS * 86400);
 }
-async function currentUser(db, req) {
+export async function currentUser(db, req) {
   const raw = cookieToken(req);
   if (!raw) return null;
   const t = await sha256(raw);
@@ -237,15 +250,17 @@ const routes = {
     return json(200, { ok: true }, await newSession(db, req, u.id));
   },
 
-  'POST /api/delete-account': async (req, db, ip) => {
+  'POST /api/delete-account': async (req, db, ip, env) => {
     const u = await currentUser(db, req);
     if (!u) return json(401, { error: 'Not signed in' });
     if (await limited(db, 'login:' + ip, 10, 15 * 60e3)) return json(429, { error: TOO_MANY });
     const { password } = await body(req);
     if (!(await checkPw(String(password || ''), u.pw))) return json(401, { error: 'Your password is not right.' });
+    await cancelForUser(env, db, u.id);
     await db.batch([
       db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
       db.prepare('DELETE FROM users WHERE id = ?').bind(u.id),
+      db.prepare('DELETE FROM subscriptions WHERE user_id = ?').bind(u.id),
     ]);
     return json(204, undefined, cookie(req, '', 0));
   },

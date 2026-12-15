@@ -1705,6 +1705,7 @@ function accountHeader() {
     : "Sign in to keep your places and score settings on every device.";
   $("accountBtn").textContent = account ? "Account" : "Sign in";
   $("signupBtn").hidden = Boolean(account);
+  dispatchEvent(new Event("accountchange")); // public/adfree.js
 }
 
 // The account's copy wins when it has anything; otherwise it starts from this browser.
