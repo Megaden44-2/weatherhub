@@ -7,7 +7,9 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const money = (p) => new Intl.NumberFormat(undefined, { style: "currency", currency: (p.currency || "usd").toUpperCase(), minimumFractionDigits: p.amount % 100 ? 2 : 0 }).format(p.amount / 100);
   const per = { month: "month", year: "year", week: "week", day: "day" };
-  const back = () => location.pathname + location.search.replace(/([?&])adfree=[^&]*&?/, "$1").replace(/[?&]$/, "") + location.hash;
+  const back = () => location.pathname + location.search.replace(/([?&])(adfree|cs)=[^&]*&?/g, "$1").replace(/([?&])(adfree|cs)=[^&]*&?/g, "$1").replace(/[?&]$/, "") + location.hash;
+  // Back from Stripe Checkout: ?adfree=thanks&cs=<Checkout Session>. Confirmed with Stripe once.
+  let checkout = new URLSearchParams(location.search).get("cs");
   let info = null;
 
   async function post(path, body) {
@@ -44,6 +46,8 @@
         <div class="account-actions">${info.signedIn ? plans : `<button type="button" class="pill solid" data-signup>Create account</button>`}</div>
         ${info.manage ? `<p class="note"><button type="button" class="link" data-portal>Manage past subscription</button></p>` : ""}${test}`;
     }
+    // Only the site owner's account gets this: Stripe's last webhook was refused.
+    if (info.webhookError) box.insertAdjacentHTML("beforeend", `<p class="err"><strong>Setup (only you see this):</strong> ${esc(info.webhookError)}</p>`);
     if (note) box.insertAdjacentHTML("beforeend", `<p class="err" role="alert">${esc(note)}</p>`);
     box.hidden = false;
   }
@@ -52,6 +56,11 @@
   async function load() {
     if (loading) return;
     loading = true;
+    if (checkout) {
+      const session = checkout;
+      checkout = null;
+      await fetch("/api/billing/confirm", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session }) }).catch(() => {});
+    }
     try {
       const r = await fetch("/api/billing", { credentials: "same-origin" });
       info = r.ok ? await r.json() : null;

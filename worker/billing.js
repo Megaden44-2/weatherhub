@@ -146,7 +146,24 @@ const routes = {
       ending: Boolean(row?.cancel_at_end),
       manage: Boolean(row?.customer),
       plans,
+      ...(isOwner(env, u) ? { webhookError: (await lastHookError(env))?.msg || null } : {}),
     });
+  },
+
+  // Back from Checkout: confirm the payment with Stripe right away, so the account turns ad-free even
+  // if the webhook is slow or failing. Only for the account that started that Checkout Session.
+  "POST /api/billing/confirm": async (req, env, db) => {
+    if (!env.STRIPE_SECRET_KEY) return json(404, { error: "Ad-free isn't available yet." });
+    const u = await currentUser(db, req);
+    if (!u) return json(401, { error: "Sign in first." });
+    const b = await req.json().catch(() => ({}));
+    if (typeof b.session !== "string" || !/^cs_(test|live)_\w{10,200}$/.test(b.session)) return json(400, { error: "No checkout to confirm." });
+    const s = await stripe(env, "GET", `/checkout/sessions/${encodeURIComponent(b.session)}`);
+    if (s.client_reference_id !== String(u.id)) return json(403, { error: "That checkout belongs to another account." });
+    const subId = typeof s.subscription === "string" ? s.subscription : s.subscription?.id;
+    if (s.mode !== "subscription" || s.status !== "complete" || !subId) return json(200, { adFree: false });
+    await syncSubscription(env, db, subId, u.id);
+    return json(200, { adFree: isActive(await subRow(db, u.id)) });
   },
 
   // Starts Stripe Checkout and answers with the page to send the visitor to.
@@ -169,7 +186,8 @@ const routes = {
       "metadata[user_id]": String(u.id),
       "subscription_data[metadata][user_id]": String(u.id),
       allow_promotion_codes: "true",
-      success_url: `${url.origin}${withParam(back, "adfree", "thanks")}`,
+      // Stripe fills in {CHECKOUT_SESSION_ID}, so the return can confirm the payment (POST /api/billing/confirm).
+      success_url: `${url.origin}${withParam(withParam(back, "adfree", "thanks"), "cs", "{CHECKOUT_SESSION_ID}")}`,
       cancel_url: `${url.origin}${back}`,
     };
     if (row?.customer) params.customer = row.customer;
@@ -235,20 +253,36 @@ function subscriptionOf(event) {
 }
 
 async function webhook(req, env, db) {
-  if (!env.STRIPE_WEBHOOK_SECRET) return json(404, { error: "Not set up" });
+  if (!env.STRIPE_WEBHOOK_SECRET) {
+    await noteHookError(env, "Stripe sent an event, but STRIPE_WEBHOOK_SECRET isn't set as a runtime secret.");
+    return json(404, { error: "Not set up" });
+  }
   const payload = await req.text();
   if (payload.length > 512 * 1024) return json(413, { error: "Too big" });
-  if (!(await verifySignature(env.STRIPE_WEBHOOK_SECRET, req.headers.get("Stripe-Signature"), payload))) return json(400, { error: "Bad signature" });
+  if (!(await verifySignature(env.STRIPE_WEBHOOK_SECRET, req.headers.get("Stripe-Signature"), payload))) {
+    await noteHookError(env, "Stripe's webhook was refused: its signature doesn't match STRIPE_WEBHOOK_SECRET. Copy the Signing secret (whsec_...) of the fairweather endpoint again.");
+    return json(400, { error: "Bad signature" });
+  }
+  if (await lastHookError(env)) await env.CLIMATE?.delete(HOOK_ERR).catch(() => {});
   const event = JSON.parse(payload);
   const subId = subscriptionOf(event);
   if (!subId) return json(200, { received: true, ignored: true });
 
+  const result = await syncSubscription(env, db, subId);
+  if (result !== "saved") return json(200, { received: true, ignored: true });
+  return json(200, { received: true });
+}
+
+// Reads a subscription fresh from Stripe and stores it on its account. Used by the webhook and by the
+// return from Checkout, so either one is enough to make a paid account ad-free.
+// forUser: only store it for this account (the Checkout return), never for whoever the metadata names.
+async function syncSubscription(env, db, subId, forUser = null) {
   const sub = await stripe(env, "GET", `/subscriptions/${encodeURIComponent(subId)}`);
   // Only our own prices make an account ad-free.
   const ours = new Set(Object.keys(PLANS).map((p) => priceId(env, p)).filter(Boolean));
   if (!(sub.items?.data || []).some((it) => ours.has(it.price?.id))) {
     console.warn("subscription for another product", sub.id);
-    return json(200, { received: true, ignored: true });
+    return "other product";
   }
   // Our account ID is on the subscription (Checkout sets it); fall back to the stored customer.
   let userId = Number(sub.metadata?.user_id);
@@ -256,13 +290,24 @@ async function webhook(req, env, db) {
     const row = await db.prepare("SELECT user_id FROM subscriptions WHERE customer = ?").bind(typeof sub.customer === "string" ? sub.customer : sub.customer?.id).first();
     userId = row?.user_id;
   }
+  if (forUser != null) userId = forUser;
   if (!userId) {
     console.warn("subscription with no account", sub.id);
-    return json(200, { received: true, ignored: true });
+    return "no account";
   }
-  if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first())) return json(200, { received: true, ignored: true });
+  if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first())) return "no account";
   await save(db, userId, sub);
-  return json(200, { received: true });
+  return "saved";
+}
+
+// The last webhook that was refused, kept a week so the site owner sees it in the Favorites box.
+const HOOK_ERR = "billing:webhook-error";
+async function noteHookError(env, msg) {
+  console.warn("stripe webhook:", msg);
+  try { await env.CLIMATE?.put(HOOK_ERR, JSON.stringify({ msg, at: Date.now() }), { expirationTtl: 7 * 86400 }); } catch {}
+}
+async function lastHookError(env) {
+  try { return JSON.parse((await env.CLIMATE?.get(HOOK_ERR)) || "null"); } catch { return null; }
 }
 
 // Handles /api/billing, /api/billing/checkout, /api/billing/portal and /api/stripe-webhook, or null.

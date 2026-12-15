@@ -26,7 +26,7 @@ function fakeD1() {
 
 const WH_SECRET = "whsec_test123";
 const ORIGIN = "https://fairweather.megaden.cc";
-let env, stripeCalls, cookie, cached, subs;
+let env, stripeCalls, cookie, cached, subs, sessions, kv;
 // One database for the whole file (accounts.js creates the tables once per process); emptied before each test.
 const DB = fakeD1();
 const ctx = { waitUntil: () => {} };
@@ -45,6 +45,9 @@ beforeEach(() => {
     try { DB.sql.exec(`DELETE FROM ${t}`); } catch { /* not created yet */ }
   }
   stripeCalls = [];
+  sessions = new Map(); // GET /v1/checkout/sessions/:id
+  kv = new Map();
+  env.CLIMATE = { get: async (k) => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); }, delete: async (k) => { kv.delete(k); } };
   subs = new Map(); // what Stripe would answer for GET /v1/subscriptions/:id
   cookie = "";
   cached = new Map();
@@ -58,6 +61,10 @@ beforeEach(() => {
     if (u.pathname.startsWith("/v1/prices/")) {
       const yearly = u.pathname.endsWith("year1");
       return Response.json({ unit_amount: yearly ? 2000 : 300, currency: "usd", recurring: { interval: yearly ? "year" : "month" } });
+    }
+    if (u.pathname.startsWith("/v1/checkout/sessions/")) {
+      const id = u.pathname.split("/").pop();
+      return sessions.has(id) ? Response.json(sessions.get(id)) : Response.json({ error: { message: "No such session" } }, { status: 404 });
     }
     if (u.pathname === "/v1/checkout/sessions") return Response.json({ url: "https://checkout.stripe.com/c/pay/cs_test_1" });
     if (u.pathname === "/v1/billing_portal/sessions") return Response.json({ url: "https://billing.stripe.com/p/session/test_1" });
@@ -139,7 +146,7 @@ test("subscribe, become ad-free through the webhook, manage, and cancel", async 
   assert.equal(co.client_reference_id, String(userId));
   assert.equal(co["subscription_data[metadata][user_id]"], String(userId));
   assert.equal(co.customer_email, "fan@example.com");
-  assert.equal(co.success_url, `${ORIGIN}/weather/wa/seattle?adfree=thanks`);
+  assert.equal(co.success_url, `${ORIGIN}/weather/wa/seattle?adfree=thanks&cs={CHECKOUT_SESSION_ID}`);
   assert.equal(co.cancel_url, `${ORIGIN}/weather/wa/seattle`);
   await call("POST", "/api/billing/checkout", { plan: "yearly", back: "//evil.example/x" });
   assert.equal(stripeCalls.filter((c) => c.path === "/v1/checkout/sessions")[1].body.cancel_url, `${ORIGIN}/`, "no off-site return");
@@ -257,3 +264,34 @@ test("ADMIN_EMAIL pasted with quotes or spaces still matches the owner", async (
   await call("POST", "/api/signup", { email: "fan@example.com", password: "longenough" });
   assert.equal((await call("GET", "/api/billing")).body.available, true);
 });
+
+test("the return from Checkout confirms the payment even without the webhook", async () => {
+  const userId = await signUp("fan@example.com");
+  subs.set("sub_7", sub("sub_7", userId, "active"));
+  sessions.set("cs_test_abcdefghijkl", { id: "cs_test_abcdefghijkl", mode: "subscription", status: "complete", client_reference_id: String(userId), subscription: "sub_7" });
+  sessions.set("cs_test_otheraccount", { id: "cs_test_otheraccount", mode: "subscription", status: "complete", client_reference_id: "999", subscription: "sub_7" });
+  sessions.set("cs_test_notpaidyet00", { id: "cs_test_notpaidyet00", mode: "subscription", status: "open", client_reference_id: String(userId), subscription: null });
+  assert.equal((await call("POST", "/api/billing/confirm", { session: "../../x" })).status, 400);
+  assert.equal((await call("POST", "/api/billing/confirm", { session: "cs_test_otheraccount" })).status, 403);
+  assert.deepEqual((await call("POST", "/api/billing/confirm", { session: "cs_test_notpaidyet00" })).body, { adFree: false });
+  assert.equal((await call("GET", "/api/billing")).body.adFree, false);
+  assert.deepEqual((await call("POST", "/api/billing/confirm", { session: "cs_test_abcdefghijkl" })).body, { adFree: true });
+  assert.equal((await call("GET", "/api/billing")).body.adFree, true);
+  cookie = "";
+  assert.equal((await call("POST", "/api/billing/confirm", { session: "cs_test_abcdefghijkl" })).status, 401);
+});
+
+test("a refused webhook is shown to the site owner until one gets through", async () => {
+  await signUp("fan@example.com");
+  assert.equal((await call("GET", "/api/billing")).body.webhookError, null);
+  const ev = { id: "evt_9", type: "invoice.paid", created: 1, data: { object: { subscription: null } } };
+  assert.equal((await hook({ payload: JSON.stringify(ev), header: "t=1,v1=00" })).status, 400);
+  assert.match((await call("GET", "/api/billing")).body.webhookError, /signature doesn't match STRIPE_WEBHOOK_SECRET/);
+  assert.equal((await hook(signed(ev))).status, 200);
+  assert.equal((await call("GET", "/api/billing")).body.webhookError, null);
+});
+
+async function signUp(email) {
+  await call("POST", "/api/signup", { email, password: "longenough" });
+  return env.DB.sql.prepare("SELECT id FROM users WHERE email = ?").get(email).id;
+}
