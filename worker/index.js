@@ -18,6 +18,7 @@ import {
 } from "./climate.js";
 import { EXTRAS_VERSION, withExtras } from "./air.js";
 import { fetchLive, liveError, LIVE_SECONDS } from "./live.js";
+import { cronLiveMap, liveMap } from "./livemap.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
 const ELEVATION_URL = "https://api.open-meteo.com/v1/elevation";
@@ -32,7 +33,7 @@ export default {
     const url = new URL(request.url);
     const account = await accounts(request, env);
     if (account) return account;
-    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now }[url.pathname];
+    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap }[url.pathname];
     if (handler) {
       try {
         return await handler(request, url, env, ctx);
@@ -51,9 +52,10 @@ export default {
     return env.ASSETS.fetch(request);
   },
 
-  // Hourly cron (wrangler.jsonc): loads the next big city onto the leaderboard.
+  // Hourly cron (wrangler.jsonc): loads the next big city onto the leaderboard, and refreshes the live map.
   async scheduled(event, env, ctx) {
     ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
+    ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
   },
 };
 

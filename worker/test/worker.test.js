@@ -256,3 +256,51 @@ test("/api/now still answers when air quality fails, and says when the forecast 
   assert.equal(res.status, 503);
   assert.match((await res.json()).error, /busy/);
 });
+
+test("/api/live-map stores current weather at the big cities, reuses it, and keeps air quality between refreshes", async () => {
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    const n = new URL(String(url)).searchParams.get("latitude").split(",").length;
+    if (String(url).includes("air-quality")) return new Response(JSON.stringify(Array.from({ length: n }, () => ({ current: { us_aqi: 42 } }))), { status: 200 });
+    return new Response(JSON.stringify(Array.from({ length: n }, (_, i) => ({
+      timezone: "America/Chicago",
+      current: { time: "2026-12-14T18:30", temperature_2m: i, apparent_temperature: i - 2, weather_code: 3, is_day: 0 },
+    }))), { status: 200 });
+  };
+  const kv = new Map();
+  const withKv = {
+    ...env,
+    CLIMATE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => kv.set(k, v) },
+  };
+  const res = await worker.fetch(new Request("https://weather.megaden.cc/api/live-map"), withKv, ctx);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(body.points.length > 100, "most of the 150 biggest cities");
+  assert.equal(body.points[0].city, "New York");
+  assert.equal(body.points[0].temp, 0);
+  assert.equal(body.points[1].feels, -1);
+  assert.equal(body.points[0].aqi, 42);
+  assert.equal(calls.length, 2, "one forecast call and one air call for all cities");
+
+  // Served from KV while fresh, even past the edge cache.
+  cached = new Map();
+  await worker.fetch(new Request("https://weather.megaden.cc/api/live-map"), withKv, ctx);
+  assert.equal(calls.length, 2);
+
+  // Stale: refresh the weather, but air quality isn't due yet, so the old value stays.
+  const stored = JSON.parse(kv.get("live-map:v1"));
+  stored.time = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+  kv.set("live-map:v1", JSON.stringify(stored));
+  cached = new Map();
+  const again = await (await worker.fetch(new Request("https://weather.megaden.cc/api/live-map"), withKv, ctx)).json();
+  assert.equal(calls.length, 3, "weather only");
+  assert.equal(again.points[0].aqi, 42);
+  assert.ok(Date.parse(again.time) > Date.parse(stored.time));
+});
+
+test("/api/live-map says so when there is no live weather to show", async () => {
+  globalThis.fetch = async () => new Response("busy", { status: 429 });
+  const res = await worker.fetch(new Request("https://weather.megaden.cc/api/live-map"), env, ctx);
+  assert.equal(res.status, 503);
+});

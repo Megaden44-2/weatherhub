@@ -129,12 +129,109 @@ const LAYERS = [
 const params = new URLSearchParams(location.search);
 let layer = LAYERS.find((l) => l.id === params.get("layer")) || LAYERS[0];
 let month = params.has("month") ? Math.max(0, Math.min(12, Number(params.get("month")) || 0)) : 0; // 0 = whole year, 1-12
+let live = params.get("live") === "1"; // live view: current conditions instead of the typical year
 let meta = null;
 const grids = {}; // "region/grid" -> Promise<Float32Array[12]> (NaN = no data)
 const years = {}; // "region/layer" -> Float32Array
 let map = null;
 let pin = null;
 let drawToken = 0;
+
+// The month to draw: 0 = whole year, 1-12, or LIVE for current conditions.
+const LIVE = -1;
+const cur = () => (live ? LIVE : month);
+
+// ---------- live conditions ----------
+// Layers that have a live version, with what to read from each city's current conditions.
+const LIVE_LAYERS = {
+  score: { label: "Nice weather now" },
+  hi: { label: "Temperature", key: "temp" },
+  feels: { label: "Feels like", key: "feels" },
+  dew: { label: "Humidity", key: "dew" },
+  wind: { label: "Wind", key: "wind" },
+  cloud: { label: "Clouds", key: "cloud" },
+  uv: { label: "UV", key: "uv" },
+  aqi: { label: "Air quality", key: "aqi" },
+};
+const shownLayers = () => (live ? LAYERS.filter((l) => LIVE_LAYERS[l.id]) : LAYERS);
+if (live && !LIVE_LAYERS[layer.id]) layer = LAYERS.find((l) => l.id === "hi");
+const labelOf = (l) => (live ? LIVE_LAYERS[l.id]?.label || l.label : l.label);
+
+let liveData = null; // { time, points: [{ zip, city, state, lat, lon, temp, feels, dew, wind, cloud, precip, code, isDay, uv, aqi }] }
+let liveLoading = null;
+function loadLive(force = false) {
+  if (liveData && !force) return Promise.resolve(liveData);
+  liveLoading ||= fetch("/api/live-map")
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`live map ${r.status}`))))
+    .then((d) => {
+      if (d.time !== liveData?.time) Object.keys(liveGrids).forEach((k) => delete liveGrids[k]);
+      liveData = d;
+      return d;
+    })
+    .finally(() => (liveLoading = null));
+  return liveLoading;
+}
+
+// A city's live value for a layer, in grid units. The score uses right-now conditions: it's wet if
+// it's raining or snowing now.
+function pointValue(p, l) {
+  if (l.id === "score") {
+    if ([p.feels, p.dew, p.cloud, p.wind].some((v) => v == null)) return null;
+    return scorer.score({
+      feelsF: cToF(p.feels), dewF: cToF(p.dew), wetPct: p.precip >= 0.1 ? 100 : 0, cloudPct: p.cloud, windMph: p.wind / 1.609344,
+      aqi: p.aqi ?? null, pollen: null,
+    });
+  }
+  const v = p[LIVE_LAYERS[l.id].key];
+  return typeof v === "number" ? v : null;
+}
+
+// Smooths the cities' values over a region (inverse distance weighting), on the land cells of the
+// region's grid. Regions with no city nearby stay empty.
+const liveGrids = {};
+async function liveValues(region, l) {
+  const key = `${region}/${l.id}`;
+  if (liveGrids[key]) return liveGrids[key];
+  const [data, mask] = await Promise.all([loadLive(), loadGrid(region, "hi").then((g) => g[0])]);
+  const r = meta.regions[region];
+  const pad = 4;
+  const pts = data.points
+    .filter((p) => p.lat <= r.north + pad && p.lat >= r.south - pad && p.lon >= r.west - pad && p.lon <= r.east + pad)
+    .map((p) => [p.lon, p.lat, pointValue(p, l)])
+    .filter((p) => p[2] != null);
+  const out = new Float32Array(r.rows * r.cols).fill(NaN);
+  if (pts.length) {
+    const dLat = (r.north - r.south) / r.rows;
+    const dLon = (r.east - r.west) / r.cols;
+    for (let row = 0; row < r.rows; row++) {
+      const lat = r.north - (row + 0.5) * dLat;
+      const k = Math.cos((lat * Math.PI) / 180);
+      for (let col = 0; col < r.cols; col++) {
+        const i = row * r.cols + col;
+        if (Number.isNaN(mask[i])) continue;
+        const lon = r.west + (col + 0.5) * dLon;
+        let sw = 0;
+        let sv = 0;
+        let exact = null;
+        for (const [plon, plat, v] of pts) {
+          const dx = (plon - lon) * k;
+          const dy = plat - lat;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 1e-4) {
+            exact = v;
+            break;
+          }
+          const w = 1 / (d2 * d2); // power 4 on distance: nearby cities dominate
+          sw += w;
+          sv += w * v;
+        }
+        out[i] = exact ?? sv / sw;
+      }
+    }
+  }
+  liveGrids[key] = out;
+  return out;
+}
 
 // ---------- data ----------
 function loadGrid(region, name) {
@@ -192,6 +289,7 @@ async function personalScore(region) {
 
 // A layer's values for one region in the chosen month (1-12) or the whole year (0), in grid units.
 async function values(region, l, m) {
+  if (m === LIVE) return liveValues(region, l);
   const months = l.id === "score" && personal ? await (grids[`${region}/mine`] ||= personalScore(region)) : await loadGrid(region, l.grid);
   const daysOf = (k, v) => (l.year === "days" ? (v * MONTH_DAYS[k]) / 100 : v);
   if (m > 0) {
@@ -214,7 +312,7 @@ async function values(region, l, m) {
 
 // ---------- colour ----------
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const stopsFor = (l, m) => (m === 0 && l.yearStops ? l.yearStops : l.stops);
+const stopsFor = (l, m) => (m === 0 && l.yearStops ? l.yearStops : l.stops); // live uses the monthly scale
 function colorAt(stops, v) {
   if (v <= stops[0][0]) return hex(stops[0][1]);
   for (let i = 1; i < stops.length; i++) {
@@ -271,7 +369,7 @@ function paint(region, vals, l, m) {
 async function draw() {
   const token = ++drawToken;
   const l = layer;
-  const m = month;
+  const m = cur();
   renderLegend();
   const regions = Object.keys(meta.regions);
   // The lower 48 first, so the main view shows up without waiting for the rest.
@@ -297,7 +395,9 @@ async function draw() {
     if (region === "conus") showLoading(null);
   }
   if (pin) updatePin();
+  if (m === LIVE) renderLegend();
   updateStars();
+  renderCities();
 }
 
 // Heat goes under the outlines and the place names, over everything else.
@@ -409,7 +509,7 @@ function popupHtml(rows = [], score = null) {
     (sub ? `<div class="pop-sub">${sub}</div>` : "") +
     (rows.length ? `<dl class="pop-rows">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "") +
     (score != null ? `<div class="pop-score" style="--c:${scoreColor(score)}"><span>${Math.round(score)}</span> ${band(Math.round(score))} year-round${personal ? " (yours)" : ""}</div>` : "") +
-    (p ? `<a class="pop-go" href="/?zip=${p.zip}">See the whole year →</a>` : "")
+    (p ? `<a class="pop-go" href="/?zip=${p.zip}${live ? "&view=live" : ""}">${live ? "See live weather →" : "See the whole year →"}</a>` : "")
   );
 }
 const scoreColor = (s) => `rgb(${colorAt(LAYERS[0].stops, s).join(",")})`;
@@ -418,14 +518,16 @@ async function updatePin() {
   if (!pin?.lngLat) return;
   const { lng, lat } = pin.lngLat;
   const ask = pin.lngLat;
-  const v = await valueAt(layer, month, lng, lat);
+  const m = cur();
+  const v = await valueAt(layer, m, lng, lat);
   const yearScore = await valueAt(LAYERS[0], 0, lng, lat);
   if (!pin || pin.lngLat !== ask) return;
   const rows = [];
-  if (v != null) rows.push([`${layer.label}, ${month === 0 ? "year" : MONTH_NAMES[month - 1]}`, layer.text(v, month === 0)]);
+  const when = m === LIVE ? `${layer.id === "score" ? "" : " now"}, estimated from nearby cities` : `, ${m === 0 ? "year" : MONTH_NAMES[m - 1]}`;
+  if (v != null) rows.push([`${labelOf(layer)}${when}`, layer.text(v, m === 0)]);
   else rows.push([layer.label, "No data here"]);
   // The year-round score is always shown, so the score layer's own year view needs no extra row.
-  const scoreOnly = layer.id === "score" && month === 0 && yearScore != null;
+  const scoreOnly = layer.id === "score" && m === 0 && yearScore != null;
   pin.popup.setHTML(popupHtml(scoreOnly ? [] : rows, yearScore));
 }
 
@@ -456,17 +558,17 @@ async function renderStars() {
       dropPin(at);
     });
     const marker = new maplibregl.Marker({ element: el, anchor: "left", offset: [-4, 0] }).setLngLat(at).addTo(map);
-    stars.push({ marker, el, at, name });
+    stars.push({ marker, el, at, name, zip: p.zip });
   }
   updateStars();
 }
 
 // Each saved place shows its value for the layer and month on screen, coloured like the map.
 async function updateStars() {
-  const l = layer, m = month;
+  const l = layer, m = cur();
   for (const st of stars) {
     const v = await valueNear(l, m, st.at.lng, st.at.lat).catch(() => null);
-    if (l !== layer || m !== month) return;
+    if (l !== layer || m !== cur()) return;
     const badge = st.el.querySelector(".star-v");
     badge.textContent = v == null ? "–" : shortValue(l, v, m === 0);
     badge.style.setProperty("--c", v == null ? "#c9d3e0" : `rgb(${colorAt(m === 0 && l.yearStops ? l.yearStops : l.stops, l.toUS(v)).join(",")})`);
@@ -512,13 +614,14 @@ function hover(e) {
   if (!meta || matchMedia("(hover: none)").matches) return;
   const tip = $("tip");
   const ask = ++tipFrame;
-  valueAt(layer, month, e.lngLat.lng, e.lngLat.lat).then((v) => {
+  const m = cur();
+  valueAt(layer, m, e.lngLat.lng, e.lngLat.lat).then((v) => {
     if (ask !== tipFrame) return;
     if (v == null) {
       tip.hidden = true;
       return;
     }
-    tip.textContent = layer.text(v, month === 0);
+    tip.textContent = layer.text(v, m === 0) + (m === LIVE ? " now" : "");
     tip.style.transform = `translate(${e.point.x + 14}px, ${e.point.y + 14}px)`;
     tip.hidden = false;
   });
@@ -526,9 +629,12 @@ function hover(e) {
 
 // ---------- controls ----------
 function renderLayers() {
-  $("layers").innerHTML = LAYERS.map(
-    (l) => `<button type="button" role="radio" data-layer="${l.id}" aria-checked="${l === layer}">${esc(l.label)}</button>`
+  $("layers").innerHTML = shownLayers().map(
+    (l) => `<button type="button" role="radio" data-layer="${l.id}" aria-checked="${l === layer}">${esc(labelOf(l))}</button>`
   ).join("");
+  document.querySelectorAll(".map-view button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.view === "live") === live)));
+  document.querySelector(".months").hidden = live;
+  document.body.classList.toggle("map-live", live);
 }
 
 function renderMonths() {
@@ -549,7 +655,8 @@ function legendLabel(l, u) {
 
 function renderLegend() {
   const l = layer;
-  const stops = stopsFor(l, month);
+  const m = cur();
+  const stops = stopsFor(l, m);
   // Stops sit evenly along the bar (colours blend linearly between neighbours, as on the map),
   // so uneven scales like rain and snow still get readable labels at the dry end.
   const pos = (v) => {
@@ -566,22 +673,89 @@ function renderLegend() {
     .join("");
   const unitNote = l.temp ? (us() ? "°F" : "°C") : "";
   $("legend").innerHTML =
-    `<div class="map-legend-head"><strong>${esc(l.id === "score" && personal ? "Your nice weather" : l.label)}</strong> <span>${whenText(month)}${unitNote ? `, ${unitNote}` : ""}</span></div>` +
+    `<div class="map-legend-head"><strong>${esc(l.id === "score" && personal ? (live ? "Your nice weather now" : "Your nice weather") : labelOf(l))}</strong> <span>${m === LIVE ? liveWhen() : whenText(m)}${unitNote ? `, ${unitNote}` : ""}</span></div>` +
     `<div class="map-legend-bar" style="background:linear-gradient(90deg, ${gradient})"></div>` +
     `<div class="map-legend-ticks${l.ticks ? " words" : ""}">${ticks}</div>` +
     (l.id === "score" && personal ? `<div class="map-legend-note">Using your score settings · <a href="/#personalize">Edit</a></div>` : "") +
-    (l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
+    (m === LIVE
+      ? `<div class="map-legend-note">Current conditions at ${liveData?.points.length || "the"} biggest cities, blended between them</div>`
+      : l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
 }
 
 function setUrl() {
   const q = new URLSearchParams();
   if (layer !== LAYERS[0]) q.set("layer", layer.id);
-  if (month) q.set("month", month);
+  if (month && !live) q.set("month", month);
+  if (live) q.set("live", "1");
   history.replaceState(null, "", `${location.pathname}${q.toString() ? `?${q}` : ""}${location.hash}`);
 }
 
+// "Live · 7:15 PM": when the cities' conditions were fetched, in the visitor's own time.
+function liveWhen() {
+  if (!liveData) return "Live";
+  const t = new Date(liveData.time);
+  return `Live · ${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+}
+
+function setLive(on) {
+  if (on === live) return;
+  live = on;
+  togglePlay(false);
+  if (live && !LIVE_LAYERS[layer.id]) layer = LAYERS.find((l) => l.id === "hi");
+  renderLayers();
+  setUrl();
+  if (live) showLoading("Loading live weather…");
+  draw().catch(() => showLoading("Couldn't load live weather. Please try again in a minute."));
+  if (!live) renderCities();
+}
+
+// Big cities' live values as chips, more of them as you zoom in.
+let cityMarkers = [];
+function renderCities() {
+  cityMarkers.forEach((c) => c.marker.remove());
+  cityMarkers = [];
+  if (!live || !liveData || !map) return;
+  const saved = new Set(stars.map((s) => s.zip));
+  const l = layer;
+  liveData.points.forEach((p, rank) => {
+    if (saved.has(p.zip)) return;
+    const v = pointValue(p, l);
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "star city";
+    el.title = `${p.city}, ${p.state}`;
+    el.innerHTML = `<span class="star-v"></span><span class="star-n">${esc(shortCity(p.city))}</span>`;
+    const badge = el.firstChild;
+    badge.textContent = v == null ? "–" : shortValue(l, v, false);
+    badge.style.setProperty("--c", v == null ? "#c9d3e0" : `rgb(${colorAt(l.stops, l.toUS(v)).join(",")})`);
+    el.setAttribute("aria-label", `${p.city}, ${p.state}: ${v == null ? "no data" : l.text(v, false)} now`);
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dropPin({ lng: p.lon, lat: p.lat });
+    });
+    const marker = new maplibregl.Marker({ element: el, anchor: "left", offset: [-4, 0] }).setLngLat([p.lon, p.lat]).addTo(map);
+    cityMarkers.push({ marker, el, rank });
+  });
+  showCitiesForZoom();
+}
+const shortCity = (name) => name.split("/")[0].replace(/ (metro|consolidated|unified) .*$/i, "").replace(/-.*$/, "");
+
+// Shows as many city chips as fit without overlapping, biggest cities first, around your saved places.
+function showCitiesForZoom() {
+  if (!map || !cityMarkers.length) return;
+  const taken = stars.map((st) => st.el.getBoundingClientRect()).filter((r) => r.width);
+  const pad = 3;
+  for (const c of cityMarkers) {
+    c.el.hidden = false;
+    const r = c.el.getBoundingClientRect();
+    const hit = taken.some((t) => r.left < t.right + pad && r.right > t.left - pad && r.top < t.bottom + pad && r.bottom > t.top - pad);
+    if (hit) c.el.hidden = true;
+    else taken.push(r);
+  }
+}
+
 function setLayer(id) {
-  layer = LAYERS.find((l) => l.id === id) || layer;
+  layer = shownLayers().find((l) => l.id === id) || layer;
   renderLayers();
   setUrl();
   draw();
@@ -618,6 +792,7 @@ function setUnits(u) {
   renderLegend();
   if (pin) updatePin();
   updateStars();
+  renderCities();
 }
 
 function showLoading(text) {
@@ -674,7 +849,7 @@ async function init() {
   map.addControl(
     new maplibregl.AttributionControl({
       compact: true,
-      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Air: EPA AirData · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
+      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Air: EPA AirData · Live: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
     }),
     phone ? "top-right" : "bottom-right"
   );
@@ -685,9 +860,10 @@ async function init() {
       { id: "state-lines", type: "line", source: "states", paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.6], "line-opacity": 0.9 } },
       map.getStyle().layers.find((x) => x.type === "symbol")?.id
     );
-    await draw();
+    await draw().catch(() => live && showLoading("Couldn't load live weather. Please try again in a minute."));
     renderStars();
   });
+  map.on("moveend", showCitiesForZoom);
   map.on("mousemove", hover);
   map.on("mouseout", () => ($("tip").hidden = true));
   map.on("click", (e) => {
@@ -697,6 +873,14 @@ async function init() {
 }
 
 // ---------- events ----------
+document.querySelectorAll(".map-view button").forEach((b) => b.addEventListener("click", () => setLive(b.dataset.view === "live")));
+// Live conditions refresh hourly on the server; check every 10 minutes while the page is open.
+setInterval(async () => {
+  if (!live || document.hidden) return;
+  const before = liveData?.time;
+  await loadLive(true).catch(() => null);
+  if (liveData?.time !== before) draw();
+}, 10 * 60 * 1000);
 $("layers").addEventListener("click", (e) => {
   const b = e.target.closest("[data-layer]");
   if (b) setLayer(b.dataset.layer);
