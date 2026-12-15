@@ -3,6 +3,7 @@
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
 import { band, isDefaultPrefs, makeScorer } from "./score.js";
+import { attachSearch } from "./search.js?v=1";
 import { loadSaved, setupPlaces } from "./map-places.js?v=2";
 
 const maplibregl = window.maplibregl;
@@ -910,11 +911,7 @@ document.querySelector(".regions").addEventListener("click", (e) => {
   if (b && map) map.fitBounds(VIEWS[b.dataset.region], { padding: viewPadding(), duration: 1200 });
 });
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
-$("search").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const zip = $("zip").value.trim();
-  if (/^\d{5}$/.test(zip)) location.href = `/?zip=${zip}`;
-});
+attachSearch($("search"), $("zip"), { onPick: ({ zip }) => { location.href = `/?zip=${zip}`; } });
 
 setupPlaces({ scorer, personal, onShow: (zip) => map && showZip(zip), onSavedChange: () => map && renderStars() });
 
