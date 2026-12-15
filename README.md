@@ -1,8 +1,8 @@
-# WeatherHub
+# Fairweather
 
 What the weather is like all year for any US zip code: temperature, precipitation, humidity, wind and
 cloud cover through an average year, plus a 0 to 100 "nice weather" score for every day.
-Live at https://weather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md)).
+Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.md)).
 
 ## How it works
 

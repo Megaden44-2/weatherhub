@@ -67,7 +67,7 @@ beforeEach(() => {
   };
 });
 
-const get = (path) => worker.fetch(new Request(`https://weather.megaden.cc${path}`), env, ctx);
+const get = (path) => worker.fetch(new Request(`https://fairweather.megaden.cc${path}`), env, ctx);
 
 test("returns the averaged year for a real zip code and caches it", async () => {
   const res = await get("/api/climate?zip=98101");
@@ -97,12 +97,12 @@ test("zips in the same grid cell share one stored lookup in KV", async () => {
     ...env,
     CLIMATE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => kv.set(k, v) },
   };
-  const first = await worker.fetch(new Request("https://weather.megaden.cc/api/climate?zip=98101"), withKv, ctx);
+  const first = await worker.fetch(new Request("https://fairweather.megaden.cc/api/climate?zip=98101"), withKv, ctx);
   assert.equal(first.status, 200);
   await Promise.all(waits);
   assert.deepEqual([...kv.keys()].map((k) => k.split(":")[0]).sort(), ["raw", `v${SCORE_VERSION}.${DATA_VERSION}`]);
   // 98104 is also downtown Seattle, in the same cell, but not yet in the per-zip edge cache.
-  const second = await worker.fetch(new Request("https://weather.megaden.cc/api/climate?zip=98104"), withKv, ctx);
+  const second = await worker.fetch(new Request("https://fairweather.megaden.cc/api/climate?zip=98104"), withKv, ctx);
   const body = await second.json();
   assert.equal(body.zip, "98104");
   assert.equal(body.place.city, "Seattle");
@@ -118,7 +118,7 @@ test("rain is scaled to the zip's NOAA normals, and this year's rain uses the sa
     CLIMATE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => kv.set(k, v) },
   };
   const [normals, wetDays] = JSON.parse(await readFile(new URL("data/precip/983.json", PUBLIC)))["98365"];
-  const body = await (await worker.fetch(new Request("https://weather.megaden.cc/api/climate?zip=98365"), withKv, ctx)).json();
+  const body = await (await worker.fetch(new Request("https://fairweather.megaden.cc/api/climate?zip=98365"), withKv, ctx)).json();
   assert.equal(body.precipFactors, undefined, "factors stay server-side");
   body.months.forEach((m, i) => assert.ok(Math.abs(m.precip - normals[i]) <= 0.02 * normals[i] + 0.5, `month ${i}: ${m.precip} vs ${normals[i]}`));
   const inches = body.year.precip / 25.4;
@@ -130,7 +130,7 @@ test("rain is scaled to the zip's NOAA normals, and this year's rain uses the sa
   assert.equal(wetDays.length, 12);
 
   await Promise.all(waits);
-  const recentBody = await (await worker.fetch(new Request("https://weather.megaden.cc/api/recent?zip=98365"), withKv, ctx)).json();
+  const recentBody = await (await worker.fetch(new Request("https://fairweather.megaden.cc/api/recent?zip=98365"), withKv, ctx)).json();
   const jan = recentBody.precip[0];
   assert.ok(Math.abs(jan - normals[0]) < 1.5, `January so far ${jan} vs normal ${normals[0]}`);
 });
@@ -157,7 +157,7 @@ test("explains when Open-Meteo is rate limiting", async () => {
 test("passes other paths to the static site", async () => {
   const res = await get("/index.html");
   assert.equal(res.status, 200);
-  assert.match(await res.text(), /WeatherHub/);
+  assert.match(await res.text(), /Fairweather/);
 });
 
 test("returns this year so far for the overlay, from Jan 1 through yesterday", async () => {
@@ -201,7 +201,7 @@ test("temperatures shift to the zip's elevation, and snow is matched to nearby s
 
 test("/api/where answers the visitor's zip from Cloudflare's location, never cached", async () => {
   const ask = async (cf) => {
-    const req = new Request("https://weather.megaden.cc/api/where");
+    const req = new Request("https://fairweather.megaden.cc/api/where");
     if (cf) Object.defineProperty(req, "cf", { value: cf });
     const res = await worker.fetch(req, env, ctx);
     assert.equal(res.headers.get("Cache-Control"), "private, no-store");
@@ -227,7 +227,7 @@ test("/api/now answers live weather for a zip, with the air quality, and caches 
       daily: { time: ["2026-12-14"], temperature_2m_max: [9], temperature_2m_min: [4], precipitation_probability_max: [85] },
     }), { status: 200 });
   };
-  const res = await worker.fetch(new Request("https://weather.megaden.cc/api/now?zip=98121"), env, ctx);
+  const res = await worker.fetch(new Request("https://fairweather.megaden.cc/api/now?zip=98121"), env, ctx);
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.place.city, "Seattle");
@@ -238,7 +238,7 @@ test("/api/now answers live weather for a zip, with the air quality, and caches 
   assert.equal(body.aqi, 31);
   assert.match(calls[0], /forecast_days=7/);
   await Promise.all(waits);
-  await worker.fetch(new Request("https://weather.megaden.cc/api/now?zip=98121"), env, ctx);
+  await worker.fetch(new Request("https://fairweather.megaden.cc/api/now?zip=98121"), env, ctx);
   assert.equal(calls.length, 2, "second request comes from the cache");
 });
 
@@ -247,12 +247,12 @@ test("/api/now still answers when air quality fails, and says when the forecast 
     if (String(url).includes("air-quality")) throw new Error("down");
     return new Response(JSON.stringify({ current: { temperature_2m: 1 }, hourly: {}, daily: {} }), { status: 200 });
   };
-  let res = await worker.fetch(new Request("https://weather.megaden.cc/api/now?zip=98121"), env, ctx);
+  let res = await worker.fetch(new Request("https://fairweather.megaden.cc/api/now?zip=98121"), env, ctx);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).aqi, null);
   cached = new Map();
   globalThis.fetch = async () => new Response("busy", { status: 429 });
-  res = await worker.fetch(new Request("https://weather.megaden.cc/api/now?zip=98121"), env, ctx);
+  res = await worker.fetch(new Request("https://fairweather.megaden.cc/api/now?zip=98121"), env, ctx);
   assert.equal(res.status, 503);
   assert.match((await res.json()).error, /busy/);
 });
@@ -275,7 +275,7 @@ test("/api/live-map stores current weather at the big cities, reuses it, and kee
     ASSETS: { fetch: (req) => { assetReads++; return env.ASSETS.fetch(req); } },
     CLIMATE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => kv.set(k, v) },
   };
-  const res = await worker.fetch(new Request("https://weather.megaden.cc/api/live-map"), withKv, ctx);
+  const res = await worker.fetch(new Request("https://fairweather.megaden.cc/api/live-map"), withKv, ctx);
   assert.equal(assetReads, 1, "one file for all the cities, well inside the Worker's subrequest limit");
   assert.equal(res.status, 200);
   const body = await res.json();
@@ -288,7 +288,7 @@ test("/api/live-map stores current weather at the big cities, reuses it, and kee
 
   // Served from KV while fresh, even past the edge cache.
   cached = new Map();
-  await worker.fetch(new Request("https://weather.megaden.cc/api/live-map"), withKv, ctx);
+  await worker.fetch(new Request("https://fairweather.megaden.cc/api/live-map"), withKv, ctx);
   assert.equal(calls.length, 2);
 
   // Stale: refresh the weather, but air quality isn't due yet, so the old value stays.
@@ -296,7 +296,7 @@ test("/api/live-map stores current weather at the big cities, reuses it, and kee
   stored.time = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
   kv.set("live-map:v1", JSON.stringify(stored));
   cached = new Map();
-  const again = await (await worker.fetch(new Request("https://weather.megaden.cc/api/live-map"), withKv, ctx)).json();
+  const again = await (await worker.fetch(new Request("https://fairweather.megaden.cc/api/live-map"), withKv, ctx)).json();
   assert.equal(calls.length, 3, "weather only");
   assert.equal(again.points[0].aqi, 42);
   assert.ok(Date.parse(again.time) > Date.parse(stored.time));
@@ -304,6 +304,14 @@ test("/api/live-map stores current weather at the big cities, reuses it, and kee
 
 test("/api/live-map says so when there is no live weather to show", async () => {
   globalThis.fetch = async () => new Response("busy", { status: 429 });
-  const res = await worker.fetch(new Request("https://weather.megaden.cc/api/live-map"), env, ctx);
+  const res = await worker.fetch(new Request("https://fairweather.megaden.cc/api/live-map"), env, ctx);
   assert.equal(res.status, 503);
+});
+
+test("the old weather.megaden.cc address redirects to fairweather.megaden.cc, path and query intact", async () => {
+  const res = await worker.fetch(new Request("https://weather.megaden.cc/weather/wa/seattle?x=1"), env, ctx);
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/weather/wa/seattle?x=1");
+  const api = await worker.fetch(new Request("https://weather.megaden.cc/api/climate?zip=98101"), env, ctx);
+  assert.equal(api.status, 301);
 });

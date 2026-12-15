@@ -4,7 +4,7 @@ import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=1";
 
-// WeatherHub front end: looks up /api/climate?zip=… and draws the widgets.
+// Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
 // The API returns metric values; everything shown is converted here for the °F/°C toggle.
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -1269,7 +1269,7 @@ async function loadLive(zip) {
     live = { zip, at: Date.now(), data: body };
   } catch (err) {
     if (live?.zip !== zip) return;
-    live = { zip, error: err.message === "Failed to fetch" ? "Couldn't reach WeatherHub. Check your connection and try again." : err.message };
+    live = { zip, error: err.message === "Failed to fetch" ? "Couldn't reach Fairweather. Check your connection and try again." : err.message };
   }
   renderLiveView();
 }
@@ -1332,7 +1332,7 @@ async function load(zip) {
     try {
       res = await fetch(`/api/climate?zip=${encodeURIComponent(zip)}`);
     } catch {
-      throw Object.assign(new Error("Couldn't reach WeatherHub. Check your connection and try again."), { retry: true });
+      throw Object.assign(new Error("Couldn't reach Fairweather. Check your connection and try again."), { retry: true });
     }
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -1344,7 +1344,7 @@ async function load(zip) {
     $("status").hidden = true;
     $("skeleton").hidden = true;
     $("results").hidden = false;
-    document.title = `${body.place.city ? `${body.place.city}, ${body.place.state}` : zip} weather all year · WeatherHub`;
+    document.title = `${body.place.city ? `${body.place.city}, ${body.place.state}` : zip} weather all year · Fairweather`;
     if (recent && recent !== "loading" && recent.zip !== zip) recent = null;
     if (recent === "loading") recent = null;
     refreshSaved(body);
@@ -1596,7 +1596,7 @@ function fromUrl() {
     $("skeleton").hidden = true;
     $("status").hidden = true;
     $("welcome").hidden = false;
-    document.title = "WeatherHub: what the weather is like all year, by zip code";
+    document.title = "Fairweather: what the weather is like all year, by zip code";
     renderSaved();
   }
 }
