@@ -8,6 +8,7 @@
 // the live map from NOAA airport reports (worker/livemap.js). Nothing here calls Open-Meteo.
 
 import { accounts } from "./accounts.js";
+import { alerts, alertsTick } from "./alerts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
 import { pages } from "./pages.js";
 import {
@@ -47,6 +48,8 @@ export default {
     if (billed) return billed;
     const account = await accounts(request, env);
     if (account) return account;
+    const alerted = await alerts(request, env);
+    if (alerted) return alerted;
     const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap }[url.pathname];
     if (handler) {
       try {
@@ -66,10 +69,13 @@ export default {
     return withAdsMeta(await env.ASSETS.fetch(request), env);
   },
 
-  // Cron every 5 minutes (wrangler.jsonc): loads the next big city onto the leaderboard. Once an
+  // Cron every 5 minutes (wrangler.jsonc): sends due great-day alerts or loads the next big city onto the leaderboard. Once an
   // hour (the run at :15) it also refreshes the live map from NOAA airport reports.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
+    // Great-day alerts first (worker/alerts.js): when some browser's 6 PM check is due, that's this
+    // run's work and loading a city waits for the next run, so each run stays small.
+    const alerted = await alertsTick(env, event.scheduledTime).catch((err) => (console.error("alerts failed", err), false));
+    if (!alerted) ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
     if (new Date(event.scheduledTime).getUTCMinutes() === 15) {
       ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
     }
