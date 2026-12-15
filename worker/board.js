@@ -33,6 +33,7 @@ function init(db) {
       updated INTEGER NOT NULL)`).run()
     // Added after launch: existing tables get the column, new ones already have it after this.
     .then(() => db.prepare("ALTER TABLE board ADD COLUMN extras TEXT").run().catch(() => {}))
+    .then(() => db.prepare("ALTER TABLE board ADD COLUMN great INTEGER").run().catch(() => {}))
     .catch((e) => {
       ready = null;
       throw e;
@@ -50,13 +51,13 @@ export async function sampleExtras(env, key, days) {
   return JSON.stringify([air ? pick(air.daily) : null, pick(pollen), EXTRAS_VERSION]);
 }
 
-// Rows from before air quality and pollen were added, or made the older way: fill in a few per run
-// from the stored cells.
+// Rows from before air quality and pollen (or the great-day count) were added, or made the older
+// way: fill in a few per run from the stored cells.
 export async function backfillExtras(env, limit = 20) {
   if (!env.DB || !env.CLIMATE) return 0;
   await init(env.DB);
   const { results } = await env.DB.prepare(
-    `SELECT cell, zip, version, last_year FROM board WHERE (extras IS NULL OR extras NOT LIKE ?)
+    `SELECT cell, zip, version, last_year FROM board WHERE (extras IS NULL OR extras NOT LIKE ? OR great IS NULL)
       AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) LIMIT ?`
   ).bind(`%,${EXTRAS_VERSION}]`, ...SHOWN_VERSIONS, limit).all();
   const updates = [];
@@ -65,7 +66,8 @@ export async function backfillExtras(env, limit = 20) {
     const kvKey = r.version === VERSION ? `v${VERSION}:${r.last_year}:${r.cell}:${r.zip}` : `v${r.version}:${r.last_year}:${r.cell}`;
     const cell = await env.CLIMATE.get(kvKey, "json");
     if (!cell) continue;
-    updates.push(env.DB.prepare("UPDATE board SET extras = ? WHERE cell = ?").bind(await sampleExtras(env, r.cell, cell.days), r.cell));
+    updates.push(env.DB.prepare("UPDATE board SET extras = ?, great = ? WHERE cell = ?")
+      .bind(await sampleExtras(env, r.cell, cell.days), cell.counts ? cell.counts.year.great : null, r.cell));
   }
   if (updates.length) await env.DB.batch(updates);
   return updates.length;
@@ -85,6 +87,7 @@ function row(cell) {
     avg,
     peak: cell.best.score,
     nice: cell.counts ? cell.counts.year.great + cell.counts.year.nice : null,
+    great: cell.counts ? cell.counts.year.great : null,
     poor: cell.counts ? cell.counts.year.poor : null,
     inputs: JSON.stringify(sampleInputs(cell.days)),
   };
@@ -97,18 +100,19 @@ export async function recordPlace(env, place, got) {
   await init(env.DB);
   const r = row(got.cell);
   const extras = await sampleExtras(env, got.key, got.cell.days);
-  await env.DB.prepare(`INSERT INTO board (cell, zip, city, state, source, version, last_year, avg, peak, nice, poor, inputs, updated, extras)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+  await env.DB.prepare(`INSERT INTO board (cell, zip, city, state, source, version, last_year, avg, peak, nice, poor, inputs, updated, extras, great)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
       ON CONFLICT(cell) DO UPDATE SET
         zip = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.zip ELSE excluded.zip END,
         city = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.city ELSE excluded.city END,
         state = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.state ELSE excluded.state END,
         source = CASE WHEN board.source = 'city' THEN 'city' ELSE excluded.source END,
         version = excluded.version, last_year = excluded.last_year, avg = excluded.avg, peak = excluded.peak,
-        nice = excluded.nice, poor = excluded.poor, inputs = excluded.inputs, updated = excluded.updated, extras = excluded.extras
-      WHERE board.version != excluded.version OR board.last_year != excluded.last_year OR excluded.source = 'city' OR board.extras IS NULL`)
+        nice = excluded.nice, poor = excluded.poor, inputs = excluded.inputs, updated = excluded.updated, extras = excluded.extras, great = excluded.great
+      WHERE board.version != excluded.version OR board.last_year != excluded.last_year OR excluded.source = 'city' OR board.extras IS NULL
+        OR board.great IS NULL`)
     .bind(got.key, place.zip, place.city || "", place.state || "", place.source, VERSION, got.lastYear,
-      r.avg, r.peak, r.nice, r.poor, r.inputs, Date.now(), extras)
+      r.avg, r.peak, r.nice, r.poor, r.inputs, Date.now(), extras, r.great)
     .run();
 }
 
@@ -147,18 +151,18 @@ export async function leaderboard(request, url, env, ctx) {
   const json = (body, status = 200, headers = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
   if (!env.DB) return json({ places: [], total: 0 });
-  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x1`);
+  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x2`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   await init(env.DB);
   const lastYear = new Date().getUTCFullYear() - 1;
   const { results } = await env.DB.prepare(
-    `SELECT zip, city, state, source, avg, peak, nice, poor, inputs, extras FROM board
+    `SELECT zip, city, state, source, avg, peak, nice, great, poor, inputs, extras FROM board
       WHERE version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year = ? ORDER BY avg DESC`
   ).bind(...SHOWN_VERSIONS, lastYear).all();
   const places = results.map((r) => ({
     zip: r.zip, city: r.city, state: r.state, city_seed: r.source === "city",
-    avg: r.avg, peak: r.peak, nice: r.nice, poor: r.poor, inputs: JSON.parse(r.inputs),
+    avg: r.avg, peak: r.peak, nice: r.nice, great: r.great, poor: r.poor, inputs: JSON.parse(r.inputs),
     extras: r.extras ? JSON.parse(r.extras) : null,
   }));
   const response = json({ total: places.length, cities: places.filter((p) => p.city_seed).length, places }, 200,

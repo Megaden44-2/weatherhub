@@ -26,7 +26,7 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
      Month tables use each month's own days, before smoothing.
   5. Stores the raw history per ERA5 grid cell (0.25°, about 25 km) and each zip's result in the
      optional `CLIMATE` KV namespace, and caches each zip's answer at Cloudflare's edge for 30 days.
-  6. Also counts actual days in each score band (nice and poor days a year), totals snowfall, and
+  6. Also counts actual days in each score band (great and poor days a year), totals snowfall, and
      estimates the daily peak UV index from sun angle and measured sunshine (the history has no UV).
   6. Adds air quality and pollen when answering (`worker/air.js`), so they cost no Open-Meteo calls
      and aren't part of the stored cell: EPA's typical daily AQI by month, blended from the 3 nearest

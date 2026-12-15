@@ -582,10 +582,9 @@ function renderMinis(days, months, best) {
   });
 
   if (c.counts) {
-    const nice = c.counts.year.great + c.counts.year.nice;
     setMini("countsCard", {
-      title: "Nice days", value: `${nice} <small>a year</small>`, sub: `${c.counts.year.poor} poor days`,
-      chart: spark({ values: c.counts.months.map((m) => m.great + m.nice), min: 0, max: 31, colors: c.counts.months.map(() => BAND_COLORS.Great) }),
+      title: "Great days", value: `${c.counts.year.great} <small>a year</small>`, sub: `${c.counts.year.poor} poor days`,
+      chart: spark({ values: c.counts.months.map((m) => m.great), min: 0, max: 31, colors: c.counts.months.map(() => BAND_COLORS.Great) }),
     });
   }
 
@@ -659,31 +658,30 @@ function renderMinis(days, months, best) {
   }
 }
 
-// Nice and poor day counts, by month, stacked by band.
+// Great and poor day counts, by month, stacked by band.
 function renderCounts() {
   const counts = climate.counts;
   if (!counts) return;
-  const nice = counts.year.great + counts.year.nice;
-  $("niceDays").textContent = nice;
+  $("greatDays").textContent = counts.year.great;
   $("poorDays").textContent = counts.year.poor;
   const order = ["great", "nice", "fair", "poor"]; // bottom to top
   const colors = { great: BAND_COLORS.Great, nice: BAND_COLORS.Nice, fair: BAND_COLORS.Fair, poor: BAND_COLORS.Poor };
   $("countChart").innerHTML = counts.months.map((m, i) => {
     const segs = order.map((key) => `<div style="height:${(m[key] / 31) * 120}px;background:${colors[key]}"></div>`).join("");
-    const title = `${MONTHS[i]}: about ${Math.round(m.great + m.nice)} nice or great days, ${Math.round(m.fair)} fair, ${Math.round(m.poor)} poor`;
+    const title = `${MONTHS[i]}: about ${Math.round(m.great)} great days, ${Math.round(m.nice)} nice, ${Math.round(m.fair)} fair, ${Math.round(m.poor)} poor`;
     return `<div class="${i === THIS_MONTH ? "current" : ""}" title="${title}">` +
-      `<span>${Math.round(m.great + m.nice)}</span><div class="stack" style="height:120px;justify-content:flex-start">${segs}</div>` +
+      `<span>${Math.round(m.great)}</span><div class="stack" style="height:120px;justify-content:flex-start">${segs}</div>` +
       `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
   }).join("");
-  const best = counts.months.map((m, i) => ({ n: m.great + m.nice, i })).sort((a, b) => b.n - a.n)[0];
-  let note = `Most nice days in ${MONTHS[best.i]}, about ${Math.round(best.n)}. Numbers above the bars are nice or great days.` +
+  const best = counts.months.map((m, i) => ({ n: m.great, i })).sort((a, b) => b.n - a.n)[0];
+  let note = (best.n >= 0.5 ? `Most great days in ${MONTHS[best.i]}, about ${Math.round(best.n)}. ` : "Great days are rare here. ") +
+    "Numbers above the bars are great days (score 80+)." +
     (personal ? " Counted with the standard score." : "");
   if (compare && recent?.counts && recent.through) {
     const last = dayIndexOf(recent.through);
     const normal = normalToDate(counts, last);
-    const yNice = recent.counts.great + recent.counts.nice;
-    note = `So far in ${THIS_YEAR} (through ${dayName(last)}): ${yNice} nice or great days and ${recent.counts.poor} poor days. ` +
-      `A normal year has about ${Math.round(normal.great + normal.nice)} and ${Math.round(normal.poor)} by now.`;
+    note = `So far in ${THIS_YEAR} (through ${dayName(last)}): ${recent.counts.great} great days and ${recent.counts.poor} poor days. ` +
+      `A normal year has about ${Math.round(normal.great)} and ${Math.round(normal.poor)} by now.`;
   }
   $("countNote").textContent = note;
 }
@@ -1184,7 +1182,7 @@ function renderVisit(months, best) {
 }
 
 // ---------- Top 10 leaderboard ----------
-let board = null; // { total, cities, places: [{ zip, city, state, avg, nice, poor, inputs }] } or "loading"
+let board = null; // { total, cities, places: [{ zip, city, state, avg, great, poor, inputs }] } or "loading"
 async function loadBoard(force) {
   if (board && board !== "loading" && !force) return renderTop();
   if (board === "loading") return;
@@ -1230,7 +1228,7 @@ function renderTop() {
     const current = climate && climate.zip === p.zip ? " current" : "";
     return `<li class="saved-row top-row${current}"><span class="rank">${n + 1}</span>` +
       `<div class="saved-main"><a href="?zip=${p.zip}" data-zip="${p.zip}" class="saved-name"><strong>${esc(name)}</strong>` +
-      `<span>${p.zip}${p.nice != null ? ` · ${p.nice} nice days a year` : ""}</span></a>` +
+      `<span>${p.zip}${p.great != null ? ` · ${p.great} great days a year` : ""}</span></a>` +
       `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score}%;background:${BAND_COLORS[band(p.score)]}"></span></span></div>` +
       `<span class="saved-score" aria-label="Average score ${p.score}">${p.score}</span><span></span></li>`;
   }).join("");
@@ -1439,11 +1437,11 @@ function renderVersus() {
     c.months.forEach((m, i) => { if (m.cloud < c.months[best].cloud) best = i; });
     return `${MONTHS[best].slice(0, 3)}, ${c.months[best].cloud}% cloud`;
   };
-  const niceDays = (c) => (c.counts ? c.counts.year.great + c.counts.year.nice : null);
+  const greatDays = (c) => (c.counts ? c.counts.year.great : null);
   // [label, value A, value B, shown(v), winner: 1 = higher is better, -1 = lower is better, 0 = none]
   const rows = [
     ["Average score", avgOf(A), avgOf(B), (v) => v, 1],
-    ["Nice or great days a year", niceDays(A), niceDays(B), (v) => v, 1],
+    ["Great days a year", greatDays(A), greatDays(B), (v) => v, 1],
     ["Poor days a year", A.counts?.year.poor ?? null, B.counts?.year.poor ?? null, (v) => v, -1],
     ["Summer high, July", A.months[6].hi, B.months[6].hi, (v) => `${fmt.temp(v)}°`, 0],
     ["Winter low, January", A.months[0].lo, B.months[0].lo, (v) => `${fmt.temp(v)}°`, 0],
