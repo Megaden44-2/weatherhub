@@ -2,7 +2,7 @@ import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs,
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
-import { attachSearch, resolve } from "./search.js?v=1";
+import { attachSearch, resolve } from "./search.js?v=2";
 
 // Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
 // The API returns metric values; everything shown is converted here for the °F/°C toggle.
