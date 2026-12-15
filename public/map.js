@@ -297,6 +297,7 @@ async function draw() {
     if (region === "conus") showLoading(null);
   }
   if (pin) updatePin();
+  updateStars();
 }
 
 // Heat goes under the outlines and the place names, over everything else.
@@ -402,12 +403,12 @@ async function dropPin(lngLat) {
 function popupHtml(rows = [], score = null) {
   const p = pin.place;
   const title = p === undefined ? "Finding the nearest town…" : p ? esc(p.name || `Zip ${p.zip}`) : "No zip code near here";
-  const sub = p ? `Zip ${p.zip}${p.km > 8 ? ` · ${Math.round(us() ? p.km / 1.609 : p.km)} ${us() ? "mi" : "km"} away` : ""}` : "";
+  const sub = p ? `${p.zip}${p.km > 8 ? ` · ${Math.round(us() ? p.km / 1.609 : p.km)} ${us() ? "mi" : "km"} away` : ""}` : "";
   return (
     `<div class="pop-title">${title}</div>` +
     (sub ? `<div class="pop-sub">${sub}</div>` : "") +
     (rows.length ? `<dl class="pop-rows">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "") +
-    (score != null ? `<div class="pop-score" style="--c:${scoreColor(score)}"><span>${Math.round(score)}</span> ${band(Math.round(score))} weather, year-round${personal ? " (your score)" : ""}</div>` : "") +
+    (score != null ? `<div class="pop-score" style="--c:${scoreColor(score)}"><span>${Math.round(score)}</span> ${band(Math.round(score))} year-round${personal ? " (yours)" : ""}</div>` : "") +
     (p ? `<a class="pop-go" href="/?zip=${p.zip}">See the whole year →</a>` : "")
   );
 }
@@ -439,9 +440,8 @@ async function zipPoint(zip) {
 }
 async function renderStars() {
   const list = loadSaved();
-  stars.forEach((m) => m.remove());
+  stars.forEach((st) => st.marker.remove());
   stars = [];
-  if (!list.length) return;
   for (const p of list) {
     const at = await zipPoint(p.zip).catch(() => null);
     if (!at) continue;
@@ -449,15 +449,55 @@ async function renderStars() {
     const el = document.createElement("button");
     el.type = "button";
     el.className = "star";
-    el.setAttribute("aria-label", `${name}, saved place`);
     el.title = name;
-    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span>${esc(p.city || p.zip)}</span>`;
+    el.innerHTML = `<span class="star-v"></span><span class="star-n">${esc(p.city || p.zip)}</span>`;
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       dropPin(at);
     });
-    stars.push(new maplibregl.Marker({ element: el, anchor: "left", offset: [-11, 0] }).setLngLat(at).addTo(map));
+    const marker = new maplibregl.Marker({ element: el, anchor: "left", offset: [-4, 0] }).setLngLat(at).addTo(map);
+    stars.push({ marker, el, at, name });
   }
+  updateStars();
+}
+
+// Each saved place shows its value for the layer and month on screen, coloured like the map.
+async function updateStars() {
+  const l = layer, m = month;
+  for (const st of stars) {
+    const v = await valueNear(l, m, st.at.lng, st.at.lat).catch(() => null);
+    if (l !== layer || m !== month) return;
+    const badge = st.el.querySelector(".star-v");
+    badge.textContent = v == null ? "–" : shortValue(l, v, m === 0);
+    badge.style.setProperty("--c", v == null ? "#c9d3e0" : `rgb(${colorAt(m === 0 && l.yearStops ? l.yearStops : l.stops, l.toUS(v)).join(",")})`);
+    st.el.setAttribute("aria-label", `${st.name}, saved place: ${v == null ? "no data" : l.text(v, m === 0)}`);
+  }
+}
+
+// Lakeshore and coastal zips can sit in a water cell: use the nearest land cell within about 15 miles.
+async function valueNear(l, m, lng, lat) {
+  for (let ring = 0; ring <= 3; ring++) {
+    for (let dy = -ring; dy <= ring; dy++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+        const v = await valueAt(l, m, lng + dx / 12, lat + dy / 12);
+        if (v != null) return v;
+      }
+    }
+  }
+  return null;
+}
+
+// The value in as few characters as it takes, for the place chips.
+function shortValue(l, v, year) {
+  if (l.temp) return `${Math.round(us() ? cToF(v) : v)}°`;
+  if (l.id === "precip") return us() ? `${inches(v / 25.4)}″` : `${Math.round(v)}mm`;
+  if (l.id === "snow") return v < 0.25 ? "0" : us() ? `${inches(v / 2.54)}″` : `${Math.round(v)}cm`;
+  if (l.id === "wet") return `${Math.round(v)}d`;
+  if (l.id === "wind") return `${Math.round(us() ? v / 1.609344 : v)}${us() ? "mph" : "km/h"}`;
+  if (l.id === "cloud") return `${Math.round(v)}%`;
+  if (l.id === "uv") return v.toFixed(v < 10 ? 1 : 0);
+  return String(Math.round(v));
 }
 async function showZip(zip) {
   const at = await zipPoint(zip).catch(() => null);
@@ -577,6 +617,7 @@ function setUnits(u) {
   document.querySelectorAll(".units button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.units === u)));
   renderLegend();
   if (pin) updatePin();
+  updateStars();
 }
 
 function showLoading(text) {
