@@ -207,6 +207,10 @@ test("ranking pages rank loaded cities from their stored summaries", async () =>
   assert.equal(order.at(-1), "san-diego");
   assert.equal(order.length, 3);
 
+  const great = await (await get("/rankings/most-great-days")).text();
+  assert.equal(great.match(/<th scope="col"[^>]*>Great days<\/th>/g).length, 1);
+  assert.equal(html.match(/<th scope="col"[^>]*>Great days<\/th>/g).length, 1);
+
   const driest = await (await get("/rankings/driest")).text();
   assert.equal([...driest.matchAll(/<th scope="row"><a href="\/weather\/[a-z]{2}\/([a-z-]+)"/g)][0][1], "san-diego");
 

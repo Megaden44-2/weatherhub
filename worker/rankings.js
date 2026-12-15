@@ -206,6 +206,7 @@ export async function rankingPage(url, env, slug) {
     top[1] ? `, ahead of ${top[1].city} (${list.fmt(list.value(top[1].stats))})${top[2] ? ` and ${top[2].city} (${list.fmt(list.value(top[2].stats))})` : ""}` : ""}.`;
   const extra = slug === "best-for-retirees"
     ? (c) => `<td class="diff">${esc(c.stats.mildList.map((i) => MONTHS[i].slice(0, 3)).join(", ") || "None")}</td>` : null;
+  const showGreat = list.col !== "Great days";
   const body = `
 ${crumbs(list.short)}
 <section class="hero">
@@ -215,8 +216,8 @@ ${crumbs(list.short)}
 <section class="card">
   <p class="lead">${esc(lead)}</p>
   <div class="table-wrap"><table class="months ranking">
-    <thead><tr><th scope="col">#</th><th scope="col">City</th><th scope="col">${esc(list.col)}</th>${extra ? `<th scope="col" class="diff">Which months</th>` : ""}<th scope="col" class="opt">Great days</th><th scope="col">Score</th></tr></thead>
-    <tbody>${top.map((c, i) => `<tr><td class="rank">${i + 1}</td><th scope="row">${cityLink(c)}</th><td class="metric">${esc(list.fmt(list.value(c.stats)))}</td>${extra ? extra(c) : ""}<td class="opt">${c.great ?? ""}</td><td>${chip(c.avg)}</td></tr>`).join("\n")}</tbody>
+    <thead><tr><th scope="col">#</th><th scope="col">City</th><th scope="col">${esc(list.col)}</th>${extra ? `<th scope="col" class="diff">Which months</th>` : ""}${showGreat ? `<th scope="col" class="opt">Great days</th>` : ""}<th scope="col">Score</th></tr></thead>
+    <tbody>${top.map((c, i) => `<tr><td class="rank">${i + 1}</td><th scope="row">${cityLink(c)}</th><td class="metric">${esc(list.fmt(list.value(c.stats)))}</td>${extra ? extra(c) : ""}${showGreat ? `<td class="opt">${c.great ?? ""}</td>` : ""}<td>${chip(c.avg)}</td></tr>`).join("\n")}</tbody>
   </table></div>
   ${ranked.length > SHOW ? `<p class="note">Showing the top ${SHOW} of ${ranked.length} cities.</p>` : ""}
 </section>
