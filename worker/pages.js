@@ -6,6 +6,7 @@
 // the cron has loaded it; until then its page is a 404 that points to the interactive app.
 
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
+import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.js";
 import { INFO_PAGES } from "./info.js";
 import { adsOn } from "./ads.js";
 import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
@@ -13,9 +14,9 @@ import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretc
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 9;
+const TEMPLATE_VERSION = 10;
 const GRID = 0.25;
-const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
+export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
 export const STATES = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
@@ -29,11 +30,11 @@ export const STATES = {
 };
 
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const F = (c) => Math.round((c * 9) / 5 + 32);
-const C = (c) => Math.round(c);
-const inch = (mm) => (mm / 25.4).toFixed(1);
-const mph = (kmh) => Math.round(kmh / 1.609344);
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export const F = (c) => Math.round((c * 9) / 5 + 32);
+export const C = (c) => Math.round(c);
+export const inch = (mm) => (mm / 25.4).toFixed(1);
+export const mph = (kmh) => Math.round(kmh / 1.609344);
 const snap = (deg) => Math.round(deg / GRID) * GRID;
 
 // GET routes handled here, or null to fall through to static assets.
@@ -44,12 +45,22 @@ export async function pages(request, url, env, ctx) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     return cached(request, ctx, () => infoPage(url, env, path), adsOn(env) ? "ads" : "");
   }
-  if (path !== "/weather" && !path.startsWith("/weather/")) return null;
+  const section = ["/weather", "/compare"].find((s) => path.toLowerCase() === s || path.toLowerCase().startsWith(`${s}/`));
+  if (!section) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
 
   // Canonical form: lowercase, no trailing slash.
   const clean = path.toLowerCase().replace(/\/+$/, "") || "/";
   if (clean !== path) return Response.redirect(`${url.origin}${clean}`, 301);
+
+  if (section === "/compare") {
+    if (path === "/compare") return cached(request, ctx, () => compareIndex(url, env));
+    const c = path.match(/^\/compare\/([a-z0-9-]+-[a-z]{2})-vs-([a-z0-9-]+-[a-z]{2})$/);
+    if (!c) return notFound(url, null);
+    // One address per pair: cities in alphabetical order.
+    if (c[1] > c[2]) return Response.redirect(`${url.origin}/compare/${c[2]}-vs-${c[1]}`, 301);
+    return cached(request, ctx, () => comparePage(url, env, c[1], c[2]));
+  }
 
   if (path === "/weather") return cached(request, ctx, () => indexPage(url, env));
   const m = path.match(/^\/weather\/([a-z]{2})\/([a-z0-9-]+)$/);
@@ -57,7 +68,7 @@ export async function pages(request, url, env, ctx) {
   return cached(request, ctx, () => cityPage(url, env, m[1].toUpperCase(), m[2]));
 }
 
-async function cached(request, ctx, build, variant = "") {
+export async function cached(request, ctx, build, variant = "") {
   const key = new Request(new URL(request.url).toString().split("?")[0] + `?v=${VERSION}.${TEMPLATE_VERSION}${variant}`);
   const hit = await caches.default.match(key);
   if (hit) return hit;
@@ -66,7 +77,7 @@ async function cached(request, ctx, build, variant = "") {
   return res;
 }
 
-async function asset(env, path) {
+export async function asset(env, path) {
   const res = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
   return res.ok ? res.json() : null;
 }
@@ -74,7 +85,7 @@ async function asset(env, path) {
 // The stored average year for a city's zip, from KV only. Falls back to last year's data around
 // New Year, while the cron reloads cities with the year that just ended, and to the previous data
 // version (per grid cell, before the rain correction) until the cron has reloaded the city.
-async function storedCell(env, zip, lat, lon) {
+export async function storedCell(env, zip, lat, lon) {
   if (!env.CLIMATE) return null;
   const key = `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
   const lastYear = new Date().getUTCFullYear() - 1;
@@ -89,12 +100,12 @@ async function storedCell(env, zip, lat, lon) {
 }
 
 // Big cities the cron has loaded, from the leaderboard table: [{ zip, city, state, avg, nice, updated }].
-async function loadedCities(env) {
+export async function loadedCities(env) {
   if (!env.DB) return [];
   const lastYear = new Date().getUTCFullYear() - 1;
   try {
     const { results } = await env.DB.prepare(
-      `SELECT zip, city, state, avg, nice, poor, updated FROM board
+      `SELECT zip, city, state, avg, nice, great, poor, updated FROM board
         WHERE source = 'city' AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year >= ? ORDER BY avg DESC`
     ).bind(...SHOWN_VERSIONS, lastYear - 1).all();
     return results.filter((r) => r.city && STATES[r.state]);
@@ -114,7 +125,8 @@ async function cityPage(url, env, state, citySlug) {
   const cell = place ? await storedCell(env, zip, place[0], place[1]) : null;
   if (!cell) return notFound(url, { zip, city, state });
 
-  const others = await loadedCities(env);
+  const [others, coords] = await Promise.all([loadedCities(env), asset(env, "/data/city-coords.json")]);
+  const compareWith = partnersOf(comparePairs(cities, coords || {}, others), zip, cities).slice(0, 10);
   const name = `${city}, ${state}`;
   const stateName = STATES[state] || state;
   const months = cell.months;
@@ -237,6 +249,8 @@ async function cityPage(url, env, state, citySlug) {
 
 ${linkList(sameState.length ? `More in ${stateName}` : "", sameState)}
 ${linkList(similar.length ? `Places with a similar score` : "", similar)}
+${compareWith.length ? `<section class="card links"><h2 class="label">Compare ${esc(city)} with</h2><ul>${compareWith.map((o) =>
+    `<li><a href="${o.path}">${esc(city)} vs ${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>` : ""}
 
 <section class="card how">
   <h2 class="label">How the score works</h2>
@@ -246,7 +260,7 @@ ${linkList(similar.length ? `Places with a similar score` : "", similar)}
   return html(page({ title, description, canonical, ld, body }));
 }
 
-function cap(s) {
+export function cap(s) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -303,7 +317,7 @@ async function indexPage(url, env) {
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › City guides</nav>
 <section class="hero">
   <h1>Best time to visit US cities</h1>
-  <p class="intro">Month-by-month weather and the nicest time of year for ${loaded.length} of the ${total} biggest US cities, from 10 years of daily weather history. More cities are added every hour. For anywhere else, <a href="/">look up a zip code</a>.</p>
+  <p class="intro">Month-by-month weather and the nicest time of year for ${loaded.length} of the ${total} biggest US cities, from 10 years of daily weather history. More cities are added every hour. For anywhere else, <a href="/">look up a zip code</a>, or <a href="/compare">compare two cities</a>.</p>
 </section>
 ${top.length ? `<section class="card links"><h2 class="label">Nicest weather year-round</h2><ol class="ranked">${top.map((o) =>
     `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ol></section>` : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}
@@ -324,7 +338,10 @@ ${states.map((st) => `<section class="card links"><h2 class="label">${esc(STATES
 
 // ---------- sitemap ----------
 async function sitemap(url, env) {
-  const loaded = await loadedCities(env);
+  const [loaded, cities, coords] = await Promise.all([
+    loadedCities(env), asset(env, "/data/cities.json"), asset(env, "/data/city-coords.json"),
+  ]);
+  const pairs = comparePairs(cities || [], coords || {}, loaded);
   const day = (t) => new Date(t).toISOString().slice(0, 10);
   const newest = loaded.reduce((a, c) => Math.max(a, c.updated || 0), 0);
   const entries = [
@@ -333,6 +350,11 @@ async function sitemap(url, env) {
     `<url><loc>${url.origin}/weather</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`,
     `<url><loc>${url.origin}/about</loc></url>`,
     ...loaded.map((c) => `<url><loc>${url.origin}${cityPath(c.city, c.state)}</loc>${c.updated ? `<lastmod>${day(c.updated)}</lastmod>` : ""}</url>`),
+    ...(pairs.size ? [`<url><loc>${url.origin}/compare</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`] : []),
+    ...[...pairs].map(([path, [a, b]]) => {
+      const t = Math.max(a.updated || 0, b.updated || 0);
+      return `<url><loc>${url.origin}${path}</loc>${t ? `<lastmod>${day(t)}</lastmod>` : ""}</url>`;
+    }),
   ];
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join("\n")}\n</urlset>\n`, {
     headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" },
@@ -354,7 +376,7 @@ function notFound(url, city) {
   return html(page({ title: "Not found | Fairweather", description: "", canonical: null, ld: [], body, noindex: true }), 300, 404);
 }
 
-function page({ title, description, canonical, ld, body, noindex = false, nav = "guides" }) {
+export function page({ title, description, canonical, ld, body, noindex = false, nav = "guides" }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -383,7 +405,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css?v=19">
-<link rel="stylesheet" href="/city.css?v=2">
+<link rel="stylesheet" href="/city.css?v=3">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
 <body class="guide">
@@ -415,7 +437,7 @@ ${body}
   </main>
   <footer class="foot">
     <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals, and temperatures adjusted for elevation.</p>
-    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
+    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
     <p class="foot-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
@@ -470,7 +492,7 @@ ${body}
 </html>`;
 }
 
-function html(text, maxAge = PAGE_SECONDS, status = 200) {
+export function html(text, maxAge = PAGE_SECONDS, status = 200) {
   return new Response(text, {
     status,
     // The edge keeps a page for maxAge (s-maxage); browsers check back after 5 minutes.
