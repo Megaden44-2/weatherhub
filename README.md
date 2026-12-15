@@ -86,7 +86,8 @@ and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results 
   and NOAA's [Aviation Weather Center](https://aviationweather.gov/data/api/) METAR reports; this year
   so far: NOAA [GHCN-Daily](https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily);
   live air quality: EPA [AirNow](https://docs.airnowapi.org/) (free key). All public domain, free,
-  and fine for commercial use. Nothing calls Open-Meteo any more.
+  and fine for commercial use. Nothing calls Open-Meteo any more. `/api/now` also says where its
+  AQI came from (`aqiSource`: "AirNow", "no key", "no monitor nearby" or AirNow's error status).
 - Precipitation normals: NOAA nClimGrid (5 km grid from rain gauges, lower 48), averaged over
   1991-2020, and NOAA's 1991-2020 station normals for Alaska, Hawaii and Puerto Rico (nearest
   station within 30 km). Wet days per month come from the station normals' day counts (up to 3

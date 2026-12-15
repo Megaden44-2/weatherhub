@@ -6,24 +6,26 @@
 const API = "https://www.airnowapi.org";
 const HEADERS = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)" };
 
-// Current AQI near a point (the worst pollutant reported within 50 miles), or null.
+// Current AQI near a point (the worst pollutant reported within 50 miles): { aqi, source }. aqi
+// is null when there's none, and source says why (no key, AirNow's error status, no monitor
+// nearby), so a missing reading can be told apart from a setup problem.
 export async function currentAqi(lat, lon, env) {
-  if (!env.AIRNOW_KEY) return null;
+  if (!env.AIRNOW_KEY) return { aqi: null, source: "no key" };
   const q = new URLSearchParams({
     format: "application/json", latitude: lat.toFixed(4), longitude: lon.toFixed(4), distance: "50", API_KEY: env.AIRNOW_KEY,
   });
   try {
     const res = await fetch(`${API}/aq/observation/latLong/current/?${q}`, { headers: HEADERS });
     if (!res.ok) {
-      console.error("airnow", res.status);
-      return null;
+      console.error("airnow", res.status, (await res.text()).slice(0, 200));
+      return { aqi: null, source: `AirNow ${res.status}` };
     }
     const rows = await res.json();
     const aqis = (Array.isArray(rows) ? rows : []).map((r) => r.AQI).filter((v) => typeof v === "number" && v >= 0);
-    return aqis.length ? Math.max(...aqis) : null;
+    return aqis.length ? { aqi: Math.max(...aqis), source: "AirNow" } : { aqi: null, source: "no monitor nearby" };
   } catch (err) {
     console.error("airnow", err);
-    return null;
+    return { aqi: null, source: "AirNow unreachable" };
   }
 }
 
@@ -46,7 +48,7 @@ export async function aqiAtPoints(points, env, now = Date.now()) {
   try {
     const res = await fetch(`${API}/aq/data/?${q}`, { headers: HEADERS });
     if (!res.ok) {
-      console.error("airnow map", res.status);
+      console.error("airnow map", res.status, (await res.text()).slice(0, 200));
       return null;
     }
     rows = await res.json();

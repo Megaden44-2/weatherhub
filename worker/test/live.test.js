@@ -58,6 +58,7 @@ test("/api/now answers live weather from the National Weather Service, and cache
   assert.ok(body.days.precip.some((p) => p > 0));
   assert.match(body.days.sunrise[1], /T0[78]:\d\d$/, "Seattle sunrise is around 7 to 8 AM");
   assert.equal(body.aqi, null, "no AirNow key, no live AQI");
+  assert.equal(body.aqiSource, "no key");
   assert.ok(calls.every((u) => new URL(u).hostname === "api.weather.gov"));
   assert.ok(calls.some((u) => u.includes("/points/")));
 
@@ -80,6 +81,7 @@ test("/api/now adds AirNow's current AQI when a key is set, and says when NWS is
   const keyed = { ...env, AIRNOW_KEY: "k" };
   const body = await (await get("/api/now?zip=98121", keyed)).json();
   assert.equal(body.aqi, 48, "the worst pollutant");
+  assert.equal(body.aqiSource, "AirNow");
   assert.ok(calls.some((u) => u.includes("/aq/observation/latLong/current/") && u.includes("API_KEY=k")));
 
   cached = new Map();

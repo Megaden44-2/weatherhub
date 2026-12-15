@@ -137,6 +137,22 @@ export async function seedNext(env, ctx, getCell) {
   await init(env.DB);
   const filled = await backfillExtras(env);
   if (filled) console.log("added air and pollen to", filled, "places");
+  // A place from before the switch to NOAA data: rebuild it (one per run, ~10 ms of CPU).
+  const old = await env.DB.prepare("SELECT zip, city, state, source FROM board WHERE version != ? LIMIT 1").bind(VERSION).first();
+  if (old) {
+    const shard = await env.ASSETS.fetch(new Request(`https://assets.local/data/zips/${old.zip.slice(0, 3)}.json`));
+    const place = shard.ok ? (await shard.json())[old.zip] : null;
+    const got = place ? await getCell(env, ctx, { zip: old.zip, lat: place[0], lon: place[1] }) : { error: true };
+    if (got.error) {
+      // No NOAA data for it (Guam, say): drop it rather than retry every run.
+      await env.DB.prepare("DELETE FROM board WHERE zip = ? AND version != ?").bind(old.zip, VERSION).run();
+      console.log("dropped old place", old.zip);
+    } else {
+      await recordPlace(env, { zip: old.zip, city: old.city, state: old.state, source: old.source }, got);
+      console.log("rebuilt old place", old.zip, old.city, got.fresh ? "(built)" : "(from KV)");
+    }
+    if (!got.error && got.fresh) return;
+  }
   const res = await env.ASSETS.fetch(new Request("https://assets.local/data/cities.json"));
   const cities = await res.json();
   const lastYear = NOAA_LAST;
