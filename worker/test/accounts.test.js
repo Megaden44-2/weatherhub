@@ -59,7 +59,7 @@ test("account flow: sign up, save places and score settings, sign in elsewhere, 
   assert.deepEqual(r.body.profile, { places: [seattle], units: "us" }, "unknown keys are dropped");
   assert.equal((await call("POST", "/signup", { email: "a@B.co", password: "longenough" })).status, 409);
 
-  const prefs = { weights: { temperature: 5, humidity: 1, rain: 2, clouds: 1, wind: 1 }, idealLoF: 65, idealHiF: 78 };
+  const prefs = { weights: { temperature: 5, humidity: 1, rain: 2, clouds: 1, wind: 1, air: 3, pollen: 2.5 }, idealLoF: 65, idealHiF: 78 };
   r = await call("PUT", "/profile", { profile: { places: [seattle, { zip: "bad" }], prefs, units: "metric" } });
   assert.equal(r.status, 200);
   assert.equal((await call("PUT", "/profile", { profile: { places: "nope" } })).status, 400);
