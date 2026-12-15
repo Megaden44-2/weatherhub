@@ -2,8 +2,8 @@
 // /embed/zip/<zip>. A small, self-contained page meant for an <iframe>: the year-round nice weather
 // score, a score bar for each month, average highs and lows, and the best months to visit.
 //
-// Like the city guides it reads only climate already stored in KV, so an embed can never start a
-// climate build. No ads, cookies, scripts or outside fonts inside it. Options (query string):
+// Like the city guides it uses storedCell() (worker/pages.js): the stored year, or one built on the spot
+// from the bundled NOAA files when a place isn't stored yet. No ads, cookies, scripts or outside fonts inside it. Options (query string):
 //   units=c        °C instead of °F
 //   theme=dark     dark card (default light)
 //   size=compact   score + month strip only (about 340 x 200) instead of the full card (about 400 x 430)

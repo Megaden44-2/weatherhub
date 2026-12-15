@@ -81,13 +81,14 @@ test("city widget renders from stored data, frameable, noindex, links to the gui
   }
 });
 
-test("missing places are a small 404 card and never start a climate build", async () => {
-  const notLoaded = await get("/embed/tx/austin");
-  assert.equal(notLoaded.status, 404);
-  assert.match(await notLoaded.text(), /still loading/);
-  assert.equal((await get("/embed/zz/nowhere")).status, 404);
+test("a city not stored yet is built on the spot; unknown places are a small 404 card", async () => {
+  const notStored = await get("/embed/tx/austin");
+  assert.equal(notStored.status, 200);
+  assert.match(await notStored.text(), /Austin, TX/);
+  const unknown = await get("/embed/zz/nowhere");
+  assert.equal(unknown.status, 404);
+  assert.match(await unknown.text(), /Place not found/);
   assert.equal((await get("/embed/zip/00000")).status, 404);
-  assert.equal(upstreamCalls.length, 0);
 });
 
 test("snippet has the iframe and a plain link to the guide", () => {
