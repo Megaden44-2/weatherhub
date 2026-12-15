@@ -44,6 +44,7 @@ export const INFO_PAGES = {
     <li><strong>Searches.</strong> The zip codes and cities you look up are sent to our server to load their weather. Places that get looked up may appear on the public Top 10 list and city guides; this never includes who looked them up.</li>
     <li><strong>Your rough location.</strong> When you open the home page, our host (Cloudflare) tells us the zip code your internet connection appears to come from, so we can show your local weather. We don't store it.</li>
     <li><strong>Accounts.</strong> If you create an account we store your email address, a securely hashed password (never the password itself), your saved places and your score settings.</li>
+    <li><strong>Great-day alerts.</strong> If you turn on alerts, we store your browser's notification address (made by your browser's push service, such as Google or Apple), your saved places, score settings, units and time zone, so we can check tomorrow's forecast for you each evening. Turning alerts off deletes them.</li>
     <li><strong>Feedback.</strong> If you send feedback we store your message, the email address if you add one, the page you were on, your screen size, theme and browser version.</li>
     <li><strong>Security.</strong> To stop abuse, sign-in and sign-up attempts are counted per IP address for up to 24 hours. Our host keeps standard server logs for a short time.</li>
   </ul>

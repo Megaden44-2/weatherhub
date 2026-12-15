@@ -418,6 +418,11 @@ a.pill { text-decoration: none; }
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 4px; border: none; border-radius: 12px;
   background: none; color: var(--text); font: 500 15px Inter, sans-serif; text-align: left; cursor: pointer;
 }
+/* Great-day alerts (public/alerts.js) */
+.set-note { margin: -6px 0 6px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.link-btn { border: none; background: none; padding: 0; color: var(--text); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.link-btn:disabled { opacity: .5; cursor: default; }
+.seg button:disabled { opacity: .45; cursor: default; }
 .set-link:hover { background: rgb(var(--fg) / calc(0.08 * var(--tint))); }
 .set-link svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
