@@ -358,7 +358,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=10">
+<link rel="stylesheet" href="/styles.css?v=11">
 <link rel="stylesheet" href="/city.css?v=1">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
@@ -372,15 +372,15 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
       <button type="submit">Show year</button>
     </form>
     <nav class="site-nav" aria-label="Site">
-      <a href="/map" class="places-btn nav-btn">
+      <a href="/map" class="places-btn nav-btn" aria-label="Map">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>
         <span>Map</span>
       </a>
-      <a href="/weather" class="places-btn nav-btn" aria-current="page">
+      <a href="/weather" class="places-btn nav-btn" aria-label="City guides" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v14"/></svg>
         <span>City guides</span>
       </a>
-      <a href="/#places" class="places-btn nav-btn">
+      <a href="/#places" class="places-btn nav-btn" aria-label="Places">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
         <span>Places</span>
       </a>

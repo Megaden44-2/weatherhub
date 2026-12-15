@@ -1,6 +1,7 @@
 import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=5";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
+import { renderLive } from "./live.js?v=1";
 
 // WeatherHub front end: looks up /api/climate?zip=… and draws the widgets.
 // The API returns metric values; everything shown is converted here for the °F/°C toggle.
@@ -312,6 +313,7 @@ function render() {
   renderCompare();
   renderVersus();
 
+  renderView();
   $("place").textContent = place.city ? `${place.city}, ${place.state}` : `Zip ${c.zip}`;
   $("heroScore").textContent = avg;
   $("heroScoreLabel").innerHTML = `Year-round average nice weather score · ${band(avg)}` +
@@ -1182,6 +1184,76 @@ document.addEventListener("keydown", (e) => {
 });
 $("saveBtn").addEventListener("click", toggleSave);
 
+// ---------- Live view: current conditions and forecast ----------
+let view = new URLSearchParams(location.search).get("view") === "live" ? "live" : "year";
+let live = null; // { zip, at, data } once loaded, { zip, loading: true }, or { zip, error }
+const LIVE_MS = 10 * 60 * 1000;
+const urlFor = (zip) => `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}${view === "live" ? "&view=live" : ""}`;
+
+function setView(next) {
+  if (next === view) return;
+  view = next;
+  if (climate) history.replaceState(null, "", urlFor(climate.zip));
+  render();
+}
+document.querySelectorAll(".view-toggle button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+
+async function loadLive(zip) {
+  live = { zip, loading: true };
+  renderLiveView();
+  try {
+    const res = await fetch(`/api/now?zip=${encodeURIComponent(zip)}`);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || "Couldn't load live weather. Please try again.");
+    if (live?.zip !== zip) return;
+    live = { zip, at: Date.now(), data: body };
+  } catch (err) {
+    if (live?.zip !== zip) return;
+    live = { zip, error: err.message === "Failed to fetch" ? "Couldn't reach WeatherHub. Check your connection and try again." : err.message };
+  }
+  renderLiveView();
+}
+
+// Shows the typical year or the live view, and loads live weather when it's missing or stale.
+function renderView() {
+  const isLive = view === "live";
+  $("results").classList.toggle("live-mode", isLive);
+  document.querySelectorAll(".view-toggle button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+  if (!isLive || !climate) return;
+  const zip = climate.zip;
+  const fresh = live && live.zip === zip && (live.loading || (live.at && Date.now() - live.at < LIVE_MS));
+  if (fresh) renderLiveView();
+  else loadLive(zip);
+}
+
+function renderLiveView() {
+  const el = $("live");
+  if (view !== "live" || !climate || !live || live.zip !== climate.zip) return;
+  if (live.loading) {
+    el.innerHTML = `<div class="live-grid skeleton" aria-hidden="true"><div class="card live-now" style="height:220px"></div><div class="card live-hours" style="height:150px"></div></div>`;
+    return;
+  }
+  if (live.error) {
+    el.innerHTML = `<div class="status"><p>${esc(live.error)}</p><button type="button" class="retry" id="liveRetry">Try again</button></div>`;
+    $("liveRetry").addEventListener("click", () => loadLive(climate.zip));
+    return;
+  }
+  const { days } = scoredView(climate);
+  renderLive(el, live.data, {
+    fmt, days, dayIndexOf, esc, band, cToF, kmhToMph, personal, tempColor, aqiInfo, dewFeel, windFeel, cloudFeel, uvFeel,
+    bandColors: BAND_COLORS,
+    score: (x) => scorer.score(x),
+  });
+}
+
+// Keep the live view current while it's open.
+setInterval(() => {
+  if (view === "live" && climate && !document.hidden && live?.at && Date.now() - live.at >= LIVE_MS) loadLive(climate.zip);
+}, 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && view === "live" && climate && live?.at && Date.now() - live.at >= LIVE_MS) loadLive(climate.zip);
+});
+
 // ---------- loading ----------
 function showStatus(text, canRetry) {
   $("status").hidden = false;
@@ -1234,7 +1306,7 @@ $("retry").addEventListener("click", () => load(lastZip));
 function go(zip, vs = null) {
   $("zip").value = zip;
   vsZip = vs && vs !== zip ? vs : null;
-  history.pushState(null, "", `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}`);
+  history.pushState(null, "", urlFor(zip));
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (climate && climate.zip === zip && lastZip === zip) {
     loadVs();
@@ -1439,6 +1511,7 @@ function fromUrl() {
   if (!zip && !askedWhere) return openOnLocalZip();
   const vs = params.get("vs");
   vsZip = vs && /^\d{5}$/.test(vs) && vs !== zip ? vs : null;
+  view = params.get("view") === "live" ? "live" : "year";
   if (zip && /^\d{5}$/.test(zip)) {
     $("zip").value = zip;
     if (climate && climate.zip === zip) {

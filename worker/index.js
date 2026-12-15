@@ -17,6 +17,7 @@ import {
   snowFactors, snowTargets, wetCutoffs, withWetCutoffs,
 } from "./climate.js";
 import { EXTRAS_VERSION, withExtras } from "./air.js";
+import { fetchLive, liveError, LIVE_SECONDS } from "./live.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
 const ELEVATION_URL = "https://api.open-meteo.com/v1/elevation";
@@ -30,7 +31,7 @@ export default {
     const url = new URL(request.url);
     const account = await accounts(request, env);
     if (account) return account;
-    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/leaderboard": leaderboard, "/api/where": where }[url.pathname];
+    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now }[url.pathname];
     if (handler) {
       try {
         return await handler(request, url, env, ctx);
@@ -172,6 +173,25 @@ async function recent(request, url, env, ctx) {
   }
   const response = json({ zip, ...body }, 200, { "Cache-Control": `public, max-age=${settled ? RECENT_SECONDS : 60}` });
   if (settled) ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
+  return response;
+}
+
+// GET /api/now?zip=98101: live weather (current conditions, next 24 hours, next 7 days).
+// Cached for 10 minutes; the cache key moves on every 10 minutes so answers stay fresh.
+async function now(request, url, env, ctx) {
+  const zip = (url.searchParams.get("zip") || "").trim();
+  if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
+  const slot = Math.floor(Date.now() / (LIVE_SECONDS * 1000));
+  const cacheKey = new Request(`${url.origin}/api/now?zip=${zip}&s=${slot}`);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+  const place = await lookupZip(zip, url, env);
+  if (!place) return json({ error: `We couldn't find zip code ${zip}.` }, 404);
+  const [lat, lon, city, state] = place;
+  const got = await fetchLive([{ lat, lon }]);
+  if (!got.data) return json({ error: liveError(got.status) }, 503);
+  const response = json({ zip, place: { city, state, lat, lon }, ...got.data[0] }, 200, { "Cache-Control": `public, max-age=${LIVE_SECONDS}` });
+  ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
   return response;
 }
 
