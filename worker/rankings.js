@@ -289,6 +289,7 @@ ${crumbs(null)}
   <p class="intro">Which US cities have the most great days, the least humidity, the sunniest skies or the mildest winters. ${esc(await coverage(env, ready.length))}</p>
 </section>
 <div class="rank-grid">${cards}</div>
+${monthsCard()}
 <section class="card links"><h2 class="label">Best weather cities by state</h2><ul>${states.map(([st, list]) =>
     `<li><a href="/rankings/${st.toLowerCase()}">${esc(STATES[st])}</a><span class="note">${list.length} ${list.length === 1 ? "city" : "cities"}</span></li>`).join("")}</ul></section>`;
   return html(page({
@@ -314,4 +315,100 @@ export function cityRanksCard(city, ranks) {
   if (!ranks.length) return "";
   return `<section class="card links"><h2 class="label">How ${esc(city)} ranks</h2><ul>${ranks.map(({ list, place, of }) =>
     `<li><a href="/rankings/${list.slug}">${esc(list.short)}</a><span class="rank-val">${ordinal(place)} of ${of}</span></li>`).join("")}</ul></section>`;
+}
+
+// ---------- months: /where-to-go/march and /where-to-go/march/fl ----------
+export const MONTH_SLUGS = MONTHS.map((m) => m.toLowerCase());
+
+// One month's figures for a loaded city, in °F and inches. null until its summary is stored.
+function monthStats(c, i) {
+  const row = c.summary?.m?.[i];
+  if (!row) return null;
+  const [hi, lo, dew, precip, wet, cloud, score, snow] = row;
+  return { hi: F(hi), lo: F(lo), dew: F(dew), precip: precip / 25.4, wet, cloud, score, snow: snow / 2.54 };
+}
+
+// Cities ranked by their nice weather score in month i (ties: the higher year-round score).
+function rankMonth(cities, i) {
+  return cities.map((c) => ({ ...c, mon: monthStats(c, i) })).filter((c) => c.mon)
+    .sort((a, b) => b.mon.score - a.mon.score || b.avg - a.avg);
+}
+
+export function monthPaths(cities) {
+  const ready = cities.filter((c) => c.summary);
+  if (!ready.length) return [];
+  const states = statesWith(ready, STATE_MIN).map(([st]) => st.toLowerCase());
+  return MONTH_SLUGS.flatMap((m) => [`/where-to-go/${m}`, ...states.map((st) => `/where-to-go/${m}/${st}`)]);
+}
+
+const feel = (d) => (d >= 65 ? "muggy" : d >= 55 ? "a bit humid" : "comfortable");
+
+export async function monthPage(url, env, monthSlug, st) {
+  const i = MONTH_SLUGS.indexOf(monthSlug);
+  if (i < 0) return null;
+  const month = MONTHS[i];
+  const state = st ? st.toUpperCase() : null;
+  if (state && !STATES[state]) return null;
+  const where = state ? STATES[state] : null;
+  const title = where ? `${where} Weather in ${month}: Best Cities to Visit` : `Where to Go in ${month}: US Cities With the Best Weather`;
+  const all = await loadedCities(env);
+  const ranked = rankMonth(state ? all.filter((c) => c.state === state) : all, i);
+  if (!ranked.length) return loading(url, title);
+  const path = `/where-to-go/${monthSlug}${state ? `/${st}` : ""}`;
+  const top = ranked.slice(0, SHOW);
+  const [a, b, c] = top;
+  const lead = `${a.city}${state ? "" : `, ${a.state}`} has the nicest ${month} weather${state ? ` in ${where}` : ""}, scoring ${a.mon.score} (${band(a.mon.score)}) with highs around ${a.mon.hi}°F and ${feel(a.mon.dew)} air${
+    b ? `. ${b.city} (${b.mon.score})${c ? ` and ${c.city} (${c.mon.score})` : ""} come next` : ""}.`;
+  const great = ranked.filter((x) => x.mon.score >= 80).length;
+  const warmest = [...ranked].sort((x, y) => y.mon.hi - x.mon.hi).slice(0, 5);
+  const crumbs = `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › <a href="/rankings">Rankings</a> › ${
+    where ? `<a href="/where-to-go/${monthSlug}">${month}</a> › ${esc(where)}` : month}</nav>`;
+  const monthNav = `<section class="card links"><h2 class="label">${where ? `${esc(where)} in other months` : "Other months"}</h2><ul class="months-nav">${MONTH_SLUGS.map((m, k) =>
+    k === i ? `<li><strong>${MONTHS[k]}</strong></li>` : `<li><a href="/where-to-go/${m}${state ? `/${st}` : ""}">${MONTHS[k]}</a></li>`).join("")}</ul></section>`;
+  const states = state ? [] : statesWith(all.filter((x) => x.summary), 1);
+  const body = `
+${crumbs}
+<section class="hero">
+  <h1>${esc(title)}</h1>
+  <p class="intro">${esc(where ? `${where} cities` : "The biggest US cities")} ranked by their nice weather score in ${month}, from 10 years of daily weather. ${
+    great ? `${great} of ${ranked.length} ${ranked.length === 1 ? "city rates" : "cities rate"} great (80 or more) in ${month}.` : `None of the ${ranked.length} cities rates great (80 or more) in ${month}.`} More cities are added every hour.</p>
+</section>
+<section class="card">
+  <p class="lead">${esc(lead)}</p>
+  <div class="table-wrap"><table class="months ranking">
+    <thead><tr><th scope="col">#</th><th scope="col">City</th><th scope="col">${month} score</th><th scope="col">High / low</th><th scope="col" class="opt">Precip</th><th scope="col" class="opt">Dew point</th></tr></thead>
+    <tbody>${top.map((x, k) => `<tr><td class="rank">${k + 1}</td><th scope="row">${cityLink(x)}</th><td>${chip(x.mon.score)}</td><td>${x.mon.hi}° / ${x.mon.lo}°</td><td class="opt">${inches(x.mon.precip)}</td><td class="opt">${x.mon.dew}°</td></tr>`).join("\n")}</tbody>
+  </table></div>
+  ${ranked.length > SHOW ? `<p class="note">Showing the top ${SHOW} of ${ranked.length} cities.</p>` : ""}
+</section>
+${warmest.length >= 3 ? `<section class="card links"><h2 class="label">Warmest in ${month}${where ? ` in ${esc(where)}` : ""}</h2><ol class="ranked">${warmest.map((x) =>
+    `<li><a href="${cityPath(x.city, x.state)}">${esc(x.city)}, ${x.state}</a><span class="rank-val">${x.mon.hi}°F</span></li>`).join("")}</ol></section>` : ""}
+${monthNav}
+${states.length ? `<section class="card links"><h2 class="label">${month} by state</h2><ul>${states.map(([s, list]) =>
+    `<li><a href="/where-to-go/${monthSlug}/${s.toLowerCase()}">${esc(STATES[s])}</a><span class="note">${list.length} ${list.length === 1 ? "city" : "cities"}</span></li>`).join("")}</ul></section>` : ""}
+${howScore()}`;
+  return html(page({
+    title: `${title} | Fairweather`,
+    description: `The ${where ? `${where} ` : "US "}cities with the nicest weather in ${month}: ${top.slice(0, 5).map((x) => x.city).join(", ")}. Highs, lows, rain and humidity for each.`,
+    canonical: `${url.origin}${path}`,
+    ld: [
+      {
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Fairweather", item: `${url.origin}/` },
+          { "@type": "ListItem", position: 2, name: "Rankings", item: `${url.origin}/rankings` },
+          { "@type": "ListItem", position: 3, name: where ? `${where} in ${month}` : month, item: `${url.origin}${path}` },
+        ],
+      },
+      itemList(url, title, top),
+    ],
+    body,
+    noindex: Boolean(state) && ranked.length < STATE_MIN,
+  }), 3600);
+}
+
+// The "where to go each month" card on the rankings index.
+export function monthsCard() {
+  return `<section class="card links"><h2 class="label">Where to go each month</h2><ul class="months-nav">${MONTH_SLUGS.map((m, k) =>
+    `<li><a href="/where-to-go/${m}">${MONTHS[k]}</a></li>`).join("")}</ul></section>`;
 }

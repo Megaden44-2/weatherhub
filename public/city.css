@@ -133,3 +133,9 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
   .ranking th, .ranking td { padding: 8px 6px; font-size: 14px; }
   .ranking .diff, .ranking .opt { display: none; }
 }
+
+/* Month pages (/where-to-go/march) and links to them. */
+.links ul.months-nav { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.months-nav strong { padding: 0; font-weight: 700; }
+.mcard .month-link { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.mcard .month-link:hover { color: var(--text); text-decoration: underline; }

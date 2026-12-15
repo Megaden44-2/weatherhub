@@ -235,3 +235,19 @@ test("webhook signatures", async () => {
   assert.equal(await verifySignature("whsec_x", `t=${t},v1=${sig}`, '{"a":1}', t + 301), false, "too old");
   assert.equal(await verifySignature("whsec_x", "", '{"a":1}', t), false);
 });
+
+test("settings pasted with spaces or quotes still work, and the owner is told what's missing", async () => {
+  env.STRIPE_SECRET_KEY = ' "sk_test_abc"\n';
+  env.STRIPE_PRICE_MONTHLY = " price_month1 ";
+  await call("POST", "/api/signup", { email: "fan@example.com", password: "longenough" });
+  assert.equal((await call("GET", "/api/billing")).body.available, true);
+
+  delete env.STRIPE_WEBHOOK_SECRET;
+  env.STRIPE_PRICE_YEARLY = "prod_oops";
+  const r = await call("GET", "/api/billing");
+  assert.equal(r.body.available, false);
+  assert.deepEqual(r.body.setup, ["STRIPE_WEBHOOK_SECRET is not set", "STRIPE_PRICE_YEARLY doesn't look like a price_ ID"]);
+  assert.ok(!JSON.stringify(r.body).includes("sk_test_abc"), "never shows values");
+  cookie = "";
+  assert.deepEqual((await call("GET", "/api/billing")).body, { available: false }, "visitors see nothing");
+});

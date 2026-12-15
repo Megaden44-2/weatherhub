@@ -8,7 +8,7 @@
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { NOAA_LAST } from "./noaa.js";
 import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.js";
-import { cityRanks, cityRanksCard, rankingPage, rankingPaths, rankingsIndex, statePage } from "./rankings.js";
+import { MONTH_SLUGS, cityRanks, cityRanksCard, monthPage, monthPaths, rankingPage, rankingPaths, rankingsIndex, statePage } from "./rankings.js";
 import { INFO_PAGES } from "./info.js";
 import { adsOn } from "./ads.js";
 import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
@@ -50,13 +50,19 @@ export async function pages(request, url, env, ctx) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     return cached(request, ctx, () => infoPage(url, env, path), adsOn(env) ? "ads" : "");
   }
-  const section = ["/weather", "/compare", "/rankings"].find((s) => path.toLowerCase() === s || path.toLowerCase().startsWith(`${s}/`));
+  const section = ["/weather", "/compare", "/rankings", "/where-to-go"].find((s) => path.toLowerCase() === s || path.toLowerCase().startsWith(`${s}/`));
   if (!section) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
 
   // Canonical form: lowercase, no trailing slash.
   const clean = path.toLowerCase().replace(/\/+$/, "") || "/";
   if (clean !== path) return Response.redirect(`${url.origin}${clean}`, 301);
+
+  if (section === "/where-to-go") {
+    const w = path.match(/^\/where-to-go\/([a-z]+)(?:\/([a-z]{2}))?$/);
+    if (!w) return notFound(url, null);
+    return cached(request, ctx, async () => (await monthPage(url, env, w[1], w[2])) || notFound(url, null));
+  }
 
   if (section === "/rankings") {
     if (path === "/rankings") return cached(request, ctx, () => rankingsIndex(url, env));
@@ -207,6 +213,7 @@ async function cityPage(url, env, state, citySlug) {
   <h3>${MONTHS[i]} ${tag}</h3>
   <div class="mscore"><span class="dot" style="background:${BAND_COLORS[b]}"></span>${m.score} <small>${b}</small></div>
   <p>${cap(monthFeel(m))}. Highs around ${F(m.hi)}°F, lows ${F(m.lo)}°F. ${inch(m.precip)}″ of precipitation, with ${m.wet}% of days wet${m.snowDays >= 1 ? ` and about ${Math.round(m.snowDays)} snowy ${Math.round(m.snowDays) === 1 ? "day" : "days"}` : ""}.</p>
+  <a class="month-link" href="/where-to-go/${MONTH_SLUGS[i]}">Where else is nice in ${MONTHS[i]} →</a>
 </article>`;
   }).join("\n");
 
@@ -371,7 +378,7 @@ async function sitemap(url, env) {
     `<url><loc>${url.origin}/weather</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`,
     `<url><loc>${url.origin}/about</loc></url>`,
     ...loaded.map((c) => `<url><loc>${url.origin}${cityPath(c.city, c.state)}</loc>${c.updated ? `<lastmod>${day(c.updated)}</lastmod>` : ""}</url>`),
-    ...rankingPaths(loaded).map((p) => `<url><loc>${url.origin}${p}</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`),
+    ...[...rankingPaths(loaded), ...monthPaths(loaded)].map((p) => `<url><loc>${url.origin}${p}</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`),
     ...(pairs.size ? [`<url><loc>${url.origin}/compare</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`] : []),
     ...[...pairs].map(([path, [a, b]]) => {
       const t = Math.max(a.updated || 0, b.updated || 0);
@@ -427,7 +434,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css?v=20">
-<link rel="stylesheet" href="/city.css?v=4">
+<link rel="stylesheet" href="/city.css?v=5">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
 <body class="guide">
@@ -511,7 +518,7 @@ ${body}
 <script src="/theme.js?v=4" defer></script>
 <script src="/feedback.js?v=1" defer></script>
 <script src="/ads.js?v=1" defer></script>
-<script src="/adfree.js?v=1" defer></script>
+<script src="/adfree.js?v=2" defer></script>
 </body>
 </html>`;
 }
