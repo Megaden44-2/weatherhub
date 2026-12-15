@@ -58,7 +58,7 @@ export default {
     }
     try {
       const page = await pages(request, url, env, ctx);
-      if (page) return withAdsMeta(page, env);
+      if (page) return url.pathname.startsWith("/embed/") ? page : withAdsMeta(page, env);
     } catch (err) {
       console.error(url.pathname, "page failed", err);
       return new Response("Something went wrong. Please try again.", { status: 500 });

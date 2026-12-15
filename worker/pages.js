@@ -11,6 +11,7 @@ import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.j
 import { MONTH_SLUGS, cityRanks, cityRanksCard, monthPage, monthPaths, rankingPage, rankingPaths, rankingsIndex, statePage } from "./rankings.js";
 import { INFO_PAGES } from "./info.js";
 import { adsOn } from "./ads.js";
+import { EMBED_VERSION, embedMissing, embedOptions, embedPage, embedResponse } from "./embed.js";
 import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
@@ -50,6 +51,7 @@ export async function pages(request, url, env, ctx) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     return cached(request, ctx, () => infoPage(url, env, path), adsOn(env) ? "ads" : "");
   }
+  if (path.startsWith("/embed/")) return embed(request, url, env, ctx);
   const section = ["/weather", "/compare", "/rankings", "/where-to-go"].find((s) => path.toLowerCase() === s || path.toLowerCase().startsWith(`${s}/`));
   if (!section) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
@@ -137,6 +139,40 @@ export async function loadedCities(env) {
   return results.filter((r) => r.city && STATES[r.state]).map((r) => ({
     ...r, city: r.city.split("/")[0], summary: r.summary ? JSON.parse(r.summary) : null,
   }));
+}
+
+// ---------- embeddable widget (worker/embed.js) ----------
+async function embed(request, url, env, ctx) {
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+  const opts = embedOptions(url);
+  const variant = `.e${EMBED_VERSION}.${opts.units}.${opts.theme}.${opts.size}`;
+  return cached(request, ctx, async () => {
+    const cities = (await asset(env, "/data/cities.json")) || [];
+    let zip, name, guide;
+    const p = url.pathname.toLowerCase().replace(/\/+$/, "");
+    const z = p.match(/^\/embed\/zip\/(\d{5})$/);
+    const c = p.match(/^\/embed\/([a-z]{2})\/([a-z0-9-]+)$/);
+    if (z) {
+      zip = z[1];
+    } else if (c) {
+      const entry = cities.find(([, city, st]) => st === c[1].toUpperCase() && slug(city) === c[2]);
+      if (entry) zip = entry[0];
+    }
+    if (!zip) return embedResponse(embedMissing(url.origin, null, opts), 404);
+    const place = (await asset(env, `/data/zips/${zip.slice(0, 3)}.json`))?.[zip];
+    if (!place) return embedResponse(embedMissing(url.origin, null, opts), 404);
+    const entry = cities.find(([cz]) => cz === zip);
+    if (entry) {
+      name = `${entry[1]}, ${entry[2]}`;
+      guide = cityPath(entry[1], entry[2]);
+    } else {
+      name = place[2] ? `${place[2]}, ${place[3]} ${zip}` : `Zip ${zip}`;
+      guide = `/?zip=${zip}`;
+    }
+    const cell = await storedCell(env, zip, place[0], place[1]);
+    if (!cell) return embedResponse(embedMissing(url.origin, { name, zip, guide }, opts), 404);
+    return embedResponse(embedPage(url.origin, { name, zip, guide }, cell, opts));
+  }, variant);
 }
 
 // ---------- city page ----------
