@@ -54,6 +54,16 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 .tag.best { background: var(--great); color: #14213a; }
 .tag.avoid { background: rgb(var(--fg) / calc(0.18 * var(--tint))); color: var(--text); }
 
+/* About, privacy and terms (worker/info.js) */
+.prose { max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.prose .label { margin-top: 22px; }
+.prose .label:first-child { margin-top: 0; }
+.prose p, .prose li { font-size: 15px; line-height: 1.6; color: var(--muted); }
+.prose p { margin: 8px 0 0; }
+.prose ul { margin: 8px 0 0; padding-left: 20px; }
+.prose li { margin: 4px 0; }
+.prose strong { color: var(--text); font-weight: 600; }
+
 .faq h3 { font-size: 17px; font-weight: 600; margin: 18px 0 4px; }
 .faq p, .how p { font-size: 15px; line-height: 1.55; margin: 0; color: var(--muted); }
 .how p { margin-top: 10px; }

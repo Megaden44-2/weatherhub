@@ -5,8 +5,8 @@
 // Forecast calls are cheap (1 call per location), and answers are cached for 10 minutes at each
 // Cloudflare location, so a busy zip costs at most about 150 calls a day.
 
-const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
-const AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
+import { omUrl } from "./openmeteo.js";
+
 export const LIVE_SECONDS = 600;
 
 const CURRENT = [
@@ -53,8 +53,8 @@ export async function fetchLive(points, { detail = "full", air: withAir = true }
   const airParams = new URLSearchParams({ latitude: params.get("latitude"), longitude: params.get("longitude"), current: "us_aqi" });
   const headers = { "User-Agent": "Fairweather" };
   const [wx, air] = await Promise.all([
-    fetch(`${FORECAST_URL}?${params}`, { headers }),
-    withAir ? fetch(`${AIR_URL}?${airParams}`, { headers }).catch(() => null) : null,
+    fetch(omUrl("api", "/v1/forecast", params), { headers }),
+    withAir ? fetch(omUrl("air-quality-api", "/v1/air-quality", airParams), { headers }).catch(() => null) : null,
   ]);
   if (!wx.ok) {
     console.error("open-meteo forecast", wx.status, await wx.text());

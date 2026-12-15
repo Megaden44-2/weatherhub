@@ -14,11 +14,16 @@
 <link rel="canonical" href="https://fairweather.megaden.cc/map">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fairweather">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="styles.css?v=19">
 <link rel="stylesheet" href="map.css?v=9">
 </head>
 <body class="map-page">
@@ -125,12 +130,13 @@
     <button type="button" class="set-link feedback-btn">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/></svg><span>Send feedback or report a bug</span>
     </button>
+    <p class="set-legal"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </section>
 </aside>
 
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
 <script type="module" src="map.js?v=10"></script>
-<script src="theme.js?v=3" defer></script>
+<script src="theme.js?v=4" defer></script>
 <script src="feedback.js?v=1" defer></script>
 <script src="tour.js?v=2" defer></script>
 </body>

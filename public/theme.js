@@ -26,3 +26,6 @@
     window.dispatchEvent(new CustomEvent("themechange", { detail: theme }));
   });
 })();
+
+// Service worker (public/sw.js): makes the site installable as a Home Screen app and lets it open offline.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

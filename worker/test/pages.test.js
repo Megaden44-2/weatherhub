@@ -133,8 +133,8 @@ test("index page and sitemap list loaded cities only", async () => {
   const xml = await res.text();
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/weather\/wa\/seattle<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/map<\/loc>/);
-  // home, map, guide index, 3 cities, the comparison index and the 3 pairs of loaded cities
-  assert.equal((xml.match(/<url>/g) || []).length, 10);
+  // home, map, guide index, about, 3 cities, the comparison index and the 3 pairs of loaded cities
+  assert.equal((xml.match(/<url>/g) || []).length, 11);
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/compare\/seattle-wa-vs-spokane-wa<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.doesNotMatch(xml, /austin/);
 });
@@ -201,4 +201,53 @@ test("visit wording", () => {
   const text = visitSummary("Testville", months, { start: 120, end: 170, peak: 140 });
   assert.match(text, /best time to visit Testville is early May to mid June/);
   assert.match(text, /January and December are the least pleasant/);
+});
+
+test("about, privacy and terms pages render, and say no ads run while ads are off", async () => {
+  for (const [path, title] of [["/about", "About Fairweather"], ["/privacy", "Privacy policy"], ["/terms", "Terms of use"]]) {
+    const res = await get(path);
+    assert.equal(res.status, 200, path);
+    const html = await res.text();
+    assert.match(html, new RegExp(`<h1>${title}</h1>`));
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://fairweather.megaden.cc${path}">`));
+    assert.match(html, /href="\/privacy">Privacy<\/a>/, "footer links");
+    assert.doesNotMatch(html, /aria-current="page"/, "no nav button is active");
+  }
+  assert.match(await (await get("/privacy")).text(), /doesn't show ads yet/);
+  const on = { ...env, ADS_ENABLED: "true", ADSENSE_CLIENT: "ca-pub-1234567890123456" };
+  const html = await (await worker.fetch(new Request("https://fairweather.megaden.cc/privacy"), on, ctx)).text();
+  assert.match(html, /Google AdSense/);
+  assert.match(html, /adssettings.google.com/);
+});
+
+test("ads stay off until switched on, and ads.txt appears with a publisher ID", async () => {
+  assert.equal((await get("/ads.txt")).status, 404);
+  assert.deepEqual(await (await get("/api/ads")).json(), { on: false });
+
+  const idOnly = { ...env, ADSENSE_CLIENT: "ca-pub-1234567890123456" };
+  const txt = await (await worker.fetch(new Request("https://fairweather.megaden.cc/ads.txt"), idOnly, ctx)).text();
+  assert.equal(txt, "google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n");
+  assert.deepEqual(await (await worker.fetch(new Request("https://fairweather.megaden.cc/api/ads"), idOnly, ctx)).json(), { on: false }, "an ID alone shows no ads");
+
+  const on = { ...idOnly, ADS_ENABLED: "true", ADSENSE_SLOT: "9876543210" };
+  const cfg = await (await worker.fetch(new Request("https://fairweather.megaden.cc/api/ads"), on, ctx)).json();
+  assert.deepEqual(cfg, { on: true, client: "ca-pub-1234567890123456", slot: "9876543210" });
+
+  const bad = { ...env, ADS_ENABLED: "true", ADSENSE_CLIENT: "pub-oops" };
+  assert.deepEqual(await (await worker.fetch(new Request("https://fairweather.megaden.cc/api/ads"), bad, ctx)).json(), { on: false });
+});
+
+test("an Open-Meteo API key moves calls to the customer servers", async () => {
+  const keyed = { ...env, OPEN_METEO_KEY: "test-key" };
+  const res = await worker.fetch(new Request("https://fairweather.megaden.cc/api/climate?zip=98121"), keyed, ctx);
+  assert.equal(res.status, 200);
+  const urls = upstreamCalls.map((u) => new URL(u));
+  assert.ok(urls.length > 0);
+  for (const u of urls) {
+    assert.match(u.hostname, /^customer-[a-z-]+\.open-meteo\.com$/);
+    assert.equal(u.searchParams.get("apikey"), "test-key");
+  }
+  upstreamCalls = [];
+  await worker.fetch(new Request("https://fairweather.megaden.cc/api/climate?zip=10001"), env, ctx);
+  assert.ok(upstreamCalls.every((u) => !new URL(u).hostname.startsWith("customer-") && !u.includes("apikey")), "no key, free servers");
 });

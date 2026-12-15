@@ -7,12 +7,14 @@
 
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.js";
+import { INFO_PAGES } from "./info.js";
+import { adsOn } from "./ads.js";
 import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretchText, visitSummary } from "../public/visit.js";
 
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 9;
+const TEMPLATE_VERSION = 10;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -39,6 +41,10 @@ const snap = (deg) => Math.round(deg / GRID) * GRID;
 export async function pages(request, url, env, ctx) {
   const path = url.pathname;
   if (path === "/sitemap.xml") return cached(request, ctx, () => sitemap(url, env));
+  if (INFO_PAGES[path]) {
+    if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+    return cached(request, ctx, () => infoPage(url, env, path), adsOn(env) ? "ads" : "");
+  }
   const section = ["/weather", "/compare"].find((s) => path.toLowerCase() === s || path.toLowerCase().startsWith(`${s}/`));
   if (!section) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
@@ -62,8 +68,8 @@ export async function pages(request, url, env, ctx) {
   return cached(request, ctx, () => cityPage(url, env, m[1].toUpperCase(), m[2]));
 }
 
-export async function cached(request, ctx, build) {
-  const key = new Request(new URL(request.url).toString().split("?")[0] + `?v=${VERSION}.${TEMPLATE_VERSION}`);
+export async function cached(request, ctx, build, variant = "") {
+  const key = new Request(new URL(request.url).toString().split("?")[0] + `?v=${VERSION}.${TEMPLATE_VERSION}${variant}`);
   const hit = await caches.default.match(key);
   if (hit) return hit;
   const res = await build();
@@ -231,6 +237,8 @@ async function cityPage(url, env, state, citySlug) {
   </section>
 </div>
 
+<div class="ad-slot" hidden><span class="ad-label">Advertisement</span></div>
+
 <h2 class="section">Month by month</h2>
 <div class="mgrid">${monthCards}</div>
 
@@ -340,6 +348,7 @@ async function sitemap(url, env) {
     `<url><loc>${url.origin}/</loc></url>`,
     `<url><loc>${url.origin}/map</loc></url>`,
     `<url><loc>${url.origin}/weather</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`,
+    `<url><loc>${url.origin}/about</loc></url>`,
     ...loaded.map((c) => `<url><loc>${url.origin}${cityPath(c.city, c.state)}</loc>${c.updated ? `<lastmod>${day(c.updated)}</lastmod>` : ""}</url>`),
     ...(pairs.size ? [`<url><loc>${url.origin}/compare</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`] : []),
     ...[...pairs].map(([path, [a, b]]) => {
@@ -352,6 +361,12 @@ async function sitemap(url, env) {
   });
 }
 
+// ---------- about, privacy, terms ----------
+function infoPage(url, env, path) {
+  const { title, description, body } = INFO_PAGES[path]({ ads: adsOn(env) });
+  return html(page({ title, description, canonical: `${url.origin}${path}`, ld: [], body, nav: null }), PAGE_SECONDS);
+}
+
 // ---------- shared ----------
 function notFound(url, city) {
   const body = city
@@ -361,7 +376,7 @@ function notFound(url, city) {
   return html(page({ title: "Not found | Fairweather", description: "", canonical: null, ld: [], body, noindex: true }), 300, 404);
 }
 
-export function page({ title, description, canonical, ld, body, noindex = false }) {
+export function page({ title, description, canonical, ld, body, noindex = false, nav = "guides" }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -381,11 +396,16 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fairweather">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=18">
-<link rel="stylesheet" href="/city.css?v=2">
+<link rel="stylesheet" href="/styles.css?v=19">
+<link rel="stylesheet" href="/city.css?v=3">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
 <body class="guide">
@@ -402,7 +422,7 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>
         <span>Map</span>
       </a>
-      <a href="/weather" class="places-btn nav-btn" aria-label="City guides" aria-current="page">
+      <a href="/weather" class="places-btn nav-btn" aria-label="City guides"${nav === "guides" ? ` aria-current="page"` : ""}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v14"/></svg>
         <span>City guides</span>
       </a>
@@ -418,6 +438,7 @@ ${body}
   <footer class="foot">
     <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals, and temperatures adjusted for elevation.</p>
     <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
+    <p class="foot-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
 <div id="scrim" class="scrim" hidden></div>
@@ -460,11 +481,13 @@ ${body}
     <button type="button" class="set-link feedback-btn">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/></svg><span>Send feedback or report a bug</span>
     </button>
+    <p class="set-legal"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </section>
 </aside>
 <script type="module" src="/guide.js?v=3"></script>
-<script src="/theme.js?v=3" defer></script>
+<script src="/theme.js?v=4" defer></script>
 <script src="/feedback.js?v=1" defer></script>
+<script src="/ads.js?v=1" defer></script>
 </body>
 </html>`;
 }

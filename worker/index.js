@@ -19,10 +19,9 @@ import {
 import { EXTRAS_VERSION, withExtras } from "./air.js";
 import { fetchLive, liveError, LIVE_SECONDS } from "./live.js";
 import { cronLiveMap, liveMap } from "./livemap.js";
+import { ads, withAdsMeta } from "./ads.js";
+import { omUrl, useOpenMeteoKey } from "./openmeteo.js";
 
-const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
-const ELEVATION_URL = "https://api.open-meteo.com/v1/elevation";
-const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const YEARS = 10;
 const CACHE_SECONDS = 30 * 24 * 3600;
 const RECENT_SECONDS = 6 * 3600; // this year so far: refreshed a few times a day
@@ -36,6 +35,9 @@ export default {
     // The site was renamed from WeatherHub (weather.megaden.cc) to Fairweather: send the old address,
     // path and query intact, to the new one so links and search rankings carry over.
     if (url.hostname === OLD_HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
+    useOpenMeteoKey(env);
+    const adRoute = ads(request, url, env);
+    if (adRoute) return adRoute;
     const account = await accounts(request, env);
     if (account) return account;
     const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap }[url.pathname];
@@ -49,16 +51,17 @@ export default {
     }
     try {
       const page = await pages(request, url, env, ctx);
-      if (page) return page;
+      if (page) return withAdsMeta(page, env);
     } catch (err) {
       console.error(url.pathname, "page failed", err);
       return new Response("Something went wrong. Please try again.", { status: 500 });
     }
-    return env.ASSETS.fetch(request);
+    return withAdsMeta(await env.ASSETS.fetch(request), env);
   },
 
   // Hourly cron (wrangler.jsonc): loads the next big city onto the leaderboard, and refreshes the live map.
   async scheduled(event, env, ctx) {
+    useOpenMeteoKey(env);
     ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
     ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
   },
@@ -234,7 +237,7 @@ async function today(request, url, env, ctx) {
     timezone: "auto",
     forecast_days: "1",
   });
-  const upstream = await fetch(`${FORECAST_URL}?${params}`, { headers: { "User-Agent": "Fairweather" } });
+  const upstream = await fetch(omUrl("api", "/v1/forecast", params), { headers: { "User-Agent": "Fairweather" } });
   if (!upstream.ok) {
     console.error("open-meteo forecast", upstream.status, await upstream.text());
     return json({ error: "Today's forecast isn't available right now." }, 503);
@@ -266,7 +269,7 @@ async function today(request, url, env, ctx) {
 
 // One Open-Meteo archive request. Returns { data } or { error: Response }.
 async function archive(params) {
-  const upstream = await fetch(`${ARCHIVE_URL}?${params}`, { headers: { "User-Agent": "Fairweather" } });
+  const upstream = await fetch(omUrl("archive-api", "/v1/archive", params), { headers: { "User-Agent": "Fairweather" } });
   if (!upstream.ok) {
     console.error("open-meteo", upstream.status, await upstream.text());
     const busy = upstream.status === 429;
@@ -294,7 +297,7 @@ export const cellKey = (lat, lon) => `${snap(lat).toFixed(2)},${snap(lon).toFixe
 // The ground height (m) at a point, from Open-Meteo's 90 m elevation model, or null if it fails.
 async function elevationAt(lat, lon) {
   try {
-    const res = await fetch(`${ELEVATION_URL}?latitude=${lat}&longitude=${lon}`, { headers: { "User-Agent": "Fairweather" } });
+    const res = await fetch(omUrl("api", "/v1/elevation", { latitude: String(lat), longitude: String(lon) }), { headers: { "User-Agent": "Fairweather" } });
     if (!res.ok) return null;
     const v = (await res.json()).elevation?.[0];
     return typeof v === "number" && !Number.isNaN(v) ? v : null;

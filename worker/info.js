@@ -1,0 +1,98 @@
+// About, privacy policy and terms of use: the pages an ad network (and visitors) expect a site to have.
+// Rendered with the city guides' page template (worker/pages.js) at /about, /privacy and /terms.
+//
+// The privacy policy describes ads as they will work once they are switched on (ADS_ENABLED in
+// wrangler.jsonc); until then it says no ads run yet. Keep it in step with what the site really does.
+
+const UPDATED = "December 15, 2026";
+
+export const INFO_PAGES = {
+  "/about": ({ ads }) => ({
+    title: "About Fairweather",
+    description: "Fairweather shows what the weather is like all year for any US zip code or city, from 10 years of daily weather history, with a nice weather score.",
+    body: `
+<section class="hero">
+  <h1>About Fairweather</h1>
+  <p class="intro">Fairweather shows what the weather is really like through the year, anywhere in the US, so you can pick when to visit, where to move or when to plan the trip.</p>
+</section>
+<section class="card prose">
+  <h2 class="label">What it shows</h2>
+  <p>Look up any US zip code or city to see its average year: temperature, feels-like temperature, rain and snow, humidity, wind, clouds, UV, air quality and pollen. A nice weather score rates every day of the year from 0 to 100, and you can change how much each part counts. The <a href="/map">weather map</a> compares the whole country, and the <a href="/weather">city guides</a> show the best time to visit the biggest US cities.</p>
+  <h2 class="label">Where the numbers come from</h2>
+  <p>Daily weather history comes from <a href="https://open-meteo.com/">Open-Meteo</a> (ERA5 reanalysis, CC BY 4.0), averaged over the last 10 years. Rain and snow are matched to NOAA's 1991-2020 station normals, temperatures are adjusted for each zip code's elevation, air quality is EPA's measured daily AQI, and zip code locations come from the US Census Bureau. Pollen is an estimate from each place's weather, since there is no free US pollen history.</p>
+  <h2 class="label">Who runs it</h2>
+  <p>Fairweather is an independent project${ads ? ", supported by ads. Signed-in visitors can remove the ads with a subscription" : ""}. It isn't affiliated with any weather service or government agency.</p>
+  <h2 class="label">Contact</h2>
+  <p>Questions, ideas or a number that looks wrong? <a href="#feedback" class="feedback-btn">Send us a message</a>. Add your email if you'd like a reply.</p>
+</section>`,
+  }),
+
+  "/privacy": ({ ads }) => ({
+    title: "Privacy Policy | Fairweather",
+    description: "What Fairweather collects, how it uses cookies and ads, and your choices.",
+    body: `
+<section class="hero">
+  <h1>Privacy policy</h1>
+  <p class="intro">Last updated ${UPDATED}. This policy covers fairweather.megaden.cc.</p>
+</section>
+<section class="card prose">
+  <h2 class="label">The short version</h2>
+  <p>You can use Fairweather without an account. We keep only what we need to run the site and your account, and we don't sell your information.${ads ? " Ads on the site are served by Google, which uses cookies as described below." : ""}</p>
+
+  <h2 class="label">What we collect</h2>
+  <ul>
+    <li><strong>Searches.</strong> The zip codes and cities you look up are sent to our server to load their weather. Places that get looked up may appear on the public Top 10 list and city guides; this never includes who looked them up.</li>
+    <li><strong>Your rough location.</strong> When you open the home page, our host (Cloudflare) tells us the zip code your internet connection appears to come from, so we can show your local weather. We don't store it.</li>
+    <li><strong>Accounts.</strong> If you create an account we store your email address, a securely hashed password (never the password itself), your saved places and your score settings.</li>
+    <li><strong>Feedback.</strong> If you send feedback we store your message, the email address if you add one, the page you were on, your screen size, theme and browser version.</li>
+    <li><strong>Security.</strong> To stop abuse, sign-in and sign-up attempts are counted per IP address for up to 24 hours. Our host keeps standard server logs for a short time.</li>
+  </ul>
+
+  <h2 class="label">Cookies and local storage</h2>
+  <p>When you sign in we set one cookie that keeps you signed in. Your browser also stores your settings (units, theme, saved places, score weights and whether you've seen the tour) on your device; they aren't sent to us unless you're signed in.</p>
+  ${ads ? `<h2 class="label">Ads</h2>
+  <p>We show ads from Google AdSense. Google and its partners use cookies and similar technology to serve ads based on your visits to this and other websites, and to measure them. You can turn off personalized ads at <a href="https://adssettings.google.com/">Google's Ad Settings</a>, learn more at <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from sites that use its services</a>, or opt out of many ad networks at <a href="https://www.aboutads.info/choices/">aboutads.info</a>. Visitors in the European Economic Area, the UK and Switzerland are asked for consent first, through a message from Google, and can change their choice at any time from the link the message leaves on the page.</p>` : `<h2 class="label">Ads</h2>
+  <p>Fairweather doesn't show ads yet. If that changes, this policy will be updated first to explain the ad provider's cookies and your choices.</p>`}
+
+  <h2 class="label">Who else handles your data</h2>
+  <p>Cloudflare hosts the site and its database. Weather lookups go to Open-Meteo with only the location's coordinates, never anything about you. Fonts load from Google Fonts and map tiles from OpenFreeMap, which see your IP address like any website you load files from.${ads ? " Google serves the ads as described above." : ""}</p>
+
+  <h2 class="label">Your choices</h2>
+  <ul>
+    <li>Delete your account, with its saved places and settings, any time from the account menu in Favorites.</li>
+    <li>Clear what's stored on your device by clearing this site's data in your browser.</li>
+    <li>Ask what we hold about you, or ask us to delete feedback you sent, through the <a href="#feedback" class="feedback-btn">feedback form</a>.</li>
+  </ul>
+
+  <h2 class="label">Children</h2>
+  <p>Fairweather isn't directed at children under 13 and we don't knowingly collect information from them.</p>
+
+  <h2 class="label">Changes</h2>
+  <p>If this policy changes, we'll update the date at the top of this page.</p>
+</section>`,
+  }),
+
+  "/terms": () => ({
+    title: "Terms of Use | Fairweather",
+    description: "The terms for using Fairweather and its weather data.",
+    body: `
+<section class="hero">
+  <h1>Terms of use</h1>
+  <p class="intro">Last updated ${UPDATED}. By using fairweather.megaden.cc you agree to these terms.</p>
+</section>
+<section class="card prose">
+  <h2 class="label">For information only</h2>
+  <p>Fairweather shows long-term averages and estimates built from historical weather data, plus forecasts from Open-Meteo. They can be wrong, and a typical year is not a promise about any particular day. Don't rely on Fairweather for safety decisions; follow the National Weather Service and local officials for warnings.</p>
+  <h2 class="label">Your account</h2>
+  <p>Keep your password to yourself. You're responsible for what happens under your account. We may remove accounts that abuse the site.</p>
+  <h2 class="label">Fair use</h2>
+  <p>Please don't scrape the site in bulk, overload it, or try to get around its limits. The weather data comes from <a href="https://open-meteo.com/">Open-Meteo</a> under CC BY 4.0 and from US government sources; if you want the raw data, get it from them.</p>
+  <h2 class="label">No warranty</h2>
+  <p>The site is provided as is, without warranties of any kind. To the extent the law allows, we aren't liable for any loss from using it or relying on it.</p>
+  <h2 class="label">Changes</h2>
+  <p>We may change the site or these terms. If the terms change, we'll update the date at the top of this page.</p>
+  <h2 class="label">Contact</h2>
+  <p>Questions? <a href="#feedback" class="feedback-btn">Send us a message</a>.</p>
+</section>`,
+  }),
+};
