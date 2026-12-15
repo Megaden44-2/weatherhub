@@ -2,6 +2,7 @@ import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs,
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
+import { attachSearch, resolve } from "./search.js?v=1";
 
 // Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
 // The API returns metric values; everything shown is converted here for the °F/°C toggle.
@@ -1509,13 +1510,14 @@ $("vsBtn").addEventListener("click", () => {
   $("vsBtn").setAttribute("aria-expanded", String(!form.hidden));
   if (!form.hidden) $("vsZip").focus();
 });
-$("vsForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const z = $("vsZip").value.trim();
-  if (!/^\d{5}$/.test(z) || !climate) return;
-  $("vsForm").hidden = true;
-  $("vsBtn").setAttribute("aria-expanded", "false");
-  go(climate.zip, z);
+attachSearch($("vsForm"), $("vsZip"), {
+  onPick: ({ zip }) => {
+    if (!climate) return;
+    $("vsForm").hidden = true;
+    $("vsBtn").setAttribute("aria-expanded", "false");
+    $("vsZip").value = "";
+    go(climate.zip, zip);
+  },
 });
 
 function setUnits(next, { save = true } = {}) {
@@ -1527,15 +1529,7 @@ function setUnits(next, { save = true } = {}) {
   if (save && changed) onProfileChange.forEach((f) => f());
 }
 
-$("search").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const zip = $("zip").value.trim();
-  if (!/^\d{5}$/.test(zip)) {
-    showStatus("Enter a 5-digit US zip code.", false);
-    return;
-  }
-  go(zip);
-});
+attachSearch($("search"), $("zip"), { onPick: ({ zip }) => go(zip) });
 
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
 
@@ -1565,8 +1559,26 @@ async function openOnLocalZip() {
   }
 }
 
+// ?q=Seattle (the city guides' search box without JavaScript, or a shared link) becomes ?zip=….
+async function fromQuery(q) {
+  askedWhere = true;
+  $("welcome").hidden = true;
+  $("skeleton").hidden = false;
+  const place = await resolve(q).catch(() => null);
+  if (place) {
+    history.replaceState(null, "", urlFor(place.zip));
+    return fromUrl();
+  }
+  history.replaceState(null, "", location.pathname);
+  fromUrl();
+  $("zip").value = q;
+  showStatus(`No US city or town called "${q}". Try a zip code, or a name like "Portland, ME".`, false);
+}
+
 function fromUrl() {
   const params = new URLSearchParams(location.search);
+  const q = params.get("q")?.trim();
+  if (q) return fromQuery(q);
   const zip = params.get("zip");
   if (!zip && !askedWhere) return openOnLocalZip();
   const vs = params.get("vs");

@@ -74,6 +74,9 @@ and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results 
   `pip install numpy netCDF4`). About 135 remote zips have no data nearby and keep ERA5's rain.
 - Zip codes: US Census Bureau 2024 ZCTA Gazetteer and 2020 ZCTA relationship files (public domain).
   Rebuild with `npm run zips`. PO-box-only zips aren't in the Census data, so they return "not found".
+- City search: every Census place (cities, towns and CDPs, 2024 Gazetteer) with its ACS 2019-2023
+  population, plus nicknames (NYC, LA, Philly) and the NYC boroughs, in `public/data/places/<2 letters>.json`.
+  Each place opens the zip nearest its center. Rebuild with `npm run places`.
 - Air quality: [EPA AirData](https://aqs.epa.gov/aqsweb/airdata/download_files.html) daily ozone
   and fine particle readings at each station, last 10 complete years (public domain). A station's
   daily AQI is the higher of the two; the one it doesn't measure comes from its nearest neighbors that

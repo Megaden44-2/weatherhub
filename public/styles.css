@@ -38,7 +38,7 @@ a:hover { color: #dbe8ff; }
 .brand-ring { width: 30px; height: 30px; flex: none; }
 .search { display: flex; gap: 8px; }
 .search input {
-  width: 170px; height: 44px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.3);
+  width: 200px; height: 44px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.3);
   background: rgba(255, 255, 255, 0.15); color: #fff; padding: 0 18px; font: 500 16px Inter, sans-serif;
 }
 .search input::placeholder { color: rgba(255, 255, 255, 0.7); }
@@ -48,6 +48,21 @@ a:hover { color: #dbe8ff; }
   background: #fff; color: #1d3d6e; font: 600 15px Inter, sans-serif; cursor: pointer;
 }
 .search button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+/* Zip-or-city suggestions under a search box (public/search.js). */
+.has-suggest { position: relative; }
+.suggest {
+  position: absolute; z-index: 60; width: max-content; max-width: min(340px, calc(100vw - 24px)); margin: 0; padding: 6px;
+  list-style: none; background: #fff; color: #1b2a41; border-radius: 16px; box-shadow: 0 12px 32px rgba(10, 25, 55, 0.28);
+  text-align: left;
+}
+.suggest li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 12px; border-radius: 10px;
+  font: 500 15px Inter, sans-serif; cursor: pointer;
+}
+.suggest li:hover, .suggest li[aria-selected="true"] { background: #e8f0fd; }
+.suggest .suggest-st { font-size: 13px; font-weight: 400; color: #5d6b80; white-space: nowrap; }
+.suggest li.suggest-none { color: #5d6b80; cursor: default; }
+.suggest li.suggest-none:hover { background: none; }
 .units { display: flex; background: rgba(255, 255, 255, 0.13); border-radius: 22px; padding: 3px; }
 .units button {
   min-width: 48px; height: 38px; border: none; border-radius: 19px; background: none; color: #fff;

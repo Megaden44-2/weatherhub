@@ -1,6 +1,7 @@
 // City guide pages: the same Places sidebar as the home page and the map (saved places, Top 10, account).
 import { isDefaultPrefs, makeScorer } from "./score.js";
 import { setupPlaces } from "./map-places.js?v=2";
+import { attachSearch } from "./search.js?v=1";
 
 const prefs = (() => {
   try {
@@ -11,3 +12,6 @@ const prefs = (() => {
   }
 })();
 setupPlaces({ scorer: makeScorer(prefs), personal: Boolean(prefs) });
+
+const form = document.querySelector(".top .search");
+if (form) attachSearch(form, form.querySelector("input"), { onPick: ({ zip }) => { location.href = `/?zip=${zip}`; } });
