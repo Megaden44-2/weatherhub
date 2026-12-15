@@ -77,7 +77,7 @@ async function loadSeattle() {
   await Promise.all(waits);
   boardRows = [
     { zip: "98121", city: "Seattle", state: "WA", avg: 55, nice: 120, poor: 90, updated: Date.UTC(2026, 11, 13) },
-    { zip: "99223", city: "Spokane", state: "WA", avg: 50, nice: 100, poor: 120, updated: Date.UTC(2026, 11, 12) },
+    { zip: "99201", city: "Spokane", state: "WA", avg: 50, nice: 100, poor: 120, updated: Date.UTC(2026, 11, 12) },
     { zip: "92123", city: "San Diego", state: "CA", avg: 78, nice: 300, poor: 2, updated: Date.UTC(2026, 11, 12) },
   ];
   upstreamCalls = [];
@@ -133,8 +133,54 @@ test("index page and sitemap list loaded cities only", async () => {
   const xml = await res.text();
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/weather\/wa\/seattle<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/map<\/loc>/);
-  assert.equal((xml.match(/<url>/g) || []).length, 6); // home, map, guide index, 3 cities
+  // home, map, guide index, 3 cities, the comparison index and the 3 pairs of loaded cities
+  assert.equal((xml.match(/<url>/g) || []).length, 10);
+  assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/compare\/seattle-wa-vs-spokane-wa<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.doesNotMatch(xml, /austin/);
+});
+
+async function loadSpokane() {
+  const res = await get("/api/climate?zip=99201");
+  assert.equal(res.status, 200);
+  await Promise.all(waits);
+  upstreamCalls = [];
+}
+
+test("comparison page renders two stored cities without calling Open-Meteo", async () => {
+  await loadSeattle();
+  await loadSpokane();
+  const res = await get("/compare/seattle-wa-vs-spokane-wa");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.equal(upstreamCalls.length, 0);
+  assert.match(html, /<title>Seattle vs Spokane Weather: Which Is Nicer\? \| Fairweather<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/fairweather.megaden.cc\/compare\/seattle-wa-vs-spokane-wa">/);
+  assert.match(html, /Is Seattle more humid than Spokane\?/);
+  assert.match(html, /href="\/\?zip=98121&amp;vs=99201"/, "opens the pair in the app");
+  assert.match(html, /href="\/weather\/wa\/seattle"/);
+  assert.doesNotMatch(html, /noindex/, "a curated pair is indexable");
+  assert.doesNotMatch(html, /NaN|undefined/);
+  for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(m[1]);
+
+  const guide = await (await get("/weather/wa/seattle")).text();
+  assert.match(guide, /href="\/compare\/seattle-wa-vs-spokane-wa"/, "city guide links to its comparisons");
+  const index = await (await get("/compare")).text();
+  assert.match(index, /href="\/compare\/seattle-wa-vs-spokane-wa"/);
+});
+
+test("comparison URLs have one canonical order, and unloaded cities never trigger a lookup", async () => {
+  const res = await get("/compare/spokane-wa-vs-seattle-wa");
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/compare/seattle-wa-vs-spokane-wa");
+  assert.equal((await get("/Compare/Seattle-WA-vs-Spokane-WA")).status, 301);
+
+  const missing = await get("/compare/austin-tx-vs-phoenix-az");
+  assert.equal(missing.status, 404);
+  assert.match(await missing.text(), /noindex/);
+  assert.equal((await get("/compare/nowhere-zz-vs-seattle-wa")).status, 404);
+  assert.equal((await get("/compare/seattle-wa-vs-seattle-wa")).status, 404);
+  assert.equal((await get("/compare/seattle")).status, 404);
+  assert.equal(upstreamCalls.length, 0);
 });
 
 test("robots.txt points to the sitemap", async () => {
