@@ -1,5 +1,6 @@
 User-agent: *
 Disallow: /api/
+Disallow: /feedback-inbox
 Allow: /
 
 Sitemap: https://fairweather.megaden.cc/sitemap.xml

@@ -24,8 +24,7 @@
       welcome,
       searchStep,
       { target: ".site-nav a[href='/map']", title: "Explore the map", text: "Compare the whole country at once: temperature, rain, snow, sunshine and the nice weather score, month by month." },
-      { target: "#placesBtn", title: "Your places and the Top 10", text: "Places you save are ranked here, next to the 10 places with the nicest weather all year." },
-      { target: ".units", also: ".theme-btn", title: "Your units, your theme", text: "Switch between °F and °C, and between light and dark with the moon button." },
+      { target: "#placesBtn", title: "Favorites and settings", text: "Places you save are ranked here, next to the 10 places with the nicest weather all year. Switch °F and °C, light and dark, or send us feedback here too." },
       { title: "Try it now", text: "Search for a place you know. We'll point out a few more things once its year shows up.", then: () => $("#zip")?.focus() },
     ],
     results: [
@@ -34,8 +33,8 @@
       { target: "[data-open-prefs]", title: "Make it yours", text: "Like it hot, or hate humidity? Personalize the score, and add air quality and pollen if they matter to you." },
       { target: "#visitCard", title: "Tap a tile for more", text: "Each tile shows the key number. Tap it to open the full chart, and tap the arrow to close it.", only: "phone" },
       { target: ".view-toggle", title: "Typical year or Live", text: "Typical year shows the averages. Live shows the weather right now and the next 7 days next to what's normal." },
-      { target: "#saveBtn", title: "Save and compare", text: "Save a place to rank it in Places, or Compare it side by side with somewhere else.", pad: 6, also: "#vsBtn" },
-      { target: "#placesBtn", title: "Your places", text: "Saved places and the Top 10 live here. Sign in to keep them on every device." },
+      { target: "#saveBtn", title: "Save and compare", text: "Save a place to rank it in Favorites, or Compare it side by side with somewhere else.", pad: 6, also: "#vsBtn" },
+      { target: "#placesBtn", title: "Favorites", text: "Saved places, the Top 10 and your settings live here. Sign in to keep them on every device." },
     ],
     map: [
       { title: "The US weather map", text: "See what the weather is like across the whole country, any month of the year. Here's how it works." },
@@ -211,14 +210,15 @@
     if (tries > 0) setTimeout(() => whenFree(fn, tries - 1), 500);
   }
 
-  // The "?" button in the header replays the tour for what's on screen.
+  // "Show me around" in the Favorites sidebar closes it and replays the tour for what's on screen.
   function current() {
     if (isMap) return "map";
     return $("#results") && !$("#results").hidden ? "results" : "intro";
   }
   document.addEventListener("click", (e) => {
-    if (!e.target.closest?.(".help-btn")) return;
-    start(current());
+    if (!e.target.closest?.(".tour-btn")) return;
+    if ($("#drawer.open")) $("#drawerClose")?.click();
+    setTimeout(() => start(current()), 300);
   });
 
   const auto = (key, delay) => {

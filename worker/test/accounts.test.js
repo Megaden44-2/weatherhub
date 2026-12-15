@@ -18,7 +18,7 @@ before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "weatherhub-"));
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   proc = spawn(path.join(root, "node_modules", ".bin", "wrangler"),
-    ["dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", dir, "--show-interactive-dev-session=false"],
+    ["dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", dir, "--show-interactive-dev-session=false", "--var", "ADMIN_EMAIL:Boss@b.co"],
     { cwd: root, stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
   for (let i = 0; i < 300; i++) {
     try {
@@ -82,4 +82,34 @@ test("account flow: sign up, save places and score settings, sign in elsewhere, 
   assert.equal((await call("POST", "/delete-account", { password: "nope" })).status, 401);
   assert.equal((await call("POST", "/delete-account", { password: "evenlonger" })).status, 204);
   assert.equal((await call("POST", "/login", { email: "a@b.co", password: "evenlonger" })).status, 401);
+});
+
+test("feedback: anyone can send, only the owner account can read it", async () => {
+  cookie = "";
+  assert.equal((await call("POST", "/feedback", { kind: "bug", message: "" })).status, 400);
+  assert.equal((await call("POST", "/feedback", { kind: "bug", message: "hi there", email: "nope" })).status, 400);
+  assert.equal((await call("POST", "/feedback", { kind: "bug", message: "spam", website: "x.com" })).status, 200, "bots get a quiet ok");
+  let r = await call("POST", "/feedback", { kind: "weird", message: "  The map is blank on my phone  ", email: "fan@x.co", page: "/map?m=7", screen: "390x844", theme: "dark" });
+  assert.equal(r.status, 201);
+  assert.equal((await call("POST", "/feedback", { message: "x" }, { Origin: "https://evil.example" })).status, 403, "cross-site refused");
+  assert.equal((await call("GET", "/feedback")).status, 403, "signed out can't read");
+
+  await call("POST", "/signup", { email: "someone@b.co", password: "longenough" }, { "CF-Connecting-IP": "203.0.113.8" });
+  assert.equal((await call("GET", "/feedback")).status, 403, "other accounts can't read");
+
+  cookie = "";
+  assert.equal((await call("POST", "/signup", { email: "boss@b.co", password: "longenough" }, { "CF-Connecting-IP": "203.0.113.9" })).status, 201);
+  r = await call("GET", "/feedback");
+  assert.equal(r.status, 200);
+  assert.equal(r.body.items.length, 1, "the honeypot message was not saved");
+  const f = r.body.items[0];
+  assert.equal(f.message, "The map is blank on my phone");
+  assert.equal(f.kind, "other");
+  assert.equal(f.email, "fan@x.co");
+  assert.equal(f.page, "/map?m=7");
+  assert.equal(f.status, "new");
+  assert.equal((await call("POST", "/feedback-status", { id: f.id, status: "done" })).status, 200);
+  assert.equal((await call("GET", "/feedback")).body.items[0].status, "done");
+  assert.equal((await call("POST", "/feedback-status", { id: f.id, status: "delete" })).status, 200);
+  assert.equal((await call("GET", "/feedback")).body.items.length, 0);
 });

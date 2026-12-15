@@ -24,6 +24,19 @@ function init(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)'),
     db.prepare('CREATE TABLE IF NOT EXISTS attempts (k TEXT NOT NULL, t INTEGER NOT NULL)'),
     db.prepare('CREATE INDEX IF NOT EXISTS attempts_k ON attempts(k, t)'),
+    // Messages from the "Send feedback" dialog (public/feedback.js), read at /feedback-inbox.
+    db.prepare(`CREATE TABLE IF NOT EXISTS feedback (
+      id INTEGER PRIMARY KEY,
+      created INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      message TEXT NOT NULL,
+      email TEXT,
+      user_id INTEGER,
+      page TEXT,
+      screen TEXT,
+      theme TEXT,
+      ua TEXT,
+      status TEXT NOT NULL DEFAULT 'new')`),
   ]).catch(e => { ready = null; throw e; });
   return ready;
 }
@@ -153,6 +166,17 @@ async function body(req) {
 }
 const TOO_MANY = 'Too many tries. Wait 15 minutes and try again.';
 
+// ---- feedback ----
+const FEEDBACK_KINDS = ['bug', 'idea', 'question', 'other'];
+const clip = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+// The site owner's account(s): the ADMIN_EMAIL secret, comma-separated, set in the Cloudflare dashboard
+// (kept out of the repo since it's public). Without it, nobody can open the inbox.
+async function admin(db, req, env) {
+  const u = await currentUser(db, req);
+  const list = String(env.ADMIN_EMAIL || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+  return u && list.includes(u.email.toLowerCase()) ? u : null;
+}
+
 const routes = {
     // 200 either way so signed-out visitors don't see an error in the console.
   'GET /api/me': async (req, db) => {
@@ -225,11 +249,48 @@ const routes = {
     ]);
     return json(204, undefined, cookie(req, '', 0));
   },
+
+  'POST /api/feedback': async (req, db, ip, env) => {
+    const b = await body(req);
+    // Bots fill the hidden "website" field; pretend it worked.
+    if (b.website) return json(200, { ok: true });
+    if (await limited(db, 'feedback:' + ip, 6, 3600e3)) return json(429, { error: 'That’s a lot of messages. Try again in an hour.' });
+    const message = clip(b.message, 4000);
+    if (message.length < 3) return json(400, { error: 'Write a few words first.' });
+    const email = clip(b.email, 254);
+    if (email && !validEmail(email)) return json(400, { error: 'That email doesn’t look right. Fix it or leave it empty.' });
+    const u = await currentUser(db, req);
+    const row = {
+      kind: FEEDBACK_KINDS.includes(b.kind) ? b.kind : 'other', message, email: email || null, user_id: u ? u.id : null,
+      page: clip(b.page, 300) || null, screen: clip(b.screen, 20) || null, theme: clip(b.theme, 10) || null,
+      ua: clip(req.headers.get('User-Agent') || '', 300) || null,
+    };
+    const { id } = await db.prepare(`INSERT INTO feedback (created, kind, message, email, user_id, page, screen, theme, ua)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+      .bind(now(), row.kind, row.message, row.email, row.user_id, row.page, row.screen, row.theme, row.ua).first();
+    return json(201, { ok: true });
+  },
+
+  'GET /api/feedback': async (req, db, ip, env) => {
+    if (!(await admin(db, req, env))) return json(403, { error: 'Only the site owner can read feedback.' });
+    const { results } = await db.prepare('SELECT * FROM feedback ORDER BY id DESC LIMIT 300').all();
+    return json(200, { items: results });
+  },
+
+  'POST /api/feedback-status': async (req, db, ip, env) => {
+    if (!(await admin(db, req, env))) return json(403, { error: 'Only the site owner can change feedback.' });
+    const { id, status } = await body(req);
+    if (!Number.isInteger(id)) return json(400, { error: 'Bad id' });
+    if (status === 'delete') await db.prepare('DELETE FROM feedback WHERE id = ?').bind(id).run();
+    else if (status === 'new' || status === 'done') await db.prepare('UPDATE feedback SET status = ? WHERE id = ?').bind(status, id).run();
+    else return json(400, { error: 'Bad status' });
+    return json(200, { ok: true });
+  },
 };
 
 
 // Handles /api/me, /api/signup, /api/login, /api/logout, /api/profile, /api/password,
-// /api/delete-account. Returns null for any other path.
+// /api/delete-account and /api/feedback(-status). Returns null for any other path.
 export async function accounts(req, env) {
   const url = new URL(req.url);
   const route = routes[`${req.method} ${url.pathname}`];
@@ -244,7 +305,7 @@ export async function accounts(req, env) {
   const ip = req.headers.get('CF-Connecting-IP') || 'local';
   try {
     await init(env.DB);
-    return await route(req, env.DB, ip);
+    return await route(req, env.DB, ip, env);
   } catch (e) {
     if (e.status) return json(e.status, { error: 'Bad request' });
     console.error(e);
