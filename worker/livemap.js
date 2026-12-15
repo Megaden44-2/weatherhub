@@ -17,18 +17,11 @@ async function asset(env, path) {
   return res.ok ? res.json() : null;
 }
 
-// The cities, with their zip's location: [{ zip, city, state, lat, lon }].
+// The cities, with their zip's location: [{ zip, city, state, lat, lon }]. One prebuilt file
+// (scripts/build-cities.py), since reading a zip shard per city overran the subrequest limit.
 async function cityPoints(env) {
-  const cities = ((await asset(env, "/data/cities.json")) || []).slice(0, LIVE_MAP_CITIES);
-  const shards = {};
-  const out = [];
-  for (const [zip, city, state] of cities) {
-    const p = zip.slice(0, 3);
-    shards[p] ??= await asset(env, `/data/zips/${p}.json`);
-    const z = shards[p]?.[zip];
-    if (z) out.push({ zip, city, state, lat: z[0], lon: z[1] });
-  }
-  return out;
+  const rows = ((await asset(env, "/data/live-cities.json")) || []).slice(0, LIVE_MAP_CITIES);
+  return rows.map(([zip, city, state, lat, lon]) => ({ zip, city, state, lat, lon }));
 }
 
 // Fetches fresh conditions and stores them. Keeps the last air quality when it isn't due.
