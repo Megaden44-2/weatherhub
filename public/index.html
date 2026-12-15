@@ -15,15 +15,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
 <div class="page">
   <header class="top">
     <a class="brand" href="/">WeatherHub</a>
     <form id="search" class="search" autocomplete="off">
-      <label for="zip" class="sr-only">US zip code</label>
-      <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Enter a zip code" required>
+      <label for="zip" class="sr-only">US zip code or city</label>
+      <input id="zip" name="zip" type="text" enterkeyhint="search" placeholder="Zip code or city" required>
       <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button>
     </form>
     <nav class="site-nav" aria-label="Site">
@@ -49,7 +49,7 @@
   <main id="main">
     <section id="welcome" class="welcome">
       <h1>What's the weather like all year?</h1>
-      <p>Enter a US zip code to see temperature, rain, humidity, wind and clouds through an average year, and when the weather is nicest. Save places to rank them.</p>
+      <p>Enter a US zip code or city to see temperature, rain, humidity, wind and clouds through an average year, and when the weather is nicest. Save places to rank them.</p>
       <p class="welcome-map"><a href="/map">Or explore the US weather map →</a></p>
     </section>
 
@@ -80,8 +80,8 @@
           <button type="button" data-view="live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span>Live</button>
         </div>
         <form id="vsForm" class="vs-form" autocomplete="off" hidden>
-          <label for="vsZip">Compare with zip code</label>
-          <input id="vsZip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Enter a zip code" required>
+          <label for="vsZip">Compare with</label>
+          <input id="vsZip" type="text" enterkeyhint="go" placeholder="Zip code or city" required>
           <button type="submit" class="pill solid">Compare</button>
         </form>
         <div id="heroScore" class="hero-score"></div>
@@ -262,7 +262,7 @@
   </button>
   <p id="savedHint" class="summary">Ranked by year-round average score. Tap a place to open it.</p>
   <ol id="savedList" class="saved-list"></ol>
-  <p id="savedEmpty" class="note">No saved places yet. Look up a zip code and tap Save to add it here.</p>
+  <p id="savedEmpty" class="note">No saved places yet. Look up a place and tap Save to add it here.</p>
   </div>
 </aside>
 <dialog id="prefsDlg" class="dlg" aria-labelledby="prefsTitle">
@@ -305,6 +305,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>

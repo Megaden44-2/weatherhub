@@ -16,15 +16,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 <link rel="stylesheet" href="map.css?v=5">
 </head>
 <body class="map-page">
 <header class="top map-top">
   <a class="brand" href="/">WeatherHub</a>
   <form id="search" class="search" autocomplete="off" action="/">
-    <label for="zip" class="sr-only">US zip code</label>
-    <input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Enter a zip code" required>
+    <label for="zip" class="sr-only">US zip code or city</label>
+    <input id="zip" name="zip" type="text" enterkeyhint="search" placeholder="Zip or city" required>
     <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button>
   </form>
   <nav class="site-nav" aria-label="Site">
@@ -111,6 +111,6 @@
 </aside>
 
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
-<script type="module" src="map.js?v=5"></script>
+<script type="module" src="map.js?v=6"></script>
 </body>
 </html>

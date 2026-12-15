@@ -8,6 +8,7 @@
     "deploy": "wrangler deploy",
     "test": "node --test worker/test/*.test.js",
     "zips": "python3 scripts/build-zips.py",
+    "places": "python3 scripts/build-places.py",
     "cities": "python3 scripts/build-cities.py",
     "precip": "python3 scripts/build-precip.py",
     "air": "python3 scripts/build-air.py",
