@@ -317,6 +317,14 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
 
 .foot { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.5; }
 .foot p { margin: 4px 0; }
+.foot-links a, .set-legal a { color: var(--muted); }
+.set-legal { margin: 8px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
+
+/* Ad spots (public/ads.js): hidden until ads are switched on. Full width in any grid. */
+.ad-slot { grid-column: 1 / -1; min-height: 100px; display: flex; flex-direction: column; gap: 4px; }
+.ad-slot[hidden] { display: none; }
+.ad-slot > ins { width: 100%; }
+.ad-label { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 
 @media (max-width: 900px) {
   .counts-big { gap: 20px; }
