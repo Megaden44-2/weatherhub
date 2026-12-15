@@ -39,6 +39,7 @@ beforeEach(() => {
     STRIPE_WEBHOOK_SECRET: WH_SECRET,
     STRIPE_PRICE_MONTHLY: "price_month1",
     STRIPE_PRICE_YEARLY: "price_year1",
+    ADMIN_EMAIL: "fan@example.com,bye@example.com",
   };
   for (const t of ["users", "sessions", "attempts", "subscriptions"]) {
     try { DB.sql.exec(`DELETE FROM ${t}`); } catch { /* not created yet */ }
@@ -101,18 +102,30 @@ test("billing stays hidden until Stripe is set up, and with a live key until ads
   assert.equal((await call("POST", "/api/billing/checkout", { plan: "monthly" })).status, 404);
 });
 
+test("with a test key, only the site owner sees the offer", async () => {
+  assert.deepEqual((await call("GET", "/api/billing")).body, { available: false }, "signed out");
+  await call("POST", "/api/signup", { email: "visitor@example.com", password: "longenough" });
+  assert.deepEqual((await call("GET", "/api/billing")).body, { available: false }, "not the owner");
+  assert.equal((await call("POST", "/api/billing/checkout", { plan: "monthly" })).status, 404);
+  env.STRIPE_SECRET_KEY = "sk_live_abc";
+  env.ADS_ENABLED = "true";
+  env.ADSENSE_CLIENT = "ca-pub-1234567890123456";
+  globalThis.fetch = async () => Response.json({ unit_amount: 300, currency: "usd", recurring: { interval: "month" } });
+  assert.equal((await call("GET", "/api/billing")).body.available, true, "live key + ads on: everyone");
+});
+
 test("subscribe, become ad-free through the webhook, manage, and cancel", async () => {
-  let r = await call("GET", "/api/billing");
+  let r;
+  assert.equal((await call("POST", "/api/billing/checkout", { plan: "monthly" })).status, 401, "must sign in");
+  r = await call("POST", "/api/signup", { email: "fan@example.com", password: "longenough" });
+  assert.equal(r.status, 201);
+  r = await call("GET", "/api/billing");
   assert.equal(r.body.available, true);
-  assert.equal(r.body.signedIn, false);
+  assert.equal(r.body.signedIn, true);
   assert.deepEqual(r.body.plans, [
     { plan: "monthly", amount: 300, currency: "usd", interval: "month" },
     { plan: "yearly", amount: 2000, currency: "usd", interval: "year" },
   ]);
-  assert.equal((await call("POST", "/api/billing/checkout", { plan: "monthly" })).status, 401, "must sign in");
-
-  r = await call("POST", "/api/signup", { email: "fan@example.com", password: "longenough" });
-  assert.equal(r.status, 201);
   const userId = env.DB.sql.prepare("SELECT id FROM users").get().id;
 
   assert.equal((await call("POST", "/api/billing/checkout", { plan: "weekly" })).status, 400);

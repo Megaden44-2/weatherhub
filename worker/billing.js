@@ -9,8 +9,9 @@
 //                          invoice.paid and invoice.payment_failed
 //   STRIPE_PRICE_MONTHLY   var: price_... of the monthly price (optional if there's a yearly one)
 //   STRIPE_PRICE_YEARLY    var: price_... of the yearly price (optional if there's a monthly one)
-// The "Go ad-free" offer shows only once ads are on (ADS_ENABLED), or any time with a test key, so the
-// whole flow can be tried with Stripe's test cards before going live.
+// The "Go ad-free" offer shows only once ads are on (ADS_ENABLED). With a test key it shows any time, but
+// only to the site owner's accounts (ADMIN_EMAIL), so the flow can be tried with Stripe's test cards on
+// the live site without visitors seeing a test checkout.
 
 import { currentUser, init } from "./accounts.js";
 import { adsOn } from "./ads.js";
@@ -47,6 +48,10 @@ async function stripe(env, method, path, params, idem) {
   if (!res.ok) throw Object.assign(new Error(`stripe ${path} ${res.status}: ${data?.error?.message || ""}`), { stripe: true });
   return data;
 }
+
+const isOwner = (env, u) => Boolean(u) && String(env.ADMIN_EMAIL || "").toLowerCase().split(",").map((x) => x.trim()).includes(u.email.toLowerCase());
+// Who may see the offer and check out: everyone with a live key, only the owner with a test key.
+const mayBuy = (env, u) => !testMode(env) || isOwner(env, u);
 
 const subRow = (db, userId) => db.prepare("SELECT * FROM subscriptions WHERE user_id = ?").bind(userId).first();
 const isActive = (row) => Boolean(row && AD_FREE.has(row.status));
@@ -98,6 +103,7 @@ const routes = {
   "GET /api/billing": async (req, env, db) => {
     if (!billingOn(env)) return json(200, { available: false });
     const u = await currentUser(db, req);
+    if (!mayBuy(env, u)) return json(200, { available: false });
     const row = u ? await subRow(db, u.id) : null;
     const plans = [];
     for (const plan of Object.keys(PLANS)) {
@@ -127,6 +133,7 @@ const routes = {
     if (!billingOn(env)) return json(404, { error: "Ad-free isn't available yet." });
     const u = await currentUser(db, req);
     if (!u) return json(401, { error: "Sign in first, so the ad-free subscription can go on your account." });
+    if (!mayBuy(env, u)) return json(404, { error: "Ad-free isn't available yet." });
     const b = await req.json().catch(() => ({}));
     const price = priceId(env, b.plan);
     if (!price) return json(400, { error: "Pick monthly or yearly." });
