@@ -1,9 +1,9 @@
 // Server-rendered city pages for search engines: /weather (all cities), /weather/tx/austin
 // ("Best time to visit Austin, TX" and Austin's weather by month), and /sitemap.xml.
 //
-// Pages only use climate data already stored in KV by the leaderboard's cron (worker/board.js),
-// so a crawler can never trigger a climate build. A city shows up here (and in the sitemap) once
-// the cron has loaded it; until then its page is a 404 that points to the interactive app.
+// Pages use the climate stored in KV for the city's zip, and build it from the NOAA files when it's
+// missing (~10 ms of CPU, only for the ~300 cities in cities.json). A city is listed (index,
+// sitemap, rankings) once the leaderboard's cron (worker/board.js) has loaded it.
 
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { NOAA_LAST } from "./noaa.js";
@@ -102,15 +102,25 @@ export async function asset(env, path) {
   return res.ok ? res.json() : null;
 }
 
-// The stored average year for a city's zip, from KV only (the current data version).
+// Builds a zip's average year when KV doesn't have it: index.js registers its getCell here
+// (pages.js can't import index.js, which imports pages.js).
+let buildCell = null;
+export function setCellBuilder(fn) {
+  buildCell = fn;
+}
+
+// The average year for a city's zip: from KV (the current data version), else built now.
 export async function storedCell(env, zip, lat, lon) {
-  if (!env.CLIMATE) return null;
-  const key = `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
-  for (const v of SHOWN_VERSIONS) {
-    const cell = await env.CLIMATE.get(`v${v}:${NOAA_LAST}:${key}:${zip}`, "json");
-    if (cell) return cell;
+  if (env.CLIMATE) {
+    const key = `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
+    for (const v of SHOWN_VERSIONS) {
+      const cell = await env.CLIMATE.get(`v${v}:${NOAA_LAST}:${key}:${zip}`, "json");
+      if (cell) return cell;
+    }
   }
-  return null;
+  if (!buildCell) return null;
+  const got = await buildCell(env, { waitUntil() {} }, { zip, lat, lon });
+  return got.error ? null : got.cell;
 }
 
 // Big cities the cron has loaded, from the leaderboard table:
@@ -134,7 +144,9 @@ export async function loadedCities(env) {
     }
   }
   // Rows stored before a city was renamed in cities.json ("Louisville/Jefferson County metro government").
-  return results.filter((r) => r.city && STATES[r.state]).map((r) => ({
+  // While the cron upgrades old rows a city can briefly have two; keep the first (best) one.
+  const seen = new Set();
+  return results.filter((r) => r.city && STATES[r.state] && !seen.has(r.zip) && seen.add(r.zip)).map((r) => ({
     ...r, city: r.city.split("/")[0], summary: r.summary ? JSON.parse(r.summary) : null,
   }));
 }

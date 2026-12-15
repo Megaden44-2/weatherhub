@@ -105,12 +105,13 @@ test("city page renders from stored data without calling Open-Meteo", async () =
   for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(m[1]);
 });
 
-test("a city that isn't loaded yet is a noindex 404 and never triggers a lookup", async () => {
+test("a city whose year isn't stored yet is built from the NOAA files, with no outside calls", async () => {
   const res = await get("/weather/tx/austin");
-  assert.equal(res.status, 404);
+  assert.equal(res.status, 200);
   const html = await res.text();
-  assert.match(html, /noindex/);
-  assert.match(html, /href="\/\?zip=78703"/);
+  assert.match(html, /Best time to visit Austin, TX/);
+  assert.doesNotMatch(html, /noindex/);
+  assert.ok([...kv.keys()].some((k) => k.endsWith(":78703")), "the built year is kept in KV");
   assert.equal(upstreamCalls.length, 0);
   assert.equal((await get("/weather/tx/nowhere")).status, 404);
   assert.equal((await get("/weather/zz")).status, 404);
@@ -171,15 +172,14 @@ test("comparison page renders two stored cities without calling Open-Meteo", asy
   assert.match(index, /href="\/compare\/seattle-wa-vs-spokane-wa"/);
 });
 
-test("comparison URLs have one canonical order, and unloaded cities never trigger a lookup", async () => {
+test("comparison URLs have one canonical order, and cities not stored yet are built without outside calls", async () => {
   const res = await get("/compare/spokane-wa-vs-seattle-wa");
   assert.equal(res.status, 301);
   assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/compare/seattle-wa-vs-spokane-wa");
   assert.equal((await get("/Compare/Seattle-WA-vs-Spokane-WA")).status, 301);
 
-  const missing = await get("/compare/austin-tx-vs-phoenix-az");
-  assert.equal(missing.status, 404);
-  assert.match(await missing.text(), /noindex/);
+  const built = await get("/compare/austin-tx-vs-phoenix-az");
+  assert.equal(built.status, 200);
   assert.equal((await get("/compare/nowhere-zz-vs-seattle-wa")).status, 404);
   assert.equal((await get("/compare/seattle-wa-vs-seattle-wa")).status, 404);
   assert.equal((await get("/compare/seattle")).status, 404);

@@ -9,7 +9,7 @@
 
 import { accounts } from "./accounts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
-import { pages } from "./pages.js";
+import { pages, setCellBuilder } from "./pages.js";
 import {
   applyPrecipFactors, buildClimate, buildRecent, DATA_VERSION, dayIndex, precipFactors, SCORE_VERSION,
   snowFactors, snowTargets, wetCutoffs, withWetCutoffs,
@@ -137,7 +137,7 @@ async function recent(request, url, env, ctx) {
   const zip = (url.searchParams.get("zip") || "").trim();
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
   const today = new Date().toISOString().slice(0, 10);
-  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa`);
+  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa2`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
 
@@ -234,6 +234,8 @@ function respond(cacheKey, ctx, zip, place, cell) {
 }
 
 const snap = (deg) => Math.round(deg / GRID) * GRID;
+// City guides and comparison pages build a missing city's year the same way as /api/climate.
+setCellBuilder(getCell);
 export const cellKey = (lat, lon) => `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
 
 async function asset(env, path) {
