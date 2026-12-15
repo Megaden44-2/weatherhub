@@ -49,3 +49,19 @@ test("Puerto Rico and Virgin Islands airports use their own GHCN country codes",
   assert.ok(asked.includes("RQW00011641"));
   assert.equal(got.daily.temperature_2m_max.filter((v) => v != null).length, 20);
 });
+
+test("Seattle-area zips still get this year's scores when no nearby airport reports daily wind", async () => {
+  // About 4 in 10 airports (Paine Field, Boeing Field, Anchorage's) send no AWND to NOAA's daily
+  // records in 2026. Without wind no day could be scored, so the 2026 overlay came back empty.
+  globalThis.fetch = async (url) => {
+    const rows = ['"STATION","DATE","TMAX","TMIN","PRCP"'];
+    for (const id of new URL(url).searchParams.get("stations").split(","))
+      for (let d = 1; d <= 20; d++) rows.push(`"${id}","2026-01-${String(d).padStart(2, "0")}","10","2","0"`);
+    return new Response(rows.join("\n"));
+  };
+  const withWind = { ...typical, wind: new Array(366).fill(12) };
+  const got = await recentDaily("98365", 48, 2026, "2026-01-20", withWind, getJson, getBytes, dayIndex);
+  assert.equal(got.measured, 20);
+  assert.equal(got.windFilled, 20);
+  assert.deepEqual([...new Set(got.daily.wind_speed_10m_mean)], [12]);
+});

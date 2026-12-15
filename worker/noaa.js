@@ -213,9 +213,13 @@ export function parseGhcn(csv) {
 
 // This year from Jan 1 through `through` (an ISO date) at a zip, Open-Meteo-shaped like
 // noaaDaily. NOAA has no daily dew point or cloud cover this recent, so those come from the zip's
-// typical year for the date (typical: its days.dew, days.cloud, days.hi, days.feels; feels like
-// is this year's high plus the typical feels-like gap). Returns { elevation, daily, measured } or
-// null when the zip has no stations; throws when NOAA's service fails.
+// typical year for the date (typical: its days.dew, days.cloud, days.hi, days.feels, days.wind;
+// feels like is this year's high plus the typical feels-like gap). About 4 in 10 airports don't
+// send daily average wind (AWND) to NOAA's daily records this year (Seattle area, Anchorage), so
+// a day with no wind at any nearby station takes the typical wind for the date; without it no day
+// could be scored and the whole overlay came back empty. windFilled counts those days. Returns
+// { elevation, daily, measured, windFilled } or null when the zip has no stations; throws when
+// NOAA's service fails.
 export async function recentDaily(zip, lat, year, through, typical, getJson, getBytes, dayIndex) {
   const shard = await getJson(`/data/noaa/zips/${zip.slice(0, 3)}.json`);
   const info = shard?.[zip];
@@ -258,16 +262,21 @@ export async function recentDaily(zip, lat, year, through, typical, getJson, get
   const cloud = Float64Array.from(idx, (i) => (i >= 0 ? typical.cloud[i] : NaN));
   const daily = synthDaily(lat, info, stations, cloud, cal);
   let measured = 0;
+  let windFilled = 0;
   cal.time.forEach((date, t) => {
     const i = idx[t];
     const hi = daily.temperature_2m_max[t];
     if (hi == null || i < 0) return;
     measured++;
+    if (daily.wind_speed_10m_mean[t] == null && typical.wind?.[i] != null) {
+      daily.wind_speed_10m_mean[t] = r1(typical.wind[i]);
+      windFilled++;
+    }
     const dew = Math.min(typical.dew[i], hi);
     const mean = (hi + (daily.temperature_2m_min[t] ?? hi)) / 2;
     daily.dew_point_2m_mean[t] = r1(dew);
     daily.apparent_temperature_max[t] = r1(hi + typical.feels[i] - typical.hi[i]);
     daily.relative_humidity_2m_mean[t] = r1(Math.max(0, Math.min(100, (100 * vapour(dew)) / vapour(mean))), 0);
   });
-  return { elevation, daily, measured };
+  return { elevation, daily, measured, windFilled };
 }
