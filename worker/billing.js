@@ -49,6 +49,17 @@ async function stripe(env, method, path, params, idem) {
   return data;
 }
 
+// What stops the offer from showing, for the owner's eyes.
+function setupProblems(env) {
+  const out = [];
+  if (!/^(sk|rk)_(test|live)_\w+$/.test(env.STRIPE_SECRET_KEY || "")) out.push(env.STRIPE_SECRET_KEY ? "STRIPE_SECRET_KEY doesn't look like an sk_test_ or sk_live_ key" : "STRIPE_SECRET_KEY is not set");
+  if (!/^whsec_\w+$/.test(env.STRIPE_WEBHOOK_SECRET || "")) out.push(env.STRIPE_WEBHOOK_SECRET ? "STRIPE_WEBHOOK_SECRET doesn't start with whsec_" : "STRIPE_WEBHOOK_SECRET is not set");
+  for (const k of Object.values(PLANS)) if (env[k] && !/^price_\w+$/.test(env[k])) out.push(`${k} doesn't look like a price_ ID`);
+  if (!env.STRIPE_PRICE_MONTHLY && !env.STRIPE_PRICE_YEARLY) out.push("STRIPE_PRICE_MONTHLY / STRIPE_PRICE_YEARLY are not set");
+  if (!testMode(env) && !adsOn(env)) out.push("live key: the offer waits until ads are on (ADS_ENABLED)");
+  return out;
+}
+
 const isOwner = (env, u) => Boolean(u) && String(env.ADMIN_EMAIL || "").toLowerCase().split(",").map((x) => x.trim()).includes(u.email.toLowerCase());
 // Who may see the offer and check out: everyone with a live key, only the owner with a test key.
 const mayBuy = (env, u) => !testMode(env) || isOwner(env, u);
@@ -70,7 +81,8 @@ export async function isAdFree(env, req) {
 }
 
 // When an account is deleted, its subscription is cancelled right away so it isn't charged again.
-export async function cancelForUser(env, db, userId) {
+export async function cancelForUser(rawEnv, db, userId) {
+  const env = cleanSettings(rawEnv);
   const row = await subRow(db, userId).catch(() => null);
   if (!row?.sub_id || !isActive(row) || !env.STRIPE_SECRET_KEY) return;
   try {
@@ -101,11 +113,13 @@ const withParam = (path, k, v) => {
 const routes = {
   // What the Favorites sidebar shows (public/adfree.js).
   "GET /api/billing": async (req, env, db) => {
-    if (!billingOn(env)) return json(200, { available: false });
     const u = await currentUser(db, req);
-    if (!mayBuy(env, u)) return json(200, { available: false });
+    // The site owner gets told what's missing, so setup problems are visible (names only, never values).
+    const setup = isOwner(env, u) ? setupProblems(env) : null;
+    if (!billingOn(env) || !mayBuy(env, u)) return json(200, setup?.length ? { available: false, setup } : { available: false });
     const row = u ? await subRow(db, u.id) : null;
     const plans = [];
+    const priceErrors = [];
     for (const plan of Object.keys(PLANS)) {
       const id = priceId(env, plan);
       if (!id) continue;
@@ -113,8 +127,10 @@ const routes = {
         plans.push({ plan, ...(await priceInfo(env, id)) });
       } catch (e) {
         console.error("price", plan, e);
+        if (isOwner(env, u)) priceErrors.push(`${PLANS[plan]}: ${String(e.message).replace(/^stripe \S+ /, "")}`);
       }
     }
+    if (!plans.length) return json(200, isOwner(env, u) ? { available: false, setup: priceErrors } : { available: false });
     return json(200, {
       available: plans.length > 0,
       test: testMode(env),
@@ -245,7 +261,16 @@ async function webhook(req, env, db) {
 }
 
 // Handles /api/billing, /api/billing/checkout, /api/billing/portal and /api/stripe-webhook, or null.
-export async function billing(req, env, url) {
+// Settings pasted into the dashboard can carry spaces, newlines or quotes; ignore those.
+const SETTINGS = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_MONTHLY", "STRIPE_PRICE_YEARLY"];
+export function cleanSettings(env) {
+  const out = { ...env };
+  for (const k of SETTINGS) if (typeof env[k] === "string") out[k] = env[k].trim().replace(/^["']+|["']+$/g, "").trim();
+  return out;
+}
+
+export async function billing(req, rawEnv, url) {
+  const env = cleanSettings(rawEnv);
   const isHook = url.pathname === "/api/stripe-webhook";
   const route = routes[`${req.method} ${url.pathname}`];
   if (!route && !(isHook && req.method === "POST")) return null;
