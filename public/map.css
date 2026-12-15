@@ -1,14 +1,14 @@
 /* The /map page: a full-screen map under the site header, with floating frosted controls. */
 
-body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: #1d3d6e; }
-.map-top { padding: 12px 20px; background: #1d3d6e; position: relative; z-index: 3; }
+body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+.map-top { padding: 12px 20px; background: var(--bg); position: relative; z-index: 3; }
 .map-wrap { position: relative; flex: 1; min-height: 0; }
 .map { position: absolute; inset: 0; background: #dfe7ef; }
 
 /* Frosted dark cards, matching the site's look over a light map. */
 .map-panel, .months, .regions button, .tip, .map-loading {
-  background: rgba(22, 44, 82, 0.82); color: #fff; border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 8px 30px rgba(10, 25, 50, 0.25);
+  background: var(--glass); color: var(--text); border: 1px solid rgb(var(--fg) / calc(0.16 * var(--tint)));
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 8px 30px rgb(var(--shade) / 0.25);
 }
 
 .map-panel { position: absolute; top: 16px; left: 16px; width: 300px; border-radius: 20px; padding: 14px; z-index: 2; }
@@ -17,26 +17,26 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 .months[hidden] { display: none; }
 .layers { display: flex; flex-wrap: wrap; gap: 6px; }
 .layers button, .month-list button, .regions button {
-  height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.22); background: none;
-  color: #fff; font: 500 13.5px Inter, sans-serif; cursor: pointer; white-space: nowrap;
+  height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid rgb(var(--fg) / calc(0.22 * var(--tint))); background: none;
+  color: var(--text); font: 500 13.5px Inter, sans-serif; cursor: pointer; white-space: nowrap;
 }
-.layers button:hover, .month-list button:hover, .regions button:hover { background: rgba(255, 255, 255, 0.12); }
-.layers button[aria-checked="true"], .month-list button[aria-checked="true"] { background: #fff; color: #1d3d6e; border-color: #fff; font-weight: 600; }
+.layers button:hover, .month-list button:hover, .regions button:hover { background: rgb(var(--fg) / calc(0.12 * var(--tint))); }
+.layers button[aria-checked="true"], .month-list button[aria-checked="true"] { background: var(--text); color: var(--inv-text); border-color: var(--text); font-weight: 600; }
 
 .map-legend { margin-top: 14px; }
 .map-legend-head { font-size: 14px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-.map-legend-head span { color: rgba(255, 255, 255, 0.75); font-size: 13px; }
+.map-legend-head span { color: rgb(var(--fg) / 0.75); font-size: 13px; }
 .map-legend-bar { height: 10px; border-radius: 5px; margin-top: 8px; }
-.map-legend-ticks { position: relative; height: 16px; margin-top: 4px; font-size: 11.5px; color: rgba(255, 255, 255, 0.82); }
+.map-legend-ticks { position: relative; height: 16px; margin-top: 4px; font-size: 11.5px; color: rgb(var(--fg) / 0.82); }
 .map-legend-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .map-legend-ticks span:first-child { transform: none; }
 .map-legend-ticks span:last-child { transform: translateX(-100%); }
 .map-legend-ticks.words span, .map-legend-ticks.words span:first-child { transform: translateX(-100%); padding-right: 2px; }
-.map-legend-note { margin-top: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.72); }
+.map-legend-note { margin-top: 6px; font-size: 12px; color: rgb(var(--fg) / 0.72); }
 
 .regions { position: absolute; top: 16px; right: 16px; display: flex; gap: 6px; z-index: 2; }
-.regions button { height: 34px; background: rgba(22, 44, 82, 0.82); }
-.regions button:hover { background: rgba(22, 44, 82, 0.95); }
+.regions button { height: 34px; background: var(--glass); }
+.regions button:hover { background: var(--panel); }
 
 .months {
   position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 2;
@@ -46,7 +46,7 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 .month-list::-webkit-scrollbar { display: none; }
 .month-list button { border-color: transparent; padding: 0 10px; }
 .play {
-  flex: none; width: 36px; height: 36px; border-radius: 18px; border: none; background: #fff; color: #1d3d6e; cursor: pointer;
+  flex: none; width: 36px; height: 36px; border-radius: 18px; border: none; background: var(--text); color: var(--inv-text); cursor: pointer;
   display: grid; place-items: center;
 }
 .play svg { width: 18px; height: 18px; fill: currentColor; }
@@ -67,32 +67,33 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); top: 2px;
 }
 .pin-popup .maplibregl-popup-content {
-  background: rgba(22, 44, 82, 0.95); color: #fff; border-radius: 12px; padding: 9px 12px 10px; font: 13px Inter, sans-serif;
-  box-shadow: 0 6px 20px rgba(10, 25, 50, 0.3); min-width: 172px;
+  background: var(--panel); color: var(--text); border-radius: 12px; padding: 9px 12px 10px; font: 13px Inter, sans-serif;
+  box-shadow: 0 6px 20px rgb(var(--shade) / 0.3); min-width: 172px;
 }
-.pin-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: rgba(22, 44, 82, 0.95); }
-.pin-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: rgba(22, 44, 82, 0.95); }
-.pin-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: rgba(22, 44, 82, 0.95); }
-.pin-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: rgba(22, 44, 82, 0.95); }
-.pin-popup .maplibregl-popup-close-button { color: #fff; font-size: 20px; width: 26px; height: 26px; right: 0; top: 0; font-size: 18px; }
+.pin-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--panel); }
+.pin-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--panel); }
+.pin-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--panel); }
+.pin-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--panel); }
+.pin-popup .maplibregl-popup-close-button { color: var(--text); font-size: 20px; width: 26px; height: 26px; right: 0; top: 0; font-size: 18px; }
 .pop-title { font-weight: 600; font-size: 14px; padding-right: 18px; line-height: 1.25; }
-.pop-sub { color: rgba(255, 255, 255, 0.72); font-size: 11.5px; margin-top: 1px; }
+.pop-sub { color: rgb(var(--fg) / 0.72); font-size: 11.5px; margin-top: 1px; }
 .pop-rows { margin: 6px 0 0; display: grid; gap: 0; }
-.pop-rows dt { font-size: 11px; color: rgba(255, 255, 255, 0.72); }
+.pop-rows dt { font-size: 11px; color: rgb(var(--fg) / 0.72); }
 .pop-rows dd { margin: 0; font-size: 14px; font-weight: 600; }
-.pop-score { margin-top: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.85); display: flex; align-items: center; gap: 8px; }
+.pop-score { margin-top: 6px; font-size: 12px; color: rgb(var(--fg) / 0.85); display: flex; align-items: center; gap: 8px; }
 .pop-score span {
   display: inline-grid; place-items: center; min-width: 28px; height: 20px; border-radius: 10px; padding: 0 6px;
   background: var(--c); color: #1d2b40; font-weight: 700; font-size: 12px;
 }
 .pop-go {
   display: block; margin-top: 8px; text-align: center; height: 30px; line-height: 30px; border-radius: 15px; font-size: 13px; padding: 0 12px; white-space: nowrap;
-  background: #fff; color: #1d3d6e; font-weight: 600; text-decoration: none;
+  background: var(--text); color: var(--inv-text); font-weight: 600; text-decoration: none;
 }
-.pop-go:hover { color: #1d3d6e; background: #e8f0ff; }
+.pop-go:hover { color: var(--inv-text); background: var(--inv-hover); }
 
 .maplibregl-ctrl-bottom-right { margin-bottom: 70px; }
-.maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(255, 255, 255, 0.85); }
+.maplibregl-ctrl-attrib.maplibregl-compact { background: var(--glass); }
+.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib a { color: var(--muted); }
 
 /* Phones: layers scroll in one row at the top, legend and months stack at the bottom. */
 @media (max-width: 760px) {
@@ -102,6 +103,7 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
   .map-top .search button { height: 38px; padding: 0 14px; font-size: 14px; }
   .map-top .units button { min-width: 40px; height: 32px; }
   .map-top .nav-btn { height: 38px; min-width: 38px; padding: 0 9px; }
+  .map-top .theme-btn { width: 38px; height: 38px; }
   .map-panel { top: auto; bottom: 66px; left: 8px; right: 8px; width: auto; padding: 10px 12px; border-radius: 16px; }
   .layers { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
   .layers::-webkit-scrollbar { display: none; }
@@ -117,18 +119,18 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 /* Saved places: a small chip with the value (coloured like the map) and the name, starting at the spot itself */
 .star {
   display: inline-flex; align-items: center; height: 20px; padding: 0 7px 0 0; border-radius: 10px; cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.9); background: rgba(22, 44, 82, 0.9); color: #fff; font: 600 11px/1 Inter, sans-serif;
+  border: 1px solid var(--card-line); background: var(--panel); color: var(--text); font: 600 11px/1 Inter, sans-serif;
   white-space: nowrap; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.28);
 }
 .star-v {
   display: inline-grid; place-items: center; height: 18px; min-width: 18px; padding: 0 5px; margin-right: 5px; border-radius: 9px;
   background: var(--c, #c9d3e0); color: #1d2b40; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-.star:hover, .star:focus-visible { background: #2f5f9e; z-index: 1; }
+.star:hover, .star:focus-visible { background: var(--card-line); z-index: 1; }
 a.pill { text-decoration: none; }
-a.pill:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+a.pill:hover { color: var(--text); background: rgb(var(--fg) / calc(0.12 * var(--tint))); }
 .map-row .remove svg { fill: none; stroke: currentColor; stroke-width: 2; }
-.map-legend-note a { color: #fff; }
+.map-legend-note a { color: var(--text); }
 @media (max-width: 760px) {
   .map-live .map-panel { bottom: 10px; }
   .map-view button { height: 30px; }

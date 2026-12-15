@@ -11,7 +11,7 @@ import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretc
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 4;
+const TEMPLATE_VERSION = 5;
 const GRID = 0.25;
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -255,7 +255,7 @@ function scoreChart(months, best) {
     const bh = ((h - top - bottom) * m.score) / 100;
     const x = i * bw + 3;
     const y = h - bottom - bh;
-    return `<rect x="${x}" y="${y}" width="${bw - 6}" height="${bh}" rx="4" fill="${BAND_COLORS[band(m.score)]}"${best.includes(i) ? ' stroke="#fff" stroke-width="2"' : ""}/>` +
+    return `<rect x="${x}" y="${y}" width="${bw - 6}" height="${bh}" rx="4" fill="${BAND_COLORS[band(m.score)]}"${best.includes(i) ? ' stroke="currentColor" stroke-width="2"' : ""}/>` +
       `<text x="${x + (bw - 6) / 2}" y="${y - 5}" text-anchor="middle" font-size="10">${m.score}</text>` +
       `<text x="${x + (bw - 6) / 2}" y="${h - 6}" text-anchor="middle" font-size="10">${MONTHS[i][0]}</text>`;
   }).join("");
@@ -349,7 +349,8 @@ function page({ title, description, canonical, ld, body, noindex = false }) {
 ${description ? `<meta name="description" content="${esc(description)}">` : ""}
 ${noindex ? `<meta name="robots" content="noindex">` : ""}
 ${canonical ? `<link rel="canonical" href="${canonical}">` : ""}
-<meta name="theme-color" content="#1d3d6e">
+<meta name="theme-color" content="#f4f5f7">
+<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}</script>
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Fairweather">
 <meta property="og:title" content="${esc(title.replace(/ \| Fairweather$/, ""))}">
@@ -361,7 +362,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=14">
+<link rel="stylesheet" href="/styles.css?v=15">
 <link rel="stylesheet" href="/city.css?v=1">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
@@ -388,6 +389,7 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
         <span>Places</span><span id="placesCount" class="count" hidden></span>
       </button>
     </nav>
+    <button type="button" class="theme-btn" aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></button>
   </header>
   <main>
 ${body}
@@ -429,6 +431,7 @@ ${body}
   </div>
 </aside>
 <script type="module" src="/guide.js?v=2"></script>
+<script src="/theme.js?v=1" defer></script>
 </body>
 </html>`;
 }

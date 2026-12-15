@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fairweather: what the weather is like all year, by zip code</title>
 <meta name="description" content="Average temperature, rain, humidity, wind and clouds through the year for any US zip code, plus a nice weather score.">
-<meta name="theme-color" content="#1d3d6e">
+<meta name="theme-color" content="#f4f5f7">
+<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}</script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fairweather">
 <meta property="og:title" content="Fairweather: what the weather is like all year">
@@ -16,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
 <div class="page">
@@ -41,6 +42,7 @@
         <span>Places</span><span id="placesCount" class="count" hidden></span>
       </button>
     </nav>
+    <button type="button" class="theme-btn" aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></button>
     <div class="units" role="group" aria-label="Units">
       <button type="button" data-units="us" aria-pressed="true">°F</button>
       <button type="button" data-units="metric" aria-pressed="false">°C</button>
@@ -307,5 +309,6 @@
 </dialog>
 
 <script type="module" src="app.js?v=18"></script>
+<script src="theme.js?v=1" defer></script>
 </body>
 </html>
