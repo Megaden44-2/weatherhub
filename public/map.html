@@ -3,25 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>US weather map: nice weather, temperature, rain and snow by month | WeatherHub</title>
+<title>US weather map: nice weather, temperature, rain and snow by month | Fairweather</title>
 <meta name="description" content="Heat map of the United States: nice weather score, highs, lows, rain, snow, humidity, wind, clouds, UV and air quality for every month. Tap anywhere to see that place's year.">
 <meta name="theme-color" content="#1d3d6e">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="WeatherHub">
+<meta property="og:site_name" content="Fairweather">
 <meta property="og:title" content="US weather map, month by month">
 <meta property="og:description" content="Where the weather is nicest, warmest, wettest and snowiest in every month of the year.">
-<link rel="canonical" href="https://weather.megaden.cc/map">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%23ffcf6e'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://fairweather.megaden.cc/map">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=13">
+<link rel="stylesheet" href="styles.css?v=14">
 <link rel="stylesheet" href="map.css?v=6">
 </head>
 <body class="map-page">
 <header class="top map-top">
-  <a class="brand" href="/">WeatherHub</a>
+  <a class="brand" href="/" aria-label="fairweather home"><svg class="brand-ring" viewBox="0 0 32 32" fill="none" stroke-width="5" aria-hidden="true"><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="18.85"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="12.57"/><circle cx="16" cy="16" r="12" stroke="#FFC46B" stroke-dasharray="4.08 71.32" stroke-dashoffset="6.28"/><circle cx="16" cy="16" r="12" stroke="#D9EC72" stroke-dasharray="4.08 71.32" stroke-dashoffset="0.00"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-6.28"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-12.57"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-18.85"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-25.13"/><circle cx="16" cy="16" r="12" stroke="#D9EC72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-31.42"/><circle cx="16" cy="16" r="12" stroke="#FFC46B" stroke-dasharray="4.08 71.32" stroke-dashoffset="-37.70"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-43.98"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-50.27"/></svg><span>fairweather</span></a>
   <form id="search" class="search" autocomplete="off" action="/">
     <label for="zip" class="sr-only">US zip code or city</label>
     <input id="zip" name="zip" type="text" enterkeyhint="search" placeholder="Zip or city" required>

@@ -1,4 +1,4 @@
-// WeatherHub Worker: serves the static site, plus GET /api/climate?zip=98101.
+// Fairweather Worker: serves the static site, plus GET /api/climate?zip=98101.
 // The climate for a zip code comes from 10 years of Open-Meteo history (ERA5), averaged into
 // one year and scored.
 //
@@ -26,11 +26,16 @@ const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const YEARS = 10;
 const CACHE_SECONDS = 30 * 24 * 3600;
 const RECENT_SECONDS = 6 * 3600; // this year so far: refreshed a few times a day
+const HOST = "fairweather.megaden.cc";
+const OLD_HOST = "weather.megaden.cc";
 const GRID = 0.25; // ERA5 resolution in degrees
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // The site was renamed from WeatherHub (weather.megaden.cc) to Fairweather: send the old address,
+    // path and query intact, to the new one so links and search rankings carry over.
+    if (url.hostname === OLD_HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
     const account = await accounts(request, env);
     if (account) return account;
     const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap }[url.pathname];
@@ -229,7 +234,7 @@ async function today(request, url, env, ctx) {
     timezone: "auto",
     forecast_days: "1",
   });
-  const upstream = await fetch(`${FORECAST_URL}?${params}`, { headers: { "User-Agent": "WeatherHub" } });
+  const upstream = await fetch(`${FORECAST_URL}?${params}`, { headers: { "User-Agent": "Fairweather" } });
   if (!upstream.ok) {
     console.error("open-meteo forecast", upstream.status, await upstream.text());
     return json({ error: "Today's forecast isn't available right now." }, 503);
@@ -261,7 +266,7 @@ async function today(request, url, env, ctx) {
 
 // One Open-Meteo archive request. Returns { data } or { error: Response }.
 async function archive(params) {
-  const upstream = await fetch(`${ARCHIVE_URL}?${params}`, { headers: { "User-Agent": "WeatherHub" } });
+  const upstream = await fetch(`${ARCHIVE_URL}?${params}`, { headers: { "User-Agent": "Fairweather" } });
   if (!upstream.ok) {
     console.error("open-meteo", upstream.status, await upstream.text());
     const busy = upstream.status === 429;
@@ -289,7 +294,7 @@ export const cellKey = (lat, lon) => `${snap(lat).toFixed(2)},${snap(lon).toFixe
 // The ground height (m) at a point, from Open-Meteo's 90 m elevation model, or null if it fails.
 async function elevationAt(lat, lon) {
   try {
-    const res = await fetch(`${ELEVATION_URL}?latitude=${lat}&longitude=${lon}`, { headers: { "User-Agent": "WeatherHub" } });
+    const res = await fetch(`${ELEVATION_URL}?latitude=${lat}&longitude=${lon}`, { headers: { "User-Agent": "Fairweather" } });
     if (!res.ok) return null;
     const v = (await res.json()).elevation?.[0];
     return typeof v === "number" && !Number.isNaN(v) ? v : null;

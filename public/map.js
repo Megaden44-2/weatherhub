@@ -1,4 +1,4 @@
-// WeatherHub US map: heat-map layers of a typical month (or the whole year) for the lower 48,
+// Fairweather US map: heat-map layers of a typical month (or the whole year) for the lower 48,
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 

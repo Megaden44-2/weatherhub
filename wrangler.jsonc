@@ -8,7 +8,9 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/weather", "/weather/*", "/sitemap.xml"]
+    // The Worker runs first for every request so the old weather.megaden.cc address can redirect
+    // (worker/index.js); everything that isn't an API route or a guide page falls through to the assets.
+    "run_worker_first": true
   },
   // KV namespace "weatherhub-climate": stores each weather grid cell's averaged year forever,
   // so Open-Meteo is called once per cell.
@@ -24,7 +26,11 @@
   },
   // Hourly: load the next big city onto the leaderboard (worker/board.js) and refresh the live map (worker/livemap.js).
   "triggers": { "crons": ["17 * * * *"] },
-  // Custom domain: Cloudflare creates the DNS record and certificate on deploy.
-  "routes": [{ "pattern": "weather.megaden.cc", "custom_domain": true }],
+  // Custom domains: Cloudflare creates the DNS records and certificates on deploy.
+  // fairweather.megaden.cc is the site; weather.megaden.cc (the old name) only 301-redirects to it.
+  "routes": [
+    { "pattern": "fairweather.megaden.cc", "custom_domain": true },
+    { "pattern": "weather.megaden.cc", "custom_domain": true }
+  ],
   "observability": { "enabled": true }
 }

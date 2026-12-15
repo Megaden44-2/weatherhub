@@ -1,4 +1,4 @@
-# Hosting WeatherHub on Cloudflare (free tier)
+# Hosting Fairweather on Cloudflare (free tier)
 
 One Cloudflare Worker serves the site, the `/api/climate` and `/api/recent` endpoints, and accounts. Cloudflare deploys it
 automatically on every push to `main`, the same way as stackUp. No API keys are needed.
@@ -10,7 +10,7 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
    `Megaden44-2/weatherhub` if asked.
 3. Project name `weatherhub` (it must match `name` in `wrangler.jsonc`). Leave the build command empty,
    keep the deploy command `npx wrangler deploy`, production branch `main`. **Create and deploy**.
-4. `weather.megaden.cc` is set in `wrangler.jsonc` under `routes` with `custom_domain: true`, so
+4. `fairweather.megaden.cc` is set in `wrangler.jsonc` under `routes` with `custom_domain: true`, so
    Cloudflare creates the DNS record and certificate on deploy. If that name already has a DNS record,
    delete it first.
 
@@ -32,7 +32,7 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
 8. City guide pages (`worker/pages.js`): `/weather`, `/weather/<state>/<city>` and `/sitemap.xml` are
    rendered by the Worker from the climate already stored in KV, so crawlers never cause Open-Meteo calls.
    A city gets its page (and a sitemap entry) once the hourly cron has loaded it. After deploying, add
-   `https://weather.megaden.cc/sitemap.xml` in Google Search Console and Bing Webmaster Tools.
+   `https://fairweather.megaden.cc/sitemap.xml` in Google Search Console and Bing Webmaster Tools.
 
 ## Day to day
 

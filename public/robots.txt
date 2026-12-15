@@ -2,4 +2,4 @@ User-agent: *
 Disallow: /api/
 Allow: /
 
-Sitemap: https://weather.megaden.cc/sitemap.xml
+Sitemap: https://fairweather.megaden.cc/sitemap.xml
