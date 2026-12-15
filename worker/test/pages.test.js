@@ -186,6 +186,57 @@ test("comparison URLs have one canonical order, and unloaded cities never trigge
   assert.equal(upstreamCalls.length, 0);
 });
 
+test("ranking pages rank loaded cities from their stored summaries", async () => {
+  const { summarize } = await import("../board.js");
+  await loadSeattle();
+  const seattle = JSON.parse(kv.get([...kv.keys()].find((k) => k.endsWith(":98121"))));
+  const hot = structuredClone(seattle);
+  for (const m of hot.months) { m.hi += 8; m.dew += 6; m.precip /= 4; }
+  boardRows = boardRows.map((r) => ({ ...r, great: r.nice, summary: summarize(r.zip === "92123" ? hot : seattle) }));
+
+  const res = await get("/rankings/least-humid");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.equal(upstreamCalls.length, 0);
+  assert.match(html, /<title>Least Humid US Cities in Summer/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/fairweather.megaden.cc\/rankings\/least-humid">/);
+  assert.match(html, /"@type":"ItemList"/);
+  assert.doesNotMatch(html, /NaN|undefined/);
+  // San Diego's summary is the muggier one, so it ranks last for low humidity.
+  const order = [...html.matchAll(/<th scope="row"><a href="\/weather\/[a-z]{2}\/([a-z-]+)"/g)].map((m) => m[1]);
+  assert.equal(order.at(-1), "san-diego");
+  assert.equal(order.length, 3);
+
+  const driest = await (await get("/rankings/driest")).text();
+  assert.equal([...driest.matchAll(/<th scope="row"><a href="\/weather\/[a-z]{2}\/([a-z-]+)"/g)][0][1], "san-diego");
+
+  const wa = await get("/rankings/wa");
+  assert.equal(wa.status, 200);
+  const waHtml = await wa.text();
+  assert.match(waHtml, /Best Weather Cities in Washington/);
+  assert.match(waHtml, /noindex/, "a state with fewer than 3 cities stays out of the index");
+  assert.equal((await get("/rankings/zz")).status, 404);
+  assert.equal((await get("/rankings/nope")).status, 404);
+
+  const index = await (await get("/rankings")).text();
+  assert.match(index, /href="\/rankings\/most-great-days"/);
+  assert.match(index, /href="\/rankings\/wa"/);
+  const guide = await (await get("/weather/wa/seattle")).text();
+  assert.match(guide, /How Seattle ranks/);
+  const xml = await (await get("/sitemap.xml")).text();
+  assert.match(xml, /\/rankings\/least-windy<\/loc>/);
+  assert.doesNotMatch(xml, /\/rankings\/wa</);
+  assert.equal(upstreamCalls.length, 0);
+});
+
+test("ranking pages wait for summaries instead of failing", async () => {
+  await loadSeattle();
+  const res = await get("/rankings/sunniest");
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /noindex/);
+  assert.doesNotMatch(await (await get("/sitemap.xml")).text(), /rankings/);
+});
+
 test("robots.txt points to the sitemap", async () => {
   const txt = await (await get("/robots.txt")).text();
   assert.match(txt, /Sitemap: https:\/\/fairweather.megaden.cc\/sitemap.xml/);
