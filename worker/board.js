@@ -1,13 +1,14 @@
 // The top 10 leaderboard. Every place lives in the D1 table `board`, one row per weather grid
 // cell (zip codes in the same ~25 km cell have the same weather). Rows come from two sources:
-// - "city": an hourly cron loads public/data/cities.json (the ~300 biggest US cities) one by one,
-//   so the daily Open-Meteo budget stays free for people's own lookups;
+// - "city": a cron every 5 minutes loads public/data/cities.json (the ~300 biggest US cities) one
+//   by one, so each run stays well inside the Worker's CPU limit;
 // - "search": any zip anyone looks up joins too.
 // Each row keeps the standard score and 52 weekly samples of the score inputs, so the page can
 // re-rank everything with personalized weights without asking the server. The `extras` column adds
 // 52 weekly samples of typical air quality (AQI, or null with no monitor nearby) and estimated pollen.
 
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
+import { NOAA_LAST } from "./noaa.js";
 import { cToF, kmhToMph } from "../public/score.js";
 import { estimatePollen } from "../public/pollen.js";
 import { EXTRAS_VERSION, loadAir, nearestAir } from "./air.js";
@@ -63,8 +64,8 @@ export async function backfillExtras(env, limit = 20) {
   ).bind(`%,${EXTRAS_VERSION}]`, ...SHOWN_VERSIONS, limit).all();
   const updates = [];
   for (const r of results) {
-    // Current results are stored per zip; older versions per grid cell.
-    const kvKey = r.version === VERSION ? `v${VERSION}:${r.last_year}:${r.cell}:${r.zip}` : `v${r.version}:${r.last_year}:${r.cell}`;
+    // Results are stored per zip (since version 1.3).
+    const kvKey = `v${r.version}:${r.last_year}:${r.cell}:${r.zip}`;
     const cell = await env.CLIMATE.get(kvKey, "json");
     if (!cell) continue;
     updates.push(env.DB.prepare("UPDATE board SET extras = ?, great = ?, summary = ? WHERE cell = ?")
@@ -129,8 +130,8 @@ export async function recordPlace(env, place, got) {
     .run();
 }
 
-// Cron: load cities until one needs a fresh Open-Meteo lookup (about 260 calls), then stop.
-// Cities whose cell is already stored in KV cost nothing, so several can go in one run.
+// Cron: load cities until one has to be built from the NOAA files (~10 ms of CPU), then stop.
+// Cities already stored in KV (someone looked them up) cost almost nothing, so several can go in one run.
 export async function seedNext(env, ctx, getCell) {
   if (!env.DB) return;
   await init(env.DB);
@@ -138,7 +139,7 @@ export async function seedNext(env, ctx, getCell) {
   if (filled) console.log("added air and pollen to", filled, "places");
   const res = await env.ASSETS.fetch(new Request("https://assets.local/data/cities.json"));
   const cities = await res.json();
-  const lastYear = new Date().getUTCFullYear() - 1;
+  const lastYear = NOAA_LAST;
   const done = new Set(
     (await env.DB.prepare("SELECT zip FROM board WHERE source = 'city' AND version = ? AND last_year = ?").bind(VERSION, lastYear).all())
       .results.map((r) => r.zip)
@@ -168,7 +169,7 @@ export async function leaderboard(request, url, env, ctx) {
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   await init(env.DB);
-  const lastYear = new Date().getUTCFullYear() - 1;
+  const lastYear = NOAA_LAST;
   const { results } = await env.DB.prepare(
     `SELECT zip, city, state, source, avg, peak, nice, great, poor, inputs, extras FROM board
       WHERE version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year = ? ORDER BY avg DESC`

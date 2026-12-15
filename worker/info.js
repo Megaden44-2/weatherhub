@@ -19,7 +19,7 @@ export const INFO_PAGES = {
   <h2 class="label">What it shows</h2>
   <p>Look up any US zip code or city to see its average year: temperature, feels-like temperature, rain and snow, humidity, wind, clouds, UV, air quality and pollen. A nice weather score rates every day of the year from 0 to 100, and you can change how much each part counts. The <a href="/map">weather map</a> compares the whole country, and the <a href="/weather">city guides</a> show the best time to visit the biggest US cities.</p>
   <h2 class="label">Where the numbers come from</h2>
-  <p>Daily weather history comes from <a href="https://open-meteo.com/">Open-Meteo</a> (ERA5 reanalysis, CC BY 4.0), averaged over the last 10 years. Rain and snow are matched to NOAA's 1991-2020 station normals, temperatures are adjusted for each zip code's elevation, air quality is EPA's measured daily AQI, and zip code locations come from the US Census Bureau. Pollen is an estimate from each place's weather, since there is no free US pollen history.</p>
+  <p>Daily weather history (2016 to 2025) comes from the nearest <a href="https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database">NOAA</a> airport weather stations, with temperatures adjusted to each zip code's own NOAA nClimGrid normals. Cloud cover comes from ERA5 reanalysis (contains modified Copernicus Climate Change Service information), since airport sensors only see low clouds. Rain and snow are matched to NOAA's 1991-2020 station normals, air quality is EPA's measured daily AQI, and zip code locations come from the US Census Bureau. Forecasts and this year so far come from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Pollen is an estimate from each place's weather, since there is no free US pollen history.</p>
   <h2 class="label">Who runs it</h2>
   <p>Fairweather is an independent project${ads ? ", supported by ads. Signed-in visitors can remove the ads with a subscription" : ""}. It isn't affiliated with any weather service or government agency.</p>
   <h2 class="label">Contact</h2>
@@ -55,7 +55,7 @@ export const INFO_PAGES = {
   <p>Fairweather doesn't show ads yet. If that changes, this policy will be updated first to explain the ad provider's cookies and your choices.</p>`}
 
   <h2 class="label">Who else handles your data</h2>
-  <p>Cloudflare hosts the site and its database. Weather lookups go to Open-Meteo with only the location's coordinates, never anything about you. Fonts load from Google Fonts and map tiles from OpenFreeMap, which see your IP address like any website you load files from.${ads ? " Google serves the ads as described above. If you buy an ad-free subscription, Stripe handles the payment; we never see your card number, only whether your subscription is active." : ""}</p>
+  <p>Cloudflare hosts the site and its database. Forecast lookups go to Open-Meteo with only the location's coordinates, never anything about you. Fonts load from Google Fonts and map tiles from OpenFreeMap, which see your IP address like any website you load files from.${ads ? " Google serves the ads as described above. If you buy an ad-free subscription, Stripe handles the payment; we never see your card number, only whether your subscription is active." : ""}</p>
 
   <h2 class="label">Your choices</h2>
   <ul>
@@ -86,7 +86,7 @@ export const INFO_PAGES = {
   <h2 class="label">Your account</h2>
   <p>Keep your password to yourself. You're responsible for what happens under your account. We may remove accounts that abuse the site.</p>
   <h2 class="label">Fair use</h2>
-  <p>Please don't scrape the site in bulk, overload it, or try to get around its limits. The weather data comes from <a href="https://open-meteo.com/">Open-Meteo</a> under CC BY 4.0 and from US government sources; if you want the raw data, get it from them.</p>
+  <p>Please don't scrape the site in bulk, overload it, or try to get around its limits. The weather data comes from US government sources (NOAA, EPA), ERA5 (Copernicus) and, for forecasts, <a href="https://open-meteo.com/">Open-Meteo</a> under CC BY 4.0; if you want the raw data, get it from them.</p>
   <h2 class="label">No warranty</h2>
   <p>The site is provided as is, without warranties of any kind. To the extent the law allows, we aren't liable for any loss from using it or relying on it.</p>
   <h2 class="label">Changes</h2>

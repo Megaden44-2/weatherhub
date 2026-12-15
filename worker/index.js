@@ -1,13 +1,10 @@
 // Fairweather Worker: serves the static site, plus GET /api/climate?zip=98101.
-// The climate for a zip code comes from 10 years of Open-Meteo history (ERA5), averaged into
-// one year and scored.
-//
-// Open-Meteo bills long requests as many calls (about 1 call per 2 weeks of data, so ~260 per
-// lookup), and its free tier allows 600 a minute and 10,000 a day. So the raw history is stored per
-// ERA5 grid cell (0.25°, about 25 km): every zip in the same cell shares one lookup. ERA5's rain is
-// then scaled per zip to NOAA's gauge-based normals (public/data/precip/), and the zip's averaged
-// year is stored too. With the optional CLIMATE KV namespace bound, a cell is fetched once a year;
-// without it, the edge cache keeps each zip's answer for 30 days at each Cloudflare location.
+// The climate for a zip code comes from 10 years (2016-2025) of free NOAA data: daily records from
+// the nearest airport stations, shifted to the zip's own temperature normals, with ERA5 cloud cover
+// (worker/noaa.js, files built by scripts/build-noaa.py). Rain and snow are then matched to NOAA's
+// gauge normals (public/data/precip/), averaged into one year and scored. The zip's averaged year
+// is kept in the optional CLIMATE KV namespace and in the edge cache. Nothing here calls Open-Meteo;
+// it's still used for this year so far (/api/recent) and the live views until those move too.
 
 import { accounts } from "./accounts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
@@ -22,8 +19,8 @@ import { cronLiveMap, liveMap } from "./livemap.js";
 import { ads, withAdsMeta } from "./ads.js";
 import { billing } from "./billing.js";
 import { omUrl, useOpenMeteoKey } from "./openmeteo.js";
+import { NOAA_FIRST, NOAA_LAST, noaaDaily } from "./noaa.js";
 
-const YEARS = 10;
 const CACHE_SECONDS = 30 * 24 * 3600;
 const RECENT_SECONDS = 6 * 3600; // this year so far: refreshed a few times a day
 const HOST = "fairweather.megaden.cc";
@@ -62,11 +59,14 @@ export default {
     return withAdsMeta(await env.ASSETS.fetch(request), env);
   },
 
-  // Hourly cron (wrangler.jsonc): loads the next big city onto the leaderboard, and refreshes the live map.
+  // Cron every 5 minutes (wrangler.jsonc): loads the next big city onto the leaderboard. Once an
+  // hour (the run at :15) it also refreshes the live map, which calls Open-Meteo.
   async scheduled(event, env, ctx) {
     useOpenMeteoKey(env);
     ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
-    ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
+    if (new Date(event.scheduledTime).getUTCMinutes() === 15) {
+      ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
+    }
   },
 };
 
@@ -89,52 +89,32 @@ async function climate(request, url, env, ctx) {
   return respond(cacheKey, ctx, zip, { city, state, lat, lon }, await withExtras(env, got.cell, lat, lon));
 }
 
-// The averaged year for a zip: ERA5 history for the 0.25° grid cell around it, with rain scaled to
-// the zip's NOAA normals. The cell's raw history and the zip's result are both kept in KV, so a
-// cell costs one Open-Meteo lookup a year however many zips share it.
-// Returns { cell, key, lastYear, fresh } (fresh: Open-Meteo was called) or { error: Response }.
+// The averaged year for a zip, built from NOAA data (worker/noaa.js) with rain and snow matched to
+// the zip's NOAA normals. Kept in KV per zip. Returns { cell, key, lastYear, fresh } (fresh: built
+// now rather than read from KV) or { error: Response }.
 export async function getCell(env, ctx, { zip, lat, lon }) {
-  const lastYear = new Date().getUTCFullYear() - 1;
+  const lastYear = NOAA_LAST;
   const key = cellKey(lat, lon);
   const kvKey = `v${SCORE_VERSION}.${DATA_VERSION}:${lastYear}:${key}:${zip}`;
   const stored = env.CLIMATE ? await env.CLIMATE.get(kvKey, "json") : null;
   if (stored) return { cell: stored, key, lastYear, fresh: false };
 
-  const rawKey = `raw:${lastYear}:${key}`;
-  let raw = env.CLIMATE ? await env.CLIMATE.get(rawKey, "json") : null;
-  const fresh = !raw;
-  if (!raw) {
-    const upstream = await archive(new URLSearchParams({
-      latitude: String(snap(lat)),
-      longitude: String(snap(lon)),
-      start_date: `${lastYear - YEARS + 1}-01-01`,
-      end_date: `${lastYear}-12-31`,
-      daily: DAILY_VARS.join(","),
-      models: "era5",
-      timezone: "auto",
-    }));
-    if (upstream.error) return { error: upstream.error };
-    raw = { elevation: upstream.data.elevation, daily: upstream.data.daily };
-    if (env.CLIMATE) await env.CLIMATE.put(rawKey, JSON.stringify(raw));
-  }
+  const built = await noaaDaily(zip, lat, (path) => asset(env, path), (path) => assetBytes(env, path));
+  if (!built) return { error: json({ error: `There's no weather station near zip code ${zip} yet. Try a nearby zip.` }, 404) };
   const [normals, wetTargets] = (await lookupPrecip(zip, env)) || [];
-  const zipElevation = await elevationAt(lat, lon);
-  const factors = precipFactors(raw.daily, normals);
-  const snow = snowFactors(raw.daily, snowTargets(await asset(env, "/data/snow.json"), lat, lon, zipElevation), factors);
-  const scaled = adjustForElevation(applyPrecipFactors(raw.daily, factors, snow), raw.elevation, zipElevation);
+  const factors = precipFactors(built.daily, normals);
+  const snow = snowFactors(built.daily, snowTargets(await asset(env, "/data/snow.json"), lat, lon, built.elevation), factors);
+  const scaled = applyPrecipFactors(built.daily, factors, snow);
   const wetMm = wetCutoffs(scaled, wetTargets);
-  const elevation = zipElevation ?? raw.elevation;
   const cell = {
-    elevation,
-    gridElevation: raw.elevation,
-    years: [lastYear - YEARS + 1, lastYear],
-    precipFactors: factors,
-    snowFactors: snow,
-    wetMm,
-    ...buildClimate(withWetCutoffs(scaled, wetMm), snap(lat), elevation),
+    elevation: built.elevation,
+    years: [NOAA_FIRST, NOAA_LAST],
+    source: "noaa",
+    stations: built.stations,
+    ...buildClimate(withWetCutoffs(scaled, wetMm), snap(lat), built.elevation),
   };
   if (env.CLIMATE) await env.CLIMATE.put(kvKey, JSON.stringify(cell));
-  return { cell, key, lastYear, fresh };
+  return { cell, key, lastYear, fresh: true };
 }
 
 // GET /api/recent?zip=98101: this calendar year so far, to lay over the averages.
@@ -151,7 +131,6 @@ async function recent(request, url, env, ctx) {
   const cellLat = snap(place[0]);
   const cellLon = snap(place[1]);
   const year = Number(today.slice(0, 4));
-  const lastYear = year - 1;
   const key = cellKey(place[0], place[1]);
   // This year's raw days are kept per cell for the day; the rain correction is per zip, using the
   // factors stored with the zip's averaged year (the page loads that first).
@@ -177,7 +156,10 @@ async function recent(request, url, env, ctx) {
       raw = { elevation: upstream.data.elevation, daily: upstream.data.daily };
       if (env.CLIMATE) ctx.waitUntil(env.CLIMATE.put(kvKey, JSON.stringify(raw), { expirationTtl: 2 * 86400 }));
     }
-    const averaged = env.CLIMATE ? await env.CLIMATE.get(`v${SCORE_VERSION}.${DATA_VERSION}:${lastYear}:${key}:${zip}`, "json") : null;
+    // The zip's averaged year gives the elevation to shift to. Its rain factors (older ERA5-based
+    // years only) scale ERA5's rain; years built from NOAA have none, so this year's rain stays as
+    // ERA5 has it until this view moves to NOAA data too.
+    const averaged = env.CLIMATE ? await env.CLIMATE.get(`v${SCORE_VERSION}.${DATA_VERSION}:${NOAA_LAST}:${key}:${zip}`, "json") : null;
     const factors = averaged?.precipFactors || null;
     const wetMm = averaged?.wetMm || null;
     const daily = adjustForElevation(applyPrecipFactors(raw.daily, factors, averaged?.snowFactors || null), raw.elevation, averaged?.elevation);
@@ -287,7 +269,7 @@ async function archive(params) {
 }
 
 function respond(cacheKey, ctx, zip, place, cell) {
-  const { elevation, gridElevation: _g, precipFactors: _f, snowFactors: _s, wetMm: _w, ...climate } = cell;
+  const { elevation, gridElevation: _g, precipFactors: _f, snowFactors: _s, wetMm: _w, stations: _st, ...climate } = cell;
   const body = { zip, place: { ...place, elevation }, ...climate };
   const response = json(body, 200, { "Cache-Control": `public, max-age=${CACHE_SECONDS}` });
   ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
@@ -297,21 +279,14 @@ function respond(cacheKey, ctx, zip, place, cell) {
 const snap = (deg) => Math.round(deg / GRID) * GRID;
 export const cellKey = (lat, lon) => `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
 
-// The ground height (m) at a point, from Open-Meteo's 90 m elevation model, or null if it fails.
-async function elevationAt(lat, lon) {
-  try {
-    const res = await fetch(omUrl("api", "/v1/elevation", { latitude: String(lat), longitude: String(lon) }), { headers: { "User-Agent": "Fairweather" } });
-    if (!res.ok) return null;
-    const v = (await res.json()).elevation?.[0];
-    return typeof v === "number" && !Number.isNaN(v) ? v : null;
-  } catch {
-    return null;
-  }
-}
-
 async function asset(env, path) {
   const res = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
   return res.ok ? res.json() : null;
+}
+
+async function assetBytes(env, path) {
+  const res = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
+  return res.ok ? res.arrayBuffer() : null;
 }
 
 // NOAA's normals for a zip: [12 monthly precipitation totals in mm, 12 monthly counts of days

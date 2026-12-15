@@ -11,30 +11,31 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   (both kept in the browser's localStorage, ranked by year-round average score).
 - `worker/index.js` is a Cloudflare Worker. It serves `public/` and answers `GET /api/climate?zip=98101`:
   1. Looks up the zip's coordinates and city in `public/data/zips/<first 3 digits>.json`.
-  2. Fetches the last 10 full years of daily weather from the
-     [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api), ERA5 model only.
-  3. Scales ERA5's daily rain and snow, month by month, so each month's average matches NOAA's
-     1991-2020 gauge-based normals for the zip (`public/data/precip/`, see below). ERA5 averages
-     rain over a ~25 km cell, which can double it near mountains and water (Port Ludlow, WA: 58 in
-     a year in ERA5, 30 in at the gauges). ERA5 also has 30 to 60% too many light-rain days, so
-     the wet-day cutoff is raised per month until wet days are as common as 1 mm days at nearby gauges.
-     Snow is matched to NOAA stations near the zip and within 200 m of its height, or else
-     converted at 10:1 instead of Open-Meteo's 7:1 (which reads ~30% low in snowy cities).
-     Temperatures and dew point are shifted from the grid point's height to the zip's (from
-     Open-Meteo's elevation API) by the standard lapse rate.
+  2. Rebuilds 10 years (2016-2025) of daily weather for the zip from free data in
+     `public/data/noaa/` (`worker/noaa.js`, files built by `scripts/build-noaa.py`): the daily records
+     of the up to 3 nearest NOAA airport stations (hourly Integrated Surface Database), weighted by
+     1 / distance², with temperatures shifted month by month to the zip's own NOAA nClimGrid
+     normals (5 km grid; Alaska, Hawaii and Puerto Rico use the lapse rate), dew point shifted
+     2 °C per km of height, wind x0.86 (the level the site showed with ERA5), rain from the nearest
+     station that reports it, and cloud cover from ERA5 (NSF NCAR's copy on AWS), since airport
+     ceilometers only see clouds below 12,000 ft.
+  3. Scales the daily rain and snow, month by month, so each month's average matches NOAA's
+     1991-2020 gauge-based normals for the zip (`public/data/precip/`, see below), and raises the
+     wet-day cutoff per month until wet days are as common as 1 mm days at nearby gauges. Snow is
+     matched to NOAA stations near the zip and within 200 m of its height.
   4. Averages each day of the year, smooths over 31 days, and scores it (`worker/climate.js`).
      Month tables use each month's own days, before smoothing.
-  5. Stores the raw history per ERA5 grid cell (0.25°, about 25 km) and each zip's result in the
-     optional `CLIMATE` KV namespace, and caches each zip's answer at Cloudflare's edge for 30 days.
+  5. Stores each zip's result in the optional `CLIMATE` KV namespace, and caches each zip's answer
+     at Cloudflare's edge for 30 days.
   6. Also counts actual days in each score band (great and poor days a year), totals snowfall, and
-     estimates the daily peak UV index from sun angle and measured sunshine (the history has no UV).
+     estimates the daily peak UV index from sun angle and cloud cover (the history has no UV).
   6. Adds air quality and pollen when answering (`worker/air.js`), so they cost no Open-Meteo calls
      and aren't part of the stored cell: EPA's typical daily AQI by month, blended from the 3 nearest
      monitoring stations within 250 km (weighted by 1 / distance squared, `public/data/air.json`), and pollen estimated from the cell's average
      weather (`public/pollen.js`: tree, grass and ragweed seasons timed to Lo et al. 2019).
 - `GET /api/leaderboard` lists every place on the top 10 leaderboard (D1 table `board`, one row per
   grid cell) with its standard score and 52 weekly samples of the score inputs, so the page can
-  re-rank with personalized weights. An hourly cron (`worker/board.js`) adds the next of the ~300
+  re-rank with personalized weights. A cron every 5 minutes (`worker/board.js`) adds the next of the ~300
   biggest US cities in `public/data/cities.json` (built by `scripts/build-cities.py` from Census
   data), and any zip anyone looks up joins too.
 - Accounts work like stackUp's (`worker/accounts.js`): email and password, saved places and score
@@ -63,15 +64,21 @@ and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results 
 
 ## Data and licensing
 
-- Weather: Open-Meteo, [CC BY 4.0](https://open-meteo.com/en/licence). The free API is for
-  non-commercial use only: no ads or subscriptions on this site without a paid Open-Meteo plan.
-  Free limits are 600 calls a minute and 10,000 a day, and a 10-year request counts as about 260 calls.
-  That means roughly 38 never-seen grid cells a day, which is why results are stored per cell in KV.
+- Weather history: NOAA's [Integrated Surface Database](https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database)
+  (hourly airport records, 2016-2025) and [nClimGrid](https://www.ncei.noaa.gov/products/land-based-station/nclimgrid-monthly)
+  monthly temperatures, both public domain. Cloud cover: ERA5 from NSF NCAR's copy on AWS
+  (`s3://nsf-ncar-era5`), under the Copernicus licence, which allows commercial use with the credit
+  "Contains modified Copernicus Climate Change Service information". Zip elevations: Terrarium tiles
+  on AWS (`s3://elevation-tiles-prod`). Rebuild with `npm run noaa -- stations DIR`, `clouds DIR` and
+  `data DIR` (about 90 minutes, ~6 GB of downloads; see the top of `scripts/build-noaa.py`). About 20
+  zips (Guam, American Samoa) have no station or cloud data and say so.
+- Forecasts, this year so far and the live map: Open-Meteo, [CC BY 4.0](https://open-meteo.com/en/licence).
+  The free API is for non-commercial use only; these move to the National Weather Service next.
 - Precipitation normals: NOAA nClimGrid (5 km grid from rain gauges, lower 48), averaged over
   1991-2020, and NOAA's 1991-2020 station normals for Alaska, Hawaii and Puerto Rico (nearest
   station within 30 km). Wet days per month come from the station normals' day counts (up to 3
   gauges within 50 km). Public domain. Rebuild with `npm run precip` (downloads ~1.8 GB; needs
-  `pip install numpy netCDF4`). About 135 remote zips have no data nearby and keep ERA5's rain.
+  `pip install numpy netCDF4`). About 135 remote zips have no data nearby and keep the station's own rain.
 - Zip codes: US Census Bureau 2024 ZCTA Gazetteer and 2020 ZCTA relationship files (public domain).
   Rebuild with `npm run zips`. PO-box-only zips aren't in the Census data, so they return "not found".
 - City search: every Census place (cities, towns and CDPs, 2024 Gazetteer) with its ACS 2019-2023

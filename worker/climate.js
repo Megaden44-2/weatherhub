@@ -1,4 +1,5 @@
-// Turns 10 years of daily Open-Meteo history into an average year, and scores how nice each day is.
+// Turns 10 years of daily weather (Open-Meteo-shaped; see worker/noaa.js) into an average year, and
+// scores how nice each day is.
 // Pure functions only, so they run the same in the Worker and in tests.
 
 import { SCORE_VERSION, cToF, kmhToMph, niceScore, band, bestStretch } from "../public/score.js";
@@ -8,10 +9,11 @@ export { SCORE_VERSION, bestStretch };
 // Bump when the shape of stored results changes, so cached cells are rebuilt.
 // 3: rain, rainy days and snow matched to NOAA normals (precipFactors, wetCutoffs, snowFactors),
 //    temperatures shifted to the zip's elevation (adjustForElevation).
-export const DATA_VERSION = 3;
-// Stored results the leaderboard and city pages may still show while the hourly cron reloads
-// cities with the current version (about 300 cities at 24 a day). Drop the old one once done.
-export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, `${SCORE_VERSION}.2`];
+// 4: built from NOAA station data instead of ERA5 via Open-Meteo (worker/noaa.js).
+export const DATA_VERSION = 4;
+// Stored results the leaderboard and city pages may still show while the cron reloads cities with
+// the current version (about 300 cities at 12 an hour). Both are stored per zip. Drop 1.3 once done.
+export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, `${SCORE_VERSION}.3`];
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);

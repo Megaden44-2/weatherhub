@@ -1,11 +1,12 @@
 // Server-rendered city pages for search engines: /weather (all cities), /weather/tx/austin
 // ("Best time to visit Austin, TX" and Austin's weather by month), and /sitemap.xml.
 //
-// Pages only use climate data already stored in KV by the leaderboard's hourly cron (worker/board.js),
-// so a crawler can never trigger an Open-Meteo lookup. A city shows up here (and in the sitemap) once
+// Pages only use climate data already stored in KV by the leaderboard's cron (worker/board.js),
+// so a crawler can never trigger a climate build. A city shows up here (and in the sitemap) once
 // the cron has loaded it; until then its page is a 404 that points to the interactive app.
 
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
+import { NOAA_LAST } from "./noaa.js";
 import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.js";
 import { MONTH_SLUGS, cityRanks, cityRanksCard, monthPage, monthPaths, rankingPage, rankingPaths, rankingsIndex, statePage } from "./rankings.js";
 import { INFO_PAGES } from "./info.js";
@@ -101,19 +102,14 @@ export async function asset(env, path) {
   return res.ok ? res.json() : null;
 }
 
-// The stored average year for a city's zip, from KV only. Falls back to last year's data around
-// New Year, while the cron reloads cities with the year that just ended, and to the previous data
-// version (per grid cell, before the rain correction) until the cron has reloaded the city.
+// The stored average year for a city's zip, from KV only. Falls back to the previous data version
+// (ERA5 from Open-Meteo) until the cron has reloaded the city with NOAA data.
 export async function storedCell(env, zip, lat, lon) {
   if (!env.CLIMATE) return null;
   const key = `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
-  const lastYear = new Date().getUTCFullYear() - 1;
-  for (const y of [lastYear, lastYear - 1]) {
-    for (const v of SHOWN_VERSIONS) {
-      const kvKey = v === VERSION ? `v${v}:${y}:${key}:${zip}` : `v${v}:${y}:${key}`;
-      const cell = await env.CLIMATE.get(kvKey, "json");
-      if (cell) return cell;
-    }
+  for (const v of SHOWN_VERSIONS) {
+    const cell = await env.CLIMATE.get(`v${v}:${NOAA_LAST}:${key}:${zip}`, "json");
+    if (cell) return cell;
   }
   return null;
 }
@@ -123,11 +119,10 @@ export async function storedCell(env, zip, lat, lon) {
 // is parsed, or null until the cron has filled it in.
 export async function loadedCities(env) {
   if (!env.DB) return [];
-  const lastYear = new Date().getUTCFullYear() - 1;
   const query = (cols) => env.DB.prepare(
     `SELECT ${cols} FROM board
-      WHERE source = 'city' AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year >= ? ORDER BY avg DESC`
-  ).bind(...SHOWN_VERSIONS, lastYear - 1).all();
+      WHERE source = 'city' AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year = ? ORDER BY avg DESC`
+  ).bind(...SHOWN_VERSIONS, NOAA_LAST).all();
   const base = "zip, city, state, avg, nice, great, poor, updated";
   let results;
   try {
@@ -470,8 +465,8 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
 ${body}
   </main>
   <footer class="foot">
-    <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals, and temperatures adjusted for elevation.</p>
-    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="/rankings">Rankings</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
+    <p>Averages of 10 years of daily records from the nearest NOAA airport weather stations, with temperatures adjusted to the zip code's own NOAA normals, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals. Cloud cover from ERA5.</p>
+    <p>Weather history from NOAA · Cloud cover: contains modified Copernicus Climate Change Service information (ERA5) · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="/rankings">Rankings</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
     <p class="foot-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>

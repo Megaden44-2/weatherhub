@@ -121,13 +121,15 @@ test("leaderboard rows from before this change get air, pollen and great days fi
         args: [],
         bind: (...a) => ((stmt.args = a), stmt),
         run: async () => ({}),
-        all: async () => ({ results: sql.startsWith("SELECT cell") ? [{ cell: "41.75,-87.75", last_year: 2025 }, { cell: "1.00,1.00", last_year: 2025 }] : [] }),
+        all: async () => ({ results: sql.startsWith("SELECT cell")
+          ? [{ cell: "41.75,-87.75", zip: "60608", version: "1.4", last_year: 2025 }, { cell: "1.00,1.00", zip: "00001", version: "1.4", last_year: 2025 }]
+          : [] }),
       };
       return stmt;
     },
     batch: async (stmts) => updates.push(...stmts),
   };
-  const CLIMATE = { get: async (key) => (key.endsWith("41.75,-87.75") ? { days: chicago, counts: { year: { great: 93 } } } : null) };
+  const CLIMATE = { get: async (key) => (key === "v1.4:2025:41.75,-87.75:60608" ? { days: chicago, counts: { year: { great: 93 } } } : null) };
   const n = await backfillExtras({ DB, CLIMATE, ASSETS });
   assert.equal(n, 1, "only the row whose cell is stored");
   const [aqi, pollen, version] = JSON.parse(updates[0].args[0]);
