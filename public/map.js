@@ -3,7 +3,7 @@
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
 import { band, isDefaultPrefs, makeScorer } from "./score.js";
-import { attachSearch } from "./search.js?v=1";
+import { attachSearch } from "./search.js?v=2";
 import { loadSaved, setupPlaces } from "./map-places.js?v=2";
 
 const maplibregl = window.maplibregl;

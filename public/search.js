@@ -111,6 +111,17 @@ export function attachSearch(form, input, { onPick }) {
   input.setAttribute("aria-expanded", "false");
   input.autocomplete = "off";
   input.spellcheck = false;
+  // Clicking into the box selects what's there (usually the current zip), so typing replaces it.
+  // The mouseup right after focusing would clear that selection, so skip it once.
+  let justFocused = false;
+  input.addEventListener("focus", () => {
+    input.select();
+    justFocused = true;
+  });
+  input.addEventListener("mouseup", (e) => {
+    if (justFocused) e.preventDefault();
+    justFocused = false;
+  });
 
   let items = [];
   let active = -1;
@@ -185,7 +196,10 @@ export function attachSearch(form, input, { onPick }) {
       close();
     }
   });
-  input.addEventListener("blur", close);
+  input.addEventListener("blur", () => {
+    justFocused = false;
+    close();
+  });
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();

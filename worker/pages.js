@@ -11,7 +11,7 @@ import { MONTHS, band, bestMonths, cityPath, slug, listMonths, monthFeel, stretc
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 5;
+const TEMPLATE_VERSION = 6;
 const GRID = 0.25;
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -430,7 +430,7 @@ ${body}
     <p id="savedEmpty" class="note">No saved places yet. Look up a place and tap Save to add it here.</p>
   </div>
 </aside>
-<script type="module" src="/guide.js?v=2"></script>
+<script type="module" src="/guide.js?v=3"></script>
 <script src="/theme.js?v=1" defer></script>
 </body>
 </html>`;
