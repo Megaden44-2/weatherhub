@@ -135,5 +135,6 @@ test("leaderboard rows from before this change get air, pollen and great days fi
   assert.equal(aqi.length, 52);
   assert.equal(pollen.length, 52);
   assert.equal(updates[0].args[1], 93, "great days a year");
-  assert.equal(updates[0].args[2], "41.75,-87.75");
+  assert.equal(updates[0].args[2], null, "no month summary from a cell without months");
+  assert.equal(updates[0].args[3], "41.75,-87.75");
 });
