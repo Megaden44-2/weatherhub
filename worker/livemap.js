@@ -1,47 +1,86 @@
-// Live weather for the map: current conditions at the biggest US cities, refreshed hourly by the
-// cron (and on demand when the stored copy is stale), kept in KV so the whole site shares one copy.
-//
-// Open-Meteo counts each location as a call: 150 cities hourly is 3,600 forecast calls a day, and
-// air quality every 3 hours adds 1,200, well inside the free 10,000 a day alongside the rest.
+// Live weather for the map: current conditions at the biggest US cities, from the latest reports
+// of each city's nearest airport weather station (aviationweather.gov's METAR API, NOAA, free, no
+// key: one call for all the cities). Refreshed hourly by the cron (and on demand when the stored
+// copy is stale), kept in KV so the whole site shares one copy. Air quality comes from AirNow
+// when a key is set (worker/airnow.js), every 3 hours.
 
-import { fetchLive } from "./live.js";
+import { aqiAtPoints } from "./airnow.js";
+import { feelsLike, layersCloud, metarCode, sunAltitude, uvAt } from "./nws.js";
 
 export const LIVE_MAP_CITIES = 150;
-const KV_KEY = "live-map:v1";
+const KV_KEY = "live-map:v2";
 const STALE_MS = 70 * 60 * 1000; // the cron refreshes hourly; refresh on demand past this
 const AIR_EVERY_MS = 3 * 3600 * 1000;
 const EDGE_SECONDS = 300;
+const METAR_API = "https://aviationweather.gov/api/data/metar";
+const HEADERS = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)" };
+const KNOT_KMH = 1.852;
+const MAX_AGE_S = 3 * 3600; // older reports are skipped (a station that's gone quiet)
 
 async function asset(env, path) {
   const res = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
   return res.ok ? res.json() : null;
 }
 
-// The cities, with their zip's location: [{ zip, city, state, lat, lon }]. One prebuilt file
-// (scripts/build-cities.py), since reading a zip shard per city overran the subrequest limit.
+// The cities, with their zip's location and nearest stations: [{ zip, city, state, lat, lon, icao }].
+// One prebuilt file (scripts/build-cities.py, scripts/add-metar-stations.py), since reading a zip
+// shard per city overran the subrequest limit.
 async function cityPoints(env) {
   const rows = ((await asset(env, "/data/live-cities.json")) || []).slice(0, LIVE_MAP_CITIES);
-  return rows.map(([zip, city, state, lat, lon]) => ({ zip, city, state, lat, lon }));
+  return rows.map(([zip, city, state, lat, lon, icao]) => ({ zip, city, state, lat, lon, icao: icao || [] }));
+}
+
+// One METAR report -> the map's fields (metric), or null if it has no temperature.
+export function fromMetar(m, p, now = Date.now()) {
+  if (m?.temp == null || now / 1000 - m.obsTime > MAX_AGE_S) return null;
+  const wind = typeof m.wspd === "number" ? m.wspd * KNOT_KMH : null;
+  let cloud = layersCloud(m.clouds);
+  if (cloud == null && /^(CLR|SKC|CAVOK|NSC|NCD)$/.test(m.cover || "")) cloud = 0;
+  const code = m.wxString || cloud != null ? metarCode(m.wxString, cloud) : null;
+  const r = (v) => (v == null ? null : Math.round(v * 10) / 10);
+  return {
+    temp: r(m.temp),
+    feels: r(feelsLike(m.temp, m.dewp, wind)),
+    dew: r(m.dewp),
+    wind: r(wind),
+    cloud,
+    precip: r(typeof m.precip === "number" ? m.precip * 25.4 : 0),
+    code,
+    isDay: sunAltitude(now, p.lat, p.lon) > 0 ? 1 : 0,
+    uv: uvAt(now, p.lat, p.lon, 0, cloud),
+  };
 }
 
 // Fetches fresh conditions and stores them. Keeps the last air quality when it isn't due.
 export async function refreshLiveMap(env, prev = null) {
   const points = await cityPoints(env);
   const airDue = !prev?.airTime || Date.now() - Date.parse(prev.airTime) >= AIR_EVERY_MS;
-  const got = await fetchLive(points, { detail: "current", air: airDue });
-  if (!got.data) return prev ? { ...prev, stale: true } : null;
+  const ids = [...new Set(points.flatMap((p) => p.icao))];
+  const [wx, air] = await Promise.all([
+    fetch(`${METAR_API}?format=json&ids=${ids.join(",")}`, { headers: HEADERS }).catch(() => null),
+    airDue ? aqiAtPoints(points, env) : null,
+  ]);
+  if (!wx?.ok) {
+    console.error("metar", wx?.status);
+    return prev ? { ...prev, stale: true } : null;
+  }
+  const reports = new Map();
+  for (const m of await wx.json()) {
+    const old = reports.get(m.icaoId);
+    if (!old || m.obsTime > old.obsTime) reports.set(m.icaoId, m); // newest report per station
+  }
   const oldAqi = new Map((prev?.points || []).map((p) => [p.zip, p.aqi]));
   const now = new Date().toISOString();
   const body = {
     time: now,
-    airTime: airDue ? now : prev.airTime,
-    points: points.map((p, i) => {
-      const c = got.data[i].current;
+    airTime: air ? now : prev?.airTime ?? null,
+    points: points.map(({ icao, ...p }, i) => {
+      let w = null;
+      for (const id of icao) if (!w) w = fromMetar(reports.get(id), p);
       return {
         ...p,
-        temp: c.temp, feels: c.feels, dew: c.dew, wind: c.wind, cloud: c.cloud, precip: c.precip,
-        code: c.code, isDay: c.isDay, uv: c.uv,
-        aqi: airDue ? got.data[i].aqi : oldAqi.get(p.zip) ?? null,
+        ...(w || { temp: null, feels: null, dew: null, wind: null, cloud: null, precip: null, code: null, isDay: null, uv: null }),
+        aqi: air ? air[i] : oldAqi.get(p.zip) ?? null,
       };
     }),
   };

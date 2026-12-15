@@ -29,8 +29,8 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
      at Cloudflare's edge for 30 days.
   6. Also counts actual days in each score band (great and poor days a year), totals snowfall, and
      estimates the daily peak UV index from sun angle and cloud cover (the history has no UV).
-  6. Adds air quality and pollen when answering (`worker/air.js`), so they cost no Open-Meteo calls
-     and aren't part of the stored cell: EPA's typical daily AQI by month, blended from the 3 nearest
+  6. Adds air quality and pollen when answering (`worker/air.js`), so they aren't part of the
+     stored cell: EPA's typical daily AQI by month, blended from the 3 nearest
      monitoring stations within 250 km (weighted by 1 / distance squared, `public/data/air.json`), and pollen estimated from the cell's average
      weather (`public/pollen.js`: tree, grass and ragweed seasons timed to Lo et al. 2019).
 - `GET /api/leaderboard` lists every place on the top 10 leaderboard (D1 table `board`, one row per
@@ -41,8 +41,18 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
 - Accounts work like stackUp's (`worker/accounts.js`): email and password, saved places and score
   settings in D1.
 - `GET /api/recent?zip=98101` returns this calendar year so far (7-day averages, monthly rain and
-  snow, band counts) for the "Compare with this year" overlay. It's about 25 Open-Meteo calls,
-  stored per grid cell per day in KV and cached at the edge for 6 hours.
+  snow, band counts) for the "Compare with this year" overlay, from NOAA's daily records (GHCN-Daily,
+  through NCEI's data service) at the zip's own stations, shifted and rain-matched like the typical
+  year. NOAA has no daily dew point or cloud cover this recent, so the score uses the typical values
+  for those and the dew point and cloud charts show no line for this year. Cached at the edge for 6 hours.
+- `GET /api/now?zip=98101` (Live view) and `GET /api/today?zip=98101` (Today card): the National
+  Weather Service's forecast grid and the nearest station's latest report (`worker/nws.js`), with UV
+  estimated from sun angle and cloud cover. The grid cell and station per zip are kept in KV for 30 days.
+- `GET /api/live-map`: current conditions at the 150 biggest cities from their nearest airport's
+  latest METAR report (aviationweather.gov, one call for all; stations in `public/data/live-cities.json`,
+  added by `scripts/add-metar-stations.py`). Live air quality, here and in the Live view, comes from
+  EPA's AirNow API when the `AIRNOW_KEY` secret is set (free key from docs.airnowapi.org); without it
+  the live AQI is left out.
 
 ## Nice weather score
 
@@ -72,8 +82,11 @@ and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results 
   on AWS (`s3://elevation-tiles-prod`). Rebuild with `npm run noaa -- stations DIR`, `clouds DIR` and
   `data DIR` (about 90 minutes, ~6 GB of downloads; see the top of `scripts/build-noaa.py`). About 20
   zips (Guam, American Samoa) have no station or cloud data and say so.
-- Forecasts, this year so far and the live map: Open-Meteo, [CC BY 4.0](https://open-meteo.com/en/licence).
-  The free API is for non-commercial use only; these move to the National Weather Service next.
+- Forecasts and live weather: the [National Weather Service API](https://www.weather.gov/documentation/services-web-api)
+  and NOAA's [Aviation Weather Center](https://aviationweather.gov/data/api/) METAR reports; this year
+  so far: NOAA [GHCN-Daily](https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily);
+  live air quality: EPA [AirNow](https://docs.airnowapi.org/) (free key). All public domain, free,
+  and fine for commercial use. Nothing calls Open-Meteo any more.
 - Precipitation normals: NOAA nClimGrid (5 km grid from rain gauges, lower 48), averaged over
   1991-2020, and NOAA's 1991-2020 station normals for Alaska, Hawaii and Puerto Rico (nearest
   station within 30 km). Wet days per month come from the station normals' day counts (up to 3
@@ -88,7 +101,7 @@ and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results 
   and fine particle readings at each station, last 10 complete years (public domain). A station's
   daily AQI is the higher of the two; the one it doesn't measure comes from its nearest neighbors that
   day. Rebuild once a year with `npm run air`. Blending softens very local hot spots, like right next to a freeway.
-- Pollen: no free US pollen history exists (Open-Meteo's pollen is Europe only), so it's an estimate.
+- Pollen: no free US pollen history exists (the commercial pollen APIs are paid), so it's an estimate.
 
 ## Develop
 

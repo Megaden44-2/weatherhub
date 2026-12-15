@@ -836,7 +836,7 @@ async function init() {
   map.addControl(
     new maplibregl.AttributionControl({
       compact: true,
-      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Air: EPA AirData · Live: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
+      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Air: EPA AirData · Live: <a href="https://aviationweather.gov" target="_blank" rel="noopener">NOAA airport reports</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
     }),
     phone ? "top-right" : "bottom-right"
   );

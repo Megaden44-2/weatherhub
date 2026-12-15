@@ -17,21 +17,21 @@ const LAPSE = 0.0065; // °C per m
 const DEW_LAPSE = 0.002;
 const MONTH_MID = [15.5, 45, 74.5, 105, 135.5, 166, 196.5, 227.5, 258, 288.5, 319, 349.5];
 
-// The dates, month and day of year of each of the N_DAYS days.
-const CALENDAR = (() => {
+// The dates and day of year of n days from a start date (ms).
+function calendar(start, n) {
   const time = [];
-  const doy = new Int16Array(N_DAYS);
-  const start = Date.UTC(NOAA_FIRST, 0, 1);
-  for (let i = 0; i < N_DAYS; i++) {
+  const doy = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
     const d = new Date(start + i * 86400000);
     time.push(d.toISOString().slice(0, 10));
     doy[i] = Math.round((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000) + 1;
   }
-  return { time, doy };
-})();
+  return { time, doy, n };
+}
+const CALENDAR = calendar(Date.UTC(NOAA_FIRST, 0, 1), N_DAYS); // 2016-01-01 to 2025-12-31
 
 // 12 monthly values -> one per day, straight lines between mid-months (wrapping round the year).
-function byDay(monthly) {
+function byDay(monthly, cal = CALENDAR) {
   const xs = [...MONTH_MID.map((x) => x - 365), ...MONTH_MID, ...MONTH_MID.map((x) => x + 365)];
   const ys = [...monthly, ...monthly, ...monthly];
   const perDoy = new Float64Array(367);
@@ -41,7 +41,7 @@ function byDay(monthly) {
     while (xs[k + 1] < x) k++;
     perDoy[d] = ys[k] + ((ys[k + 1] - ys[k]) * (x - xs[k])) / (xs[k + 1] - xs[k]);
   }
-  return Float64Array.from(CALENDAR.doy, (d) => perDoy[d]);
+  return Float64Array.from(cal.doy, (d) => perDoy[d]);
 }
 
 const vapour = (dew) => 6.105 * Math.exp((17.27 * dew) / (237.7 + dew));
@@ -72,7 +72,7 @@ export function parseCloud(buffer, slot) {
   return Float64Array.from(v, (x) => (x === 255 ? NaN : x));
 }
 
-function sunshine(lat, elevation, cloud) {
+function sunshine(lat, elevation, cloud, cal = CALENDAR) {
   const phi = (lat * Math.PI) / 180;
   const rso = new Float64Array(367);
   for (let doy = 1; doy <= 366; doy++) {
@@ -84,7 +84,7 @@ function sunshine(lat, elevation, cloud) {
   }
   return Float64Array.from(cloud, (c, i) => {
     const sun = Math.max(0.1, Math.min(1, SUN_SCALE * (1 - 0.75 * (c / 100) ** 3.4)));
-    return rso[CALENDAR.doy[i]] * sun;
+    return rso[cal.doy[i]] * sun;
   });
 }
 
@@ -92,9 +92,11 @@ const SCALE = [1, 10, 100];
 const r1 = (x, digits = 1) => (x === x ? Math.round(x * SCALE[digits]) / SCALE[digits] : null);
 
 // info: the zip's entry from public/data/noaa/zips/ (see build-noaa.py). stations: { id: parsed
-// station }, cloud: the cell's daily cloud. Returns Open-Meteo-shaped `daily`.
-export function synthDaily(lat, info, stations, cloud) {
+// station }, cloud: the cell's daily cloud. Returns Open-Meteo-shaped `daily`. cal: the days the
+// station arrays cover (2016-2025 unless given).
+export function synthDaily(lat, info, stations, cloud, cal = CALENDAR) {
   const [elevation, near, rainId, , , z24] = info;
+  const N_DAYS = cal.n;
   const tmax = new Float64Array(N_DAYS), tmin = new Float64Array(N_DAYS), app = new Float64Array(N_DAYS);
   const dew = new Float64Array(N_DAYS), wind = new Float64Array(N_DAYS);
   const wT = new Float64Array(N_DAYS), wN = new Float64Array(N_DAYS), wA = new Float64Array(N_DAYS);
@@ -103,8 +105,9 @@ export function synthDaily(lat, info, stations, cloud) {
     const st = stations[id];
     const w = 1 / Math.max(km10 / 10, 5) ** 2;
     const lapse = (st.elevation - elevation) * LAPSE;
-    const dhi = z24 ? byDay(st.tmaxMonths.map((s, m) => z24[m] / 10 - s)) : null;
-    const dlo = z24 ? byDay(st.tminMonths.map((s, m) => z24[12 + m] / 10 - s)) : null;
+    if (!st) continue;
+    const dhi = z24 ? byDay(st.tmaxMonths.map((s, m) => z24[m] / 10 - s), cal) : null;
+    const dlo = z24 ? byDay(st.tminMonths.map((s, m) => z24[12 + m] / 10 - s), cal) : null;
     const dewShift = (st.elevation - elevation) * DEW_LAPSE;
     for (let i = 0; i < N_DAYS; i++) {
       const hi = dhi ? dhi[i] : lapse;
@@ -122,15 +125,15 @@ export function synthDaily(lat, info, stations, cloud) {
       if (v === v) { wind[i] += w * v; wW[i] += w; }
     }
   }
-  const precip = rainId ? stations[rainId].pr : new Float64Array(N_DAYS).fill(NaN);
+  const precip = rainId && stations[rainId] ? stations[rainId].pr : new Float64Array(N_DAYS).fill(NaN);
   const out = {
-    time: CALENDAR.time,
+    time: cal.time,
     temperature_2m_max: new Array(N_DAYS), temperature_2m_min: new Array(N_DAYS), apparent_temperature_max: new Array(N_DAYS),
     precipitation_sum: new Array(N_DAYS), wind_speed_10m_mean: new Array(N_DAYS), dew_point_2m_mean: new Array(N_DAYS),
     relative_humidity_2m_mean: new Array(N_DAYS), cloud_cover_mean: new Array(N_DAYS), snowfall_sum: new Array(N_DAYS),
     shortwave_radiation_sum: new Array(N_DAYS),
   };
-  const shortwave = sunshine(lat, elevation, cloud);
+  const shortwave = sunshine(lat, elevation, cloud, cal);
   for (let i = 0; i < N_DAYS; i++) {
     const t = wT[i] > 0 ? tmax[i] / wT[i] : NaN;
     const n = wN[i] > 0 ? tmin[i] / wN[i] : NaN;
@@ -171,4 +174,92 @@ export async function noaaDaily(zip, lat, getJson, getBytes) {
     daily: synthDaily(lat, info, stations, parseCloud(cloudBytes, slot)),
     stations: near.map(([id, km10]) => [id, km10 / 10]),
   };
+}
+
+// ---------- this year so far ----------
+
+// NOAA's daily records (GHCN-Daily, through NCEI's data service) for this year: highs, lows, wind
+// and rain at the same stations, a day or two behind. GHCN ids for US airports are USW000 + the
+// station's 5-digit WBAN number (the last 5 digits of its ISD id).
+const NCEI = "https://www.ncei.noaa.gov/access/services/data/v1";
+export const ghcnId = (isd) => (isd.endsWith("99999") ? null : `USW000${isd.slice(-5)}`);
+
+// CSV from the data service -> { ghcnId: { date: { TMAX, TMIN, AWND, PRCP } } }
+export function parseGhcn(csv) {
+  const lines = csv.trim().split("\n");
+  const head = lines.shift()?.replace(/"/g, "").split(",") || [];
+  const col = (k) => head.indexOf(k);
+  const [S, D] = [col("STATION"), col("DATE")];
+  const keys = ["TMAX", "TMIN", "AWND", "PRCP"].map((k) => [k, col(k)]);
+  const out = {};
+  for (const line of lines) {
+    const f = line.replace(/"/g, "").split(",");
+    const row = ((out[f[S]] ||= {})[f[D]] = {});
+    for (const [k, i] of keys) {
+      const v = i >= 0 && f[i] !== "" && f[i] != null ? Number(f[i]) : NaN;
+      row[k] = Number.isFinite(v) ? v : NaN;
+    }
+  }
+  return out;
+}
+
+// This year from Jan 1 through `through` (an ISO date) at a zip, Open-Meteo-shaped like
+// noaaDaily. NOAA has no daily dew point or cloud cover this recent, so those come from the zip's
+// typical year for the date (typical: its days.dew, days.cloud, days.hi, days.feels; feels like
+// is this year's high plus the typical feels-like gap). Returns { elevation, daily, measured } or
+// null when the zip has no stations; throws when NOAA's service fails.
+export async function recentDaily(zip, lat, year, through, typical, getJson, getBytes, dayIndex) {
+  const shard = await getJson(`/data/noaa/zips/${zip.slice(0, 3)}.json`);
+  const info = shard?.[zip];
+  if (!info) return null;
+  const [elevation, near, rainId] = info;
+  const ids = [...new Set([...near.map(([id]) => id), ...(rainId ? [rainId] : [])])];
+  const wanted = ids.filter(ghcnId);
+  if (!wanted.length) return null;
+  const q = new URLSearchParams({
+    dataset: "daily-summaries", stations: wanted.map(ghcnId).join(","), startDate: `${year}-01-01`, endDate: through,
+    dataTypes: "TMAX,TMIN,AWND,PRCP", format: "csv", units: "metric",
+  });
+  const [res, ...bins] = await Promise.all([
+    fetch(`${NCEI}?${q}`, { headers: { "User-Agent": "Fairweather (https://fairweather.megaden.cc)" } }),
+    ...wanted.map((id) => getBytes(`/data/noaa/st/${id}.bin`)),
+  ]);
+  if (!res.ok) throw new Error(`NCEI ${res.status}`);
+  const records = parseGhcn(await res.text());
+  const start = Date.UTC(year, 0, 1);
+  const cal = calendar(start, Math.round((Date.parse(through) - start) / 86400000) + 1);
+  const n = cal.n;
+  const nan = () => new Float64Array(n).fill(NaN);
+  const stations = {};
+  wanted.forEach((id, k) => {
+    if (!bins[k]) return;
+    const full = parseStation(bins[k]);
+    const rec = records[ghcnId(id)] || {};
+    const st = { elevation: full.elevation, tmaxMonths: full.tmaxMonths, tminMonths: full.tminMonths, tmax: nan(), tmin: nan(), app: nan(), dew: nan(), wind: nan(), pr: nan() };
+    cal.time.forEach((date, i) => {
+      const r = rec[date];
+      if (!r) return;
+      st.tmax[i] = r.TMAX;
+      st.tmin[i] = r.TMIN;
+      st.wind[i] = r.AWND * 3.6;
+      st.pr[i] = r.PRCP;
+    });
+    stations[id] = st;
+  });
+  const idx = cal.time.map((d) => dayIndex(d));
+  const cloud = Float64Array.from(idx, (i) => (i >= 0 ? typical.cloud[i] : NaN));
+  const daily = synthDaily(lat, info, stations, cloud, cal);
+  let measured = 0;
+  cal.time.forEach((date, t) => {
+    const i = idx[t];
+    const hi = daily.temperature_2m_max[t];
+    if (hi == null || i < 0) return;
+    measured++;
+    const dew = Math.min(typical.dew[i], hi);
+    const mean = (hi + (daily.temperature_2m_min[t] ?? hi)) / 2;
+    daily.dew_point_2m_mean[t] = r1(dew);
+    daily.apparent_temperature_max[t] = r1(hi + typical.feels[i] - typical.hi[i]);
+    daily.relative_humidity_2m_mean[t] = r1(Math.max(0, Math.min(100, (100 * vapour(dew)) / vapour(mean))), 0);
+  });
+  return { elevation, daily, measured };
 }
