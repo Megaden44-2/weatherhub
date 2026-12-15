@@ -33,6 +33,8 @@ export default {
     // The site was renamed from WeatherHub (weather.megaden.cc) to Fairweather: send the old address,
     // path and query intact, to the new one so links and search rankings carry over.
     if (url.hostname === OLD_HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
+    // Plain http on the live site: send it to https, where sign-in cookies (Secure, __Host-) work.
+    if (url.protocol === "http:" && url.hostname === HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
     useOpenMeteoKey(env);
     const adRoute = await ads(request, url, env);
     if (adRoute) return adRoute;

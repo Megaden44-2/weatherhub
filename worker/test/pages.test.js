@@ -339,3 +339,9 @@ test("an Open-Meteo API key moves calls to the customer servers", async () => {
   assert.ok(upstreamCalls.length > 0);
   assert.ok(upstreamCalls.every((u) => !new URL(u).hostname.startsWith("customer-") && !u.includes("apikey")), "no key, free servers");
 });
+
+test("plain http on the live site redirects to https", async () => {
+  const res = await worker.fetch(new Request("http://fairweather.megaden.cc/feedback-inbox?x=1"), env, ctx);
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/feedback-inbox?x=1");
+});
