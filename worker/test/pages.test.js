@@ -229,6 +229,38 @@ test("ranking pages rank loaded cities from their stored summaries", async () =>
   assert.equal(upstreamCalls.length, 0);
 });
 
+test("month pages rank cities by that month's score", async () => {
+  const { summarize } = await import("../board.js");
+  await loadSeattle();
+  const seattle = JSON.parse(kv.get([...kv.keys()].find((k) => k.endsWith(":98121"))));
+  const sunny = structuredClone(seattle);
+  sunny.months[2].score = 99;
+  boardRows = boardRows.map((r) => ({ ...r, great: r.nice, summary: summarize(r.zip === "92123" ? sunny : seattle) }));
+
+  const res = await get("/where-to-go/march");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /<title>Where to Go in March: US Cities With the Best Weather/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/fairweather.megaden.cc\/where-to-go\/march">/);
+  assert.equal([...html.matchAll(/<th scope="row"><a href="\/weather\/[a-z]{2}\/([a-z-]+)"/g)][0][1], "san-diego");
+  assert.doesNotMatch(html, /NaN|undefined/);
+  assert.match(html, /href="\/where-to-go\/march\/wa"/, "links to state pages");
+
+  const wa = await (await get("/where-to-go/march/wa")).text();
+  assert.match(wa, /Washington Weather in March/);
+  assert.match(wa, /noindex/);
+  assert.equal((await get("/where-to-go/smarch")).status, 404);
+  assert.equal((await get("/where-to-go/march/zz")).status, 404);
+  assert.equal((await get("/where-to-go")).status, 404);
+
+  const guide = await (await get("/weather/wa/seattle")).text();
+  assert.match(guide, /href="\/where-to-go\/july"/);
+  const xml = await (await get("/sitemap.xml")).text();
+  assert.match(xml, /\/where-to-go\/december<\/loc>/);
+  assert.doesNotMatch(xml, /where-to-go\/[a-z]+\/wa/);
+  assert.equal(upstreamCalls.length, 0);
+});
+
 test("ranking pages wait for summaries instead of failing", async () => {
   await loadSeattle();
   const res = await get("/rankings/sunniest");
