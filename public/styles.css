@@ -163,6 +163,11 @@ a.places-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.2); }
 .welcome .welcome-map { margin-top: 18px; font-size: 16px; }
 .welcome-map a { font-weight: 600; }
 .places-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+/* Site navigation: the same links, in the same order, on every page. */
+.site-nav { display: flex; gap: 8px; }
+.nav-btn[aria-current="page"] { background: #fff; color: #1d3d6e; border-color: #fff; }
+a.nav-btn[aria-current="page"]:hover { background: #fff; color: #1d3d6e; }
+.nav-btn[aria-current="page"] .count { background: #1d3d6e; color: #fff; }
 .places-btn .count {
   min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #fff; color: #1d3d6e;
   font-size: 13px; line-height: 22px; text-align: center;
@@ -240,17 +245,25 @@ a.places-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.2); }
   .hero-score { font-size: 72px; }
   .welcome h1 { font-size: 30px; }
 }
+/* Narrower screens: the nav keeps its icons and drops its words. */
+@media (max-width: 1080px) {
+  .nav-btn span:not(.count) { display: none; }
+  .nav-btn { padding: 0 11px; min-width: 44px; justify-content: center; gap: 6px; }
+}
+/* Phones: brand and nav on the first row, zip search and units on the second. */
+@media (max-width: 700px) {
+  .top { column-gap: 8px; }
+  .brand { order: 1; }
+  .site-nav { order: 2; gap: 6px; }
+  .search { order: 3; flex: 1 1 220px; min-width: 0; }
+  .search input { flex: 1; width: auto; min-width: 0; }
+  .units { order: 4; }
+}
 @media (max-width: 520px) {
   .page { padding: 18px 14px 40px; gap: 18px; }
-  .brand { order: 1; }
-  .units { order: 3; }
-  .search { order: 4; width: 100%; }
-  .search input { flex: 1; width: auto; min-width: 0; }
   .card { padding: 16px; border-radius: 18px; }
   .why-row { grid-template-columns: minmax(0, 1fr) 64px 62px; gap: 10px; }
-  .places-btn span:not(.count) { display: none; }
-  .places-btn { order: 2; padding: 0 10px; min-width: 40px; height: 40px; justify-content: center; gap: 6px; }
-  .top { column-gap: 8px; }
+  .nav-btn { padding: 0 10px; min-width: 40px; height: 40px; }
   .brand { font-size: 18px; }
   .units button { min-width: 40px; height: 34px; }
   .today-list dd { font-size: 15px; }
