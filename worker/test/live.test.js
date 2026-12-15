@@ -75,14 +75,14 @@ test("/api/now answers live weather from the National Weather Service, and cache
 test("/api/now adds AirNow's current AQI when a key is set, and says when NWS is down", async () => {
   globalThis.fetch = async (url) => {
     calls.push(String(url));
-    if (String(url).includes("airnowapi.org")) return json200([{ ParameterName: "O3", AQI: 31 }, { ParameterName: "PM2.5", AQI: 48 }]);
+    if (String(url).includes("airnowapi.org")) return json200([{ parameterName: "O3", nowcastAQI: 31 }, { parameterName: "PM2.5", nowcastAQI: 48 }]);
     return fakeOutside(url);
   };
   const keyed = { ...env, AIRNOW_KEY: "k" };
   const body = await (await get("/api/now?zip=98121", keyed)).json();
   assert.equal(body.aqi, 48, "the worst pollutant");
   assert.equal(body.aqiSource, "AirNow");
-  assert.ok(calls.some((u) => u.includes("/aq/observation/latLong/current/") && u.includes("API_KEY=k")));
+  assert.ok(calls.some((u) => u.includes("/aq/observation/current/ziplatlong/") && u.includes("API_KEY=k")));
 
   cached = new Map();
   kv = new Map();

@@ -56,7 +56,7 @@ export async function refreshLiveMap(env, prev = null) {
   const points = await cityPoints(env);
   const airDue = !prev?.airTime || Date.now() - Date.parse(prev.airTime) >= AIR_EVERY_MS;
   const ids = [...new Set(points.flatMap((p) => p.icao))];
-  const [wx, air] = await Promise.all([
+  let [wx, air] = await Promise.all([
     fetch(`${METAR_API}?format=json&ids=${ids.join(",")}`, { headers: HEADERS }).catch(() => null),
     airDue ? aqiAtPoints(points, env) : null,
   ]);
@@ -69,11 +69,14 @@ export async function refreshLiveMap(env, prev = null) {
     const old = reports.get(m.icaoId);
     if (!old || m.obsTime > old.obsTime) reports.set(m.icaoId, m); // newest report per station
   }
+  const airError = air?.error ?? null;
+  if (airError) air = null;
   const oldAqi = new Map((prev?.points || []).map((p) => [p.zip, p.aqi]));
   const now = new Date().toISOString();
   const body = {
     time: now,
     airTime: air ? now : prev?.airTime ?? null,
+    airStatus: air ? "AirNow" : airDue ? airError : prev?.airStatus ?? null, // why there's no AQI, if none
     points: points.map(({ icao, ...p }, i) => {
       let w = null;
       for (const id of icao) if (!w) w = fromMetar(reports.get(id), p);
