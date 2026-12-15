@@ -766,14 +766,22 @@ async function baseStyle() {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 6000);
-    const res = await fetch(STYLE_URLS[theme()], { signal: ctrl.signal });
+    const get = (url) => fetch(url, { signal: ctrl.signal }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
+    const dark = theme() === "dark";
+    const [style, light] = await Promise.all([get(STYLE_URLS[theme()]), dark ? get(STYLE_URLS.light) : null]);
     clearTimeout(timer);
-    if (!res.ok) throw new Error(res.status);
-    const style = await res.json();
-    // Drop the base map's own borders: the state outlines below are drawn crisper on top. The dark
-    // style also draws roads, railways and big gray state and country names over the heat map: drop those too.
-    const drop = theme() === "dark" ? /boundary|^place_state|^place_country|^highway|^road|^railway|^aeroway/ : /boundary/;
-    style.layers = style.layers.filter((x) => !drop.test(x.id));
+    // Drop the base map's own borders: the state outlines below are drawn crisper on top.
+    style.layers = style.layers.filter((x) => !/boundary/.test(x.id));
+    if (dark) {
+      // The dark style draws roads, railways and its own big gray labels. Keep only its land and water,
+      // and use the light map's place labels instead, in light text on a dark halo, so both themes
+      // name the same places at the same sizes.
+      style.layers = style.layers.filter((x) => x.type !== "symbol" && !/^highway|^road|^railway|^aeroway/.test(x.id));
+      for (const l of light.layers.filter((x) => x.id.startsWith("label_"))) {
+        const layout = JSON.parse(JSON.stringify(l.layout || {}).replaceAll("circle_11_black", "circle-11"));
+        style.layers.push({ ...l, layout, paint: { ...l.paint, "text-color": "#e6e8ec", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.2 } });
+      }
+    }
     return style;
   } catch {
     return { version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": theme() === "dark" ? "#1a1c21" : "#dfe7ef" } }] };
