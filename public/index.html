@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body>
 <div class="page">
@@ -130,6 +130,7 @@
           <div id="visitMonths" class="visit-months"></div>
           <a id="visitLink" class="visit-link" hidden></a>
         </section>
+        <div class="ad-slot span4" hidden><span class="ad-label">Advertisement</span></div>
 
         <section id="todayCard" class="card span2 today-card tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="todayTitle">Today</span></h2>
@@ -226,6 +227,7 @@
           <p id="pollenKey" class="summary keys"></p>
           <p id="pollenReadout" class="readout"></p>
         </section>
+        <div class="ad-slot span4" hidden><span class="ad-label">Advertisement</span></div>
       </div>
     </div>
 
@@ -234,6 +236,7 @@
   <footer class="foot">
     <p>Averages of 10 years of daily ERA5 reanalysis, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals for each zip code, and temperatures adjusted for the zip's elevation, since ERA5 blurs everything over 25 km. UV is estimated from sun angle and measured sunshine, since the history has no UV readings. Air quality is EPA's measured daily AQI, blended from the 3 nearest monitoring stations within 155 miles. Pollen is estimated from each place's weather, timed to match allergy-station research (Lo et al. 2019), since there's no free US pollen history. The standard score weighs feels-like temperature 35%, rain 25%, humidity 15%, clouds 15% and wind 10%. You can personalize it, including adding air quality and pollen.</p>
     <p><a href="/weather">Best time to visit: city guides</a> · <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · Rain normals from NOAA nClimGrid · Zip code locations from the US Census Bureau · <a href="https://www.epa.gov/outdoor-air-quality-data">Air quality from EPA AirData</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
+    <p class="foot-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
 <div id="scrim" class="scrim" hidden></div>
@@ -286,6 +289,7 @@
     <button type="button" class="set-link feedback-btn">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/></svg><span>Send feedback or report a bug</span>
     </button>
+    <p class="set-legal"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </section>
 </aside>
 <dialog id="prefsDlg" class="dlg" aria-labelledby="prefsTitle">
@@ -332,5 +336,6 @@
 <script src="theme.js?v=4" defer></script>
 <script src="feedback.js?v=1" defer></script>
 <script src="tour.js?v=2" defer></script>
+<script src="ads.js?v=1" defer></script>
 </body>
 </html>
