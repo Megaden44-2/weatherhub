@@ -185,10 +185,13 @@ const FEEDBACK_KINDS = ['bug', 'idea', 'question', 'other'];
 const clip = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 // The site owner's account(s): the ADMIN_EMAIL secret, comma-separated, set in the Cloudflare dashboard
 // (kept out of the repo since it's public). Without it, nobody can open the inbox.
+// Pasted values can carry quotes, spaces or line breaks; those are ignored.
+export const ownerEmails = env => String(env.ADMIN_EMAIL || '').toLowerCase().split(/[,;\s]+/)
+  .map(s => s.replace(/^["'<]+|["'>]+$/g, '').trim()).filter(Boolean);
+export const isOwnerEmail = (env, email) => Boolean(email) && ownerEmails(env).includes(String(email).toLowerCase().trim());
 async function admin(db, req, env) {
   const u = await currentUser(db, req);
-  const list = String(env.ADMIN_EMAIL || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-  return u && list.includes(u.email.toLowerCase()) ? u : null;
+  return u && isOwnerEmail(env, u.email) ? u : null;
 }
 
 const routes = {

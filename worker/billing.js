@@ -13,7 +13,7 @@
 // only to the site owner's accounts (ADMIN_EMAIL), so the flow can be tried with Stripe's test cards on
 // the live site without visitors seeing a test checkout.
 
-import { currentUser, init } from "./accounts.js";
+import { currentUser, init, isOwnerEmail, ownerEmails } from "./accounts.js";
 import { adsOn } from "./ads.js";
 
 const API = "https://api.stripe.com/v1";
@@ -60,7 +60,7 @@ function setupProblems(env) {
   return out;
 }
 
-const isOwner = (env, u) => Boolean(u) && String(env.ADMIN_EMAIL || "").toLowerCase().split(",").map((x) => x.trim()).includes(u.email.toLowerCase());
+const isOwner = (env, u) => Boolean(u) && isOwnerEmail(env, u.email);
 // Who may see the offer and check out: everyone with a live key, only the owner with a test key.
 const mayBuy = (env, u) => !testMode(env) || isOwner(env, u);
 
@@ -116,7 +116,12 @@ const routes = {
     const u = await currentUser(db, req);
     // The site owner gets told what's missing, so setup problems are visible (names only, never values).
     const setup = isOwner(env, u) ? setupProblems(env) : null;
-    if (!billingOn(env) || !mayBuy(env, u)) return json(200, setup?.length ? { available: false, setup } : { available: false });
+    if (!billingOn(env) || !mayBuy(env, u)) {
+      if (setup?.length) return json(200, { available: false, setup });
+      // Signed in but hidden: say whether this account counts as the owner, so a wrong ADMIN_EMAIL is easy to spot.
+      if (u) return json(200, { available: false, signedIn: true, owner: isOwner(env, u), ownerSet: ownerEmails(env).length > 0 });
+      return json(200, { available: false });
+    }
     const row = u ? await subRow(db, u.id) : null;
     const plans = [];
     const priceErrors = [];

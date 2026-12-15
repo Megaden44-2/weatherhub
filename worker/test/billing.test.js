@@ -105,7 +105,7 @@ test("billing stays hidden until Stripe is set up, and with a live key until ads
 test("with a test key, only the site owner sees the offer", async () => {
   assert.deepEqual((await call("GET", "/api/billing")).body, { available: false }, "signed out");
   await call("POST", "/api/signup", { email: "visitor@example.com", password: "longenough" });
-  assert.deepEqual((await call("GET", "/api/billing")).body, { available: false }, "not the owner");
+  assert.deepEqual((await call("GET", "/api/billing")).body, { available: false, signedIn: true, owner: false, ownerSet: true }, "not the owner");
   assert.equal((await call("POST", "/api/billing/checkout", { plan: "monthly" })).status, 404);
   env.STRIPE_SECRET_KEY = "sk_live_abc";
   env.ADS_ENABLED = "true";
@@ -250,4 +250,10 @@ test("settings pasted with spaces or quotes still work, and the owner is told wh
   assert.ok(!JSON.stringify(r.body).includes("sk_test_abc"), "never shows values");
   cookie = "";
   assert.deepEqual((await call("GET", "/api/billing")).body, { available: false }, "visitors see nothing");
+});
+
+test("ADMIN_EMAIL pasted with quotes or spaces still matches the owner", async () => {
+  env.ADMIN_EMAIL = ' "Fan@Example.com"\n';
+  await call("POST", "/api/signup", { email: "fan@example.com", password: "longenough" });
+  assert.equal((await call("GET", "/api/billing")).body.available, true);
 });
