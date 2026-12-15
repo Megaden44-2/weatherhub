@@ -717,7 +717,7 @@ async function loadRecent(zip) {
   recent = "loading";
   renderCompare();
   try {
-    const res = await fetch(`/api/recent?zip=${encodeURIComponent(zip)}`);
+    const res = await fetch(`/api/recent?zip=${encodeURIComponent(zip)}`, FRESH);
     const body = await res.json().catch(() => ({}));
     if (zip !== lastZip) return;
     recent = res.ok ? body : { zip, error: body.error || `Couldn't load ${THIS_YEAR} so far. Try again later.` };
