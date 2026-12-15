@@ -15,9 +15,8 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
    delete it first.
 
 5. The KV namespace `weatherhub-climate` already exists and its ID is in `wrangler.jsonc`.
-   Each first lookup costs about 260 Open-Meteo calls (it bills ~1 call per 2 weeks of history), and
-   the free tier allows 10,000 a day and 600 a minute. KV stores each ~25 km grid cell forever, so
-   every zip code in that cell after the first is free.
+   It stores each zip's averaged year (built from the NOAA files in `public/data/noaa/`, no outside
+   calls) and each zip's National Weather Service grid cell and station.
    Pull request previews use a separate namespace, `weatherhub-climate-preview`, set under `previews`.
 6. Accounts live in the D1 database `weatherhub` (US East), already created; its ID is in
    `wrangler.jsonc` under `d1_databases`. Previews use `weatherhub-preview`. Tables are created on
@@ -27,10 +26,15 @@ automatically on every push to `main`, the same way as stackUp. No API keys are 
 
 7. The leaderboard's cron (`triggers.crons` in `wrangler.jsonc`, every 5 minutes) loads one big city
    per run from the NOAA files, so all 300 cities take about a day. Cities already stored in KV cost
-   almost nothing. Once an hour (the :15 run) it also refreshes the live map from Open-Meteo. Cron
+   almost nothing. Once an hour (the :15 run) it also refreshes the live map from NOAA airport reports. Cron
    logs are under Logs, filtered to "scheduled".
 
-8. City guide pages (`worker/pages.js`): `/weather`, `/weather/<state>/<city>` and `/sitemap.xml` are
+8. Live air quality (optional): get a free key at https://docs.airnowapi.org/ and add it as a
+   secret named `AIRNOW_KEY` (Workers & Pages > weatherhub > Settings > Variables and Secrets, type
+   Secret, or `npx wrangler secret put AIRNOW_KEY`). Without it the Live view and live map just leave
+   the current AQI out; the typical-year air quality doesn't need it.
+
+9. City guide pages (`worker/pages.js`): `/weather`, `/weather/<state>/<city>` and `/sitemap.xml` are
    rendered by the Worker from the climate already stored in KV, so crawlers never cause climate builds.
    A city gets its page (and a sitemap entry) once the cron has loaded it. After deploying, add
    `https://fairweather.megaden.cc/sitemap.xml` in Google Search Console and Bing Webmaster Tools.

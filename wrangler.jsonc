@@ -13,7 +13,7 @@
     "run_worker_first": true
   },
   // KV namespace "weatherhub-climate": stores each zip's averaged year, so it's built once, and
-  // this year so far (Open-Meteo) per grid cell for a day.
+  // the NWS grid cell and station per zip.
   "kv_namespaces": [{ "binding": "CLIMATE", "id": "ff97f0c36c814e00ba0db7c1625241fd" }],
   // Pull request previews use their own KV namespace "weatherhub-climate-preview",
   // so a preview build can never write into the live site's stored results.

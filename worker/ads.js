@@ -1,5 +1,5 @@
-// Google AdSense, switched off until it's approved and the site is on a paid Open-Meteo plan
-// (Open-Meteo's free tier is for non-commercial sites only).
+// Google AdSense, switched off until it's approved. (All the weather data now comes from free
+// government sources that allow commercial use, so ads need no paid data plan.)
 //
 // Two settings, both plain vars in wrangler.jsonc (a publisher ID isn't a secret):
 //   ADSENSE_CLIENT  "ca-pub-1234567890123456". Turns on /ads.txt and the site-verification meta tag,

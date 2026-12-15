@@ -1,4 +1,4 @@
-// City guide pages, the sitemap and robots.txt, with KV, D1, the edge cache and Open-Meteo faked out.
+// City guide pages, the sitemap and robots.txt, with KV, D1, the edge cache and outside services faked out.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -321,23 +321,6 @@ test("ads stay off until switched on, and ads.txt appears with a publisher ID", 
 
   const bad = { ...env, ADS_ENABLED: "true", ADSENSE_CLIENT: "pub-oops" };
   assert.deepEqual(await (await worker.fetch(new Request("https://fairweather.megaden.cc/api/ads"), bad, ctx)).json(), { on: false });
-});
-
-test("an Open-Meteo API key moves calls to the customer servers", async () => {
-  const keyed = { ...env, OPEN_METEO_KEY: "test-key" };
-  // The averaged year no longer calls Open-Meteo; this year so far still does.
-  const res = await worker.fetch(new Request("https://fairweather.megaden.cc/api/recent?zip=98121"), keyed, ctx);
-  assert.equal(res.status, 200);
-  const urls = upstreamCalls.map((u) => new URL(u));
-  assert.ok(urls.length > 0);
-  for (const u of urls) {
-    assert.match(u.hostname, /^customer-[a-z-]+\.open-meteo\.com$/);
-    assert.equal(u.searchParams.get("apikey"), "test-key");
-  }
-  upstreamCalls = [];
-  await worker.fetch(new Request("https://fairweather.megaden.cc/api/recent?zip=10001"), env, ctx);
-  assert.ok(upstreamCalls.length > 0);
-  assert.ok(upstreamCalls.every((u) => !new URL(u).hostname.startsWith("customer-") && !u.includes("apikey")), "no key, free servers");
 });
 
 test("plain http on the live site redirects to https", async () => {

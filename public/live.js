@@ -1,5 +1,5 @@
 // Live view for a zip: current conditions, the next 24 hours and the next 7 days, each set against
-// what's typical for the date. Data comes from /api/now (Open-Meteo forecast, metric units).
+// what's typical for the date. Data comes from /api/now (National Weather Service, metric units).
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -210,5 +210,5 @@ export function renderLive(el, live, ctx) {
 
   const updated = live.time ? `Updated ${timeText(live.time)} local time` : "";
   el.innerHTML = `<div class="live-grid">${nowCard}${hourCard}${weekCard}${detailCard}</div>
-    <p class="live-foot">${updated} · Forecast from <a href="https://open-meteo.com/">Open-Meteo</a>, normals from 10 years of history</p>`;
+    <p class="live-foot">${updated} · Forecast from the <a href="https://www.weather.gov/">National Weather Service</a>, normals from 10 years of history</p>`;
 }
