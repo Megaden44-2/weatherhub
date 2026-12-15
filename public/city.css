@@ -80,3 +80,38 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
   .guide .hero h1 { font-size: 28px; }
   .toplink { order: 2; }
 }
+
+/* City vs city pages (/compare/austin-tx-vs-phoenix-az). Series colors match worker/compare.js. */
+.vs-hero { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 10px; flex-wrap: wrap; }
+.vs-side {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 200px; padding: 14px 20px;
+  border-radius: 20px; background: var(--card); border: 1px solid var(--card-line); color: var(--text); text-decoration: none;
+}
+.vs-side:hover { border-color: rgb(var(--fg) / 0.35); }
+.vs-name { font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.vs-score { font-size: 64px; font-weight: 200; line-height: 1.05; }
+.vs-mid { font-size: 18px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.mchart.line .gl { stroke: rgb(var(--fg) / calc(0.12 * var(--tint))); stroke-width: 1; }
+.h2h td.win { font-weight: 700; }
+.h2h td.win::after { content: " ✓"; color: var(--great); }
+.h2h td.diff { color: var(--muted); text-align: left; white-space: normal; min-width: 160px; }
+.vs-months thead tr:first-child th { text-align: center; }
+.vs-months thead tr:first-child th:first-child { text-align: left; vertical-align: bottom; }
+.vs-months tbody td:nth-child(odd) { border-right: 1px solid rgb(var(--fg) / calc(0.08 * var(--tint))); }
+@media (max-width: 560px) {
+  .vs-hero { gap: 8px; }
+  .vs-side { min-width: 0; flex: 1 1 0; padding: 10px; }
+  .vs-score { font-size: 46px; }
+  .vs-mid { font-size: 13px; }
+  .vs-name { font-size: 14px; text-align: center; }
+}
+.vs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.vs-grid > .wide { grid-column: 1 / -1; }
+@media (max-width: 760px) { .vs-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+.h2h td, .h2h th { white-space: normal; }
+@media (max-width: 560px) {
+  .h2h th, .h2h td { padding: 8px 6px; font-size: 14px; }
+  .h2h .diff, .h2h thead th:last-child { display: none; }
+}

@@ -48,7 +48,7 @@ def clean(name):
                    " unified government (balance)", " (balance)", " municipality", " city", " town", " village", " CDP"):
         if name.endswith(suffix):
             name = name[: -len(suffix)]
-    return name.split("-")[0] if name.startswith(("Nashville-Davidson", "Louisville/Jefferson")) else name.split("/")[0]
+    return name.split("-")[0] if name.startswith("Nashville-Davidson") else name.split("/")[0]
 
 
 def main():
