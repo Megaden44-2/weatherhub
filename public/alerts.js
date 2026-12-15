@@ -1,4 +1,4 @@
-// "Great-day alerts" in the Favorites sidebar settings: a push notification around 6 PM when
+// "Great-day alerts" and "Great-day emails" in the Favorites sidebar settings: a push notification around 6 PM when
 // tomorrow's forecast scores 80+ (with your own score weights) at one of your saved places.
 // Turning it on subscribes this browser through the service worker (sw.js shows the notification)
 // and sends the saved places, score settings, units and time zone to /api/alerts (worker/alerts.js).
@@ -22,7 +22,16 @@
         <button type="button" data-alerts="on" aria-pressed="false">On</button>
       </div>
     </div>
-    <p class="set-note" id="alertsNote" aria-live="polite"></p>`;
+    <p class="set-note" id="alertsNote" aria-live="polite"></p>
+    <div class="email-alerts" hidden>
+      <div class="set-row"><span id="emailLbl">Great-day emails</span>
+        <div class="seg" role="group" aria-labelledby="emailLbl">
+          <button type="button" data-email="off" aria-pressed="true">Off</button>
+          <button type="button" data-email="on" aria-pressed="false">On</button>
+        </div>
+      </div>
+      <p class="set-note" id="emailNote" aria-live="polite"></p>
+    </div>`;
   const rows = settings.querySelectorAll(".set-row");
   (rows[rows.length - 1] || settings.firstChild).after(box);
   const note = box.querySelector("#alertsNote");
@@ -156,6 +165,58 @@
       show("on", err.message);
     }
   });
+
+  // ---------- great-day emails (worker/emailalerts.js): signed-in accounts, places from the profile ----------
+  const emailBox = box.querySelector(".email-alerts");
+  const emailNote = box.querySelector("#emailNote");
+  const emailBtns = box.querySelectorAll("[data-email]");
+  const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  let email = null; // the last status from the server
+
+  function showEmail(message) {
+    const s = email;
+    if (!s || !s.enabled) { emailBox.hidden = true; return; }
+    emailBox.hidden = false;
+    for (const b of emailBtns) b.setAttribute("aria-pressed", String((b.dataset.email === "on") === s.greatDay));
+    emailBtns[1].disabled = !s.signedIn;
+    if (message) { emailNote.textContent = message; return; }
+    const addr = `<strong>${escHtml(s.email || "")}</strong>`;
+    if (!s.signedIn) emailNote.textContent = "Sign in at the top of this sidebar to get them by email too. They use your account's saved places.";
+    else if (s.greatDay && !s.verified) emailNote.innerHTML = `Check your inbox at ${addr} and tap Confirm. <button type="button" class="link-btn" data-email-resend>Send it again</button>`;
+    else if (s.greatDay) emailNote.innerHTML = `Emailing ${addr} around 6 PM when tomorrow scores 80+ at one of your account's saved places.`;
+    else emailNote.innerHTML = `Get the same heads-up by email at ${addr}.`;
+  }
+  async function refreshEmail() {
+    try {
+      const res = await fetch("/api/email-alerts", { cache: "no-store" });
+      if (res.ok) email = await res.json();
+    } catch { /* offline: keep what's shown */ }
+    showEmail();
+  }
+  async function setEmail(extra) {
+    try {
+      email = await api("PUT", "/api/email-alerts", { tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...extra });
+      showEmail(email.confirmSent ? `We sent a confirmation email to ${email.email}. Tap the link in it to start.` : "");
+    } catch (err) {
+      showEmail(err.message);
+    }
+  }
+  for (const b of emailBtns) {
+    b.addEventListener("click", () => {
+      const want = b.dataset.email === "on";
+      if (email && want !== email.greatDay) setEmail({ greatDay: want });
+    });
+  }
+  box.addEventListener("click", (e) => {
+    if (e.target.closest("[data-email-resend]")) setEmail({ greatDay: true, resend: true });
+  });
+  refreshEmail();
+  // Signing in or out happens in this same sidebar: check again whenever it opens.
+  const drawer = document.getElementById("drawer");
+  if (drawer) {
+    new MutationObserver(() => { if (drawer.classList.contains("open")) refreshEmail(); })
+      .observe(drawer, { attributes: true, attributeFilter: ["class"] });
+  }
 
   if (!supported) {
     show("unsupported", ios && !navigator.standalone

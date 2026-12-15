@@ -261,6 +261,8 @@ const routes = {
     const { password } = await body(req);
     if (!(await checkPw(String(password || ''), u.pw))) return json(401, { error: 'Your password is not right.' });
     await cancelForUser(env, db, u.id);
+    // Email settings (worker/emailalerts.js), if that table exists yet.
+    await db.prepare('DELETE FROM email_prefs WHERE user_id = ?').bind(u.id).run().catch(() => {});
     await db.batch([
       db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
       db.prepare('DELETE FROM users WHERE id = ?').bind(u.id),
