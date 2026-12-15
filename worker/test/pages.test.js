@@ -120,6 +120,9 @@ test("non-canonical paths redirect", async () => {
   const res = await get("/weather/WA/Seattle/");
   assert.equal(res.status, 301);
   assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/weather/wa/seattle");
+  const renamed = await get("/weather/ky/louisville-jefferson-county-metro-government");
+  assert.equal(renamed.status, 301);
+  assert.equal(renamed.headers.get("Location"), "https://fairweather.megaden.cc/weather/ky/louisville");
 });
 
 test("index page and sitemap list loaded cities only", async () => {
