@@ -8,8 +8,9 @@
 // the live map from NOAA airport reports (worker/livemap.js). Nothing here calls Open-Meteo.
 
 import { accounts } from "./accounts.js";
+import { alerts, alertsTick } from "./alerts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
-import { pages } from "./pages.js";
+import { pages, setCellBuilder } from "./pages.js";
 import {
   applyPrecipFactors, buildClimate, buildRecent, DATA_VERSION, dayIndex, precipFactors, SCORE_VERSION,
   snowFactors, snowTargets, wetCutoffs, withWetCutoffs,
@@ -47,6 +48,8 @@ export default {
     if (billed) return billed;
     const account = await accounts(request, env);
     if (account) return account;
+    const alerted = await alerts(request, env);
+    if (alerted) return alerted;
     const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap }[url.pathname];
     if (handler) {
       try {
@@ -58,7 +61,7 @@ export default {
     }
     try {
       const page = await pages(request, url, env, ctx);
-      if (page) return withAdsMeta(page, env);
+      if (page) return url.pathname.startsWith("/embed/") ? page : withAdsMeta(page, env);
     } catch (err) {
       console.error(url.pathname, "page failed", err);
       return new Response("Something went wrong. Please try again.", { status: 500 });
@@ -66,10 +69,13 @@ export default {
     return withAdsMeta(await env.ASSETS.fetch(request), env);
   },
 
-  // Cron every 5 minutes (wrangler.jsonc): loads the next big city onto the leaderboard. Once an
+  // Cron every 5 minutes (wrangler.jsonc): sends due great-day alerts or loads the next big city onto the leaderboard. Once an
   // hour (the run at :15) it also refreshes the live map from NOAA airport reports.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
+    // Great-day alerts first (worker/alerts.js): when some browser's 6 PM check is due, that's this
+    // run's work and loading a city waits for the next run, so each run stays small.
+    const alerted = await alertsTick(env, event.scheduledTime).catch((err) => (console.error("alerts failed", err), false));
+    if (!alerted) ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
     if (new Date(event.scheduledTime).getUTCMinutes() === 15) {
       ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
     }
@@ -137,7 +143,7 @@ async function recent(request, url, env, ctx) {
   const zip = (url.searchParams.get("zip") || "").trim();
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
   const today = new Date().toISOString().slice(0, 10);
-  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa`);
+  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa2`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
 
@@ -234,6 +240,8 @@ function respond(cacheKey, ctx, zip, place, cell) {
 }
 
 const snap = (deg) => Math.round(deg / GRID) * GRID;
+// City guides and comparison pages build a missing city's year the same way as /api/climate.
+setCellBuilder(getCell);
 export const cellKey = (lat, lon) => `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
 
 async function asset(env, path) {

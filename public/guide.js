@@ -2,6 +2,7 @@
 import { isDefaultPrefs, makeScorer } from "./score.js";
 import { setupPlaces } from "./map-places.js?v=2";
 import { attachSearch } from "./search.js?v=2";
+import "./embed-ui.js?v=1"; // "Embed on your site" button on city guides
 
 const prefs = (() => {
   try {

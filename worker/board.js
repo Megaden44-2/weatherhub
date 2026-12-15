@@ -1,5 +1,9 @@
-// The top 10 leaderboard. Every place lives in the D1 table `board`, one row per weather grid
-// cell (zip codes in the same ~25 km cell have the same weather). Rows come from two sources:
+// The top 10 leaderboard. Every place lives in the D1 table `board`, one row per zip code. The
+// key column `cell` is "<grid cell>:<zip>" ("47.50,-122.25:98101"): each zip has its own NOAA
+// climate, so nearby zips in one ~25 km grid cell no longer share a row. Rows from before that
+// were keyed by the grid cell alone ("47.50,-122.25"), and nearby cities overwrote each other
+// (New York and Jersey City, Houston and Pasadena); the cron rebuilds those (legacyRows). Rows
+// come from two sources:
 // - "city": a cron every 5 minutes loads public/data/cities.json (the ~300 biggest US cities) one
 //   by one, so each run stays well inside the Worker's CPU limit;
 // - "search": any zip anyone looks up joins too.
@@ -44,9 +48,14 @@ function init(db) {
   return ready;
 }
 
+// A row's key, and the grid cell ("lat,lon") inside one.
+export const rowKey = (cell, zip) => `${cell}:${zip}`;
+const cellOf = (key) => key.split(":")[0];
+const LEGACY = "cell NOT LIKE '%:%'";
+
 // Weekly samples of air quality and estimated pollen for a cell. `key` is the cell's "lat,lon".
 export async function sampleExtras(env, key, days) {
-  const [lat, lon] = key.split(",").map(Number);
+  const [lat, lon] = cellOf(key).split(",").map(Number);
   const air = nearestAir(await loadAir(env), lat, lon);
   const pollen = estimatePollen(days).total;
   const pick = (arr) => Array.from({ length: 52 }, (_, k) => Math.round(arr[3 + 7 * k]));
@@ -66,7 +75,7 @@ export async function backfillExtras(env, limit = 20) {
   const updates = [];
   for (const r of results) {
     // Results are stored per zip (since version 1.3).
-    const kvKey = `v${r.version}:${r.last_year}:${r.cell}:${r.zip}`;
+    const kvKey = `v${r.version}:${r.last_year}:${cellOf(r.cell)}:${r.zip}`;
     const cell = await env.CLIMATE.get(kvKey, "json");
     if (!cell) continue;
     updates.push(env.DB.prepare("UPDATE board SET extras = ?, great = ?, summary = ? WHERE cell = ?")
@@ -108,13 +117,13 @@ function row(cell) {
 }
 
 
-// Adds a place (or refreshes it when its stored data is out of date). A searched zip never
-// replaces a city's name for the same cell.
+// Adds a place (or refreshes it when its stored data is out of date). Searching a city's own zip
+// never replaces the city's name. Also drops the old grid-cell row for the same cell, if any.
 export async function recordPlace(env, place, got) {
   await init(env.DB);
   const r = row(got.cell);
   const extras = await sampleExtras(env, got.key, got.cell.days);
-  await env.DB.prepare(`INSERT INTO board (cell, zip, city, state, source, version, last_year, avg, peak, nice, poor, inputs, updated, extras, great, summary)
+  const insert = env.DB.prepare(`INSERT INTO board (cell, zip, city, state, source, version, last_year, avg, peak, nice, poor, inputs, updated, extras, great, summary)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
       ON CONFLICT(cell) DO UPDATE SET
         zip = CASE WHEN board.source = 'city' AND excluded.source = 'search' THEN board.zip ELSE excluded.zip END,
@@ -126,10 +135,13 @@ export async function recordPlace(env, place, got) {
         summary = excluded.summary
       WHERE board.version != excluded.version OR board.last_year != excluded.last_year OR excluded.source = 'city' OR board.extras IS NULL
         OR board.great IS NULL OR board.summary IS NULL`)
-    .bind(got.key, place.zip, place.city || "", place.state || "", place.source, VERSION, got.lastYear,
-      r.avg, r.peak, r.nice, r.poor, r.inputs, Date.now(), extras, r.great, r.summary)
-    .run();
+    .bind(rowKey(got.key, place.zip), place.zip, place.city || "", place.state || "", place.source, VERSION, got.lastYear,
+      r.avg, r.peak, r.nice, r.poor, r.inputs, Date.now(), extras, r.great, r.summary);
+  await env.DB.batch([insert, env.DB.prepare("DELETE FROM board WHERE cell = ?").bind(got.key)]);
 }
+
+// Old rows rebuilt per cron run at most: each costs a few reads when its zip is already in KV.
+const LEGACY_PER_RUN = 8;
 
 // Cron: load cities until one has to be built from the NOAA files (~10 ms of CPU), then stop.
 // Cities already stored in KV (someone looked them up) cost almost nothing, so several can go in one run.
@@ -138,28 +150,32 @@ export async function seedNext(env, ctx, getCell) {
   await init(env.DB);
   const filled = await backfillExtras(env);
   if (filled) console.log("added air and pollen to", filled, "places");
-  // A place from before the switch to NOAA data: rebuild it (one per run, ~10 ms of CPU).
-  const old = await env.DB.prepare("SELECT zip, city, state, source FROM board WHERE version != ? LIMIT 1").bind(VERSION).first();
-  if (old) {
-    const shard = await env.ASSETS.fetch(new Request(`https://assets.local/data/zips/${old.zip.slice(0, 3)}.json`));
-    const place = shard.ok ? (await shard.json())[old.zip] : null;
-    const got = place ? await getCell(env, ctx, { zip: old.zip, lat: place[0], lon: place[1] }) : { error: true };
+  // Places from before the switch to NOAA data, or keyed by grid cell only: rebuild each from its
+  // own zip. Stops after the first one that has to be built (~10 ms of CPU).
+  const { results: old } = await env.DB.prepare(`SELECT cell, zip, city, state, source FROM board WHERE version != ? OR ${LEGACY} LIMIT ?`)
+    .bind(VERSION, LEGACY_PER_RUN).all();
+  for (const o of old) {
+    const shard = await env.ASSETS.fetch(new Request(`https://assets.local/data/zips/${o.zip.slice(0, 3)}.json`));
+    const place = shard.ok ? (await shard.json())[o.zip] : null;
+    const got = place ? await getCell(env, ctx, { zip: o.zip, lat: place[0], lon: place[1] }) : { error: true };
     if (got.error) {
       // No NOAA data for it (Guam, say): drop it rather than retry every run.
-      await env.DB.prepare("DELETE FROM board WHERE zip = ? AND version != ?").bind(old.zip, VERSION).run();
-      console.log("dropped old place", old.zip);
-    } else {
-      await recordPlace(env, { zip: old.zip, city: old.city, state: old.state, source: old.source }, got);
-      console.log("rebuilt old place", old.zip, old.city, got.fresh ? "(built)" : "(from KV)");
+      await env.DB.prepare("DELETE FROM board WHERE cell = ?").bind(o.cell).run();
+      console.log("dropped old place", o.zip);
+      continue;
     }
-    if (!got.error && got.fresh) return;
+    await recordPlace(env, { zip: o.zip, city: o.city, state: o.state, source: o.source }, got);
+    // recordPlace drops the old row when its key is this zip's grid cell; any other old key goes here.
+    await env.DB.prepare(`DELETE FROM board WHERE cell = ? AND (version != ? OR ${LEGACY})`).bind(o.cell, VERSION).run();
+    console.log("rebuilt old place", o.zip, o.city, got.fresh ? "(built)" : "(from KV)");
+    if (got.fresh) return;
   }
   const res = await env.ASSETS.fetch(new Request("https://assets.local/data/cities.json"));
   const cities = await res.json();
   const lastYear = NOAA_LAST;
   const done = new Set(
-    (await env.DB.prepare("SELECT zip FROM board WHERE source = 'city' AND version = ? AND last_year = ?").bind(VERSION, lastYear).all())
-      .results.map((r) => r.zip)
+    (await env.DB.prepare(`SELECT zip FROM board WHERE source = 'city' AND version = ? AND last_year = ? AND NOT (${LEGACY})`)
+      .bind(VERSION, lastYear).all()).results.map((r) => r.zip)
   );
   for (const [zip, city, state] of cities) {
     if (done.has(zip)) continue;
@@ -182,7 +198,7 @@ export async function leaderboard(request, url, env, ctx) {
   const json = (body, status = 200, headers = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
   if (!env.DB) return json({ places: [], total: 0 });
-  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x3`);
+  const cacheKey = new Request(`${url.origin}/api/leaderboard?v=${VERSION}.x5`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   await init(env.DB);
@@ -191,11 +207,22 @@ export async function leaderboard(request, url, env, ctx) {
     `SELECT zip, city, state, source, avg, peak, nice, great, poor, inputs, extras FROM board
       WHERE version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year = ? ORDER BY avg DESC`
   ).bind(...SHOWN_VERSIONS, lastYear).all();
-  const places = results.map((r) => ({
-    zip: r.zip, city: r.city && cityName(r.city), state: r.state, city_seed: r.source === "city",
-    avg: r.avg, peak: r.peak, nice: r.nice, great: r.great, poor: r.poor, inputs: JSON.parse(r.inputs),
-    extras: r.extras ? JSON.parse(r.extras) : null,
-  }));
+  // One entry per place name: a big city's own row wins over searched zips in the same city, and
+  // among searched zips the best one (rows come best first).
+  const named = new Set(results.filter((r) => r.source === "city").map((r) => `${cityName(r.city)}|${r.state}`));
+  const places = [];
+  for (const r of results) {
+    const name = `${cityName(r.city)}|${r.state}`;
+    if (r.source !== "city") {
+      if (named.has(name)) continue;
+      named.add(name);
+    } else if (places.some((p) => p.city_seed && p.zip === r.zip)) continue; // old and new row during the upgrade
+    places.push({
+      zip: r.zip, city: r.city && cityName(r.city), state: r.state, city_seed: r.source === "city",
+      avg: r.avg, peak: r.peak, nice: r.nice, great: r.great, poor: r.poor, inputs: JSON.parse(r.inputs),
+      extras: r.extras ? JSON.parse(r.extras) : null,
+    });
+  }
   const response = json({ total: places.length, cities: places.filter((p) => p.city_seed).length, places }, 200,
     { "Cache-Control": `public, max-age=${BOARD_SECONDS}` });
   ctx.waitUntil(caches.default.put(cacheKey, response.clone()));

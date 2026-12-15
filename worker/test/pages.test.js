@@ -99,18 +99,20 @@ test("city page renders from stored data without calling Open-Meteo", async () =
   assert.match(html, /href="\/weather\/wa\/spokane"/, "links to other cities in the state");
   assert.match(html, /href="\/weather\/ca\/san-diego"/, "links to cities with a similar score");
   assert.match(html, /href="\/\?zip=98121"/, "links to the interactive app");
+  assert.match(html, /data-embed data-city="Seattle" data-state="WA"/, "has the Embed button");
   assert.doesNotMatch(html, /noindex/);
   assert.equal((html.match(/<article class="mcard">/g) || []).length, 12);
   // JSON-LD must parse.
   for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(m[1]);
 });
 
-test("a city that isn't loaded yet is a noindex 404 and never triggers a lookup", async () => {
+test("a city whose year isn't stored yet is built from the NOAA files, with no outside calls", async () => {
   const res = await get("/weather/tx/austin");
-  assert.equal(res.status, 404);
+  assert.equal(res.status, 200);
   const html = await res.text();
-  assert.match(html, /noindex/);
-  assert.match(html, /href="\/\?zip=78703"/);
+  assert.match(html, /Best time to visit Austin, TX/);
+  assert.doesNotMatch(html, /noindex/);
+  assert.ok([...kv.keys()].some((k) => k.endsWith(":78703")), "the built year is kept in KV");
   assert.equal(upstreamCalls.length, 0);
   assert.equal((await get("/weather/tx/nowhere")).status, 404);
   assert.equal((await get("/weather/zz")).status, 404);
@@ -136,8 +138,8 @@ test("index page and sitemap list loaded cities only", async () => {
   const xml = await res.text();
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/weather\/wa\/seattle<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/map<\/loc>/);
-  // home, map, guide index, about, 3 cities, the comparison index and the 3 pairs of loaded cities
-  assert.equal((xml.match(/<url>/g) || []).length, 11);
+  // home, map, guide index, about, embed, 3 cities, the comparison index and the 3 pairs of loaded cities
+  assert.equal((xml.match(/<url>/g) || []).length, 12);
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/compare\/seattle-wa-vs-spokane-wa<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.doesNotMatch(xml, /austin/);
 });
@@ -171,15 +173,14 @@ test("comparison page renders two stored cities without calling Open-Meteo", asy
   assert.match(index, /href="\/compare\/seattle-wa-vs-spokane-wa"/);
 });
 
-test("comparison URLs have one canonical order, and unloaded cities never trigger a lookup", async () => {
+test("comparison URLs have one canonical order, and cities not stored yet are built without outside calls", async () => {
   const res = await get("/compare/spokane-wa-vs-seattle-wa");
   assert.equal(res.status, 301);
   assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/compare/seattle-wa-vs-spokane-wa");
   assert.equal((await get("/Compare/Seattle-WA-vs-Spokane-WA")).status, 301);
 
-  const missing = await get("/compare/austin-tx-vs-phoenix-az");
-  assert.equal(missing.status, 404);
-  assert.match(await missing.text(), /noindex/);
+  const built = await get("/compare/austin-tx-vs-phoenix-az");
+  assert.equal(built.status, 200);
   assert.equal((await get("/compare/nowhere-zz-vs-seattle-wa")).status, 404);
   assert.equal((await get("/compare/seattle-wa-vs-seattle-wa")).status, 404);
   assert.equal((await get("/compare/seattle")).status, 404);
@@ -390,4 +391,16 @@ test("old census city names redirect to the cleaned-up ones", async () => {
   assert.equal((await get("/weather/id/boise-city")).headers.get("location"), "https://fairweather.megaden.cc/weather/id/boise");
   assert.equal((await get("/compare/seattle-wa-vs-urban-honolulu-hi")).headers.get("location"),
     "https://fairweather.megaden.cc/compare/honolulu-hi-vs-seattle-wa");
+});
+
+test("the /embed page offers loaded cities, biggest first as the default", async () => {
+  await loadSeattle();
+  const res = await get("/embed");
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /<link rel="canonical" href="https:\/\/fairweather.megaden.cc\/embed">/);
+  assert.match(html, /<option value="CA\|San Diego" selected>San Diego, CA<\/option>/);
+  assert.match(html, /<option value="WA\|Seattle">Seattle, WA<\/option>/);
+  assert.match(html, /mountEmbed/);
+  for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(m[1]);
 });

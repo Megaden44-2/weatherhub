@@ -112,7 +112,7 @@ export async function currentUser(db, req) {
 }
 
 // Per-IP limits on sign-in, sign-up and password checks, kept in D1 so they hold across isolates.
-async function limited(db, key, max, windowMs) {
+export async function limited(db, key, max, windowMs) {
   const since = now() - windowMs;
   const [, , row] = await db.batch([
     db.prepare('DELETE FROM attempts WHERE t < ?').bind(now() - 864e5),
@@ -136,7 +136,7 @@ function cleanPlace(p) {
 }
 // Every score factor a person can weight. Keep in step with WEIGHTS in public/score.js.
 const WEIGHT_KEYS = ['temperature', 'humidity', 'rain', 'clouds', 'wind', 'air', 'pollen'];
-function cleanPrefs(p) {
+export function cleanPrefs(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
   const out = {};
   if (p.weights && typeof p.weights === 'object') {

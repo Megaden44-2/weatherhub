@@ -350,11 +350,12 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
 }
 
 // Live weather at a zip: { tz, time, current, hours, days }. Throws NwsError when NWS is down.
-export async function nwsLive(zip, lat, lon, elevation, env) {
+// observation: false skips the station's latest report (the forecast alone is enough for alerts).
+export async function nwsLive(zip, lat, lon, elevation, env, { observation = true } = {}) {
   const p = await point(zip, lat, lon, env);
   const [grid, obs] = await Promise.all([
     nwsJson(p.grid),
-    p.station ? nwsJson(`${API}/stations/${p.station}/observations/latest`).then((r) => r.properties).catch(() => null) : null,
+    p.station && observation ? nwsJson(`${API}/stations/${p.station}/observations/latest`).then((r) => r.properties).catch(() => null) : null,
   ]);
   return buildLive(grid.properties, obs, { tz: p.tz, lat, lon, elevation });
 }
