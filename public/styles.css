@@ -124,6 +124,7 @@ a:hover { color: #dbe8ff; }
 .today-list div { border-top: 1px solid rgba(255, 255, 255, 0.14); padding-top: 8px; }
 .today-list dt { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .today-list dd { margin: 2px 0 0; font-size: 16px; font-weight: 500; }
+.today-list .typical { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 
 .temp-row.current { background: rgba(255, 255, 255, 0.1); border-radius: 8px; margin: 0 -8px; padding: 0 8px; font-weight: 600; }
 .now-dot {

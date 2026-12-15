@@ -20,6 +20,7 @@ import { EXTRAS_VERSION, withExtras } from "./air.js";
 
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
 const ELEVATION_URL = "https://api.open-meteo.com/v1/elevation";
+const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const YEARS = 10;
 const CACHE_SECONDS = 30 * 24 * 3600;
 const RECENT_SECONDS = 6 * 3600; // this year so far: refreshed a few times a day
@@ -30,7 +31,7 @@ export default {
     const url = new URL(request.url);
     const account = await accounts(request, env);
     if (account) return account;
-    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/leaderboard": leaderboard, "/api/where": where }[url.pathname];
+    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where }[url.pathname];
     if (handler) {
       try {
         return await handler(request, url, env, ctx);
@@ -172,6 +173,67 @@ async function recent(request, url, env, ctx) {
   }
   const response = json({ zip, ...body }, 200, { "Cache-Control": `public, max-age=${settled ? RECENT_SECONDS : 60}` });
   if (settled) ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
+  return response;
+}
+
+// GET /api/today?zip=77002: today's forecast at the zip (its own local date), so the Today card can
+// show the actual day next to the typical one. Metric units, like the climate. Cached for an hour.
+export const FORECAST_VARS = [
+  "temperature_2m_max",
+  "temperature_2m_min",
+  "apparent_temperature_max",
+  "precipitation_probability_max",
+  "precipitation_sum",
+  "snowfall_sum",
+  "wind_speed_10m_mean",
+  "dew_point_2m_mean",
+  "cloud_cover_mean",
+  "uv_index_max",
+];
+async function today(request, url, env, ctx) {
+  const zip = (url.searchParams.get("zip") || "").trim();
+  if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
+  const hour = new Date().toISOString().slice(0, 13);
+  const cacheKey = new Request(`${url.origin}/api/today?zip=${zip}&h=${hour}`);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+
+  const place = await lookupZip(zip, url, env);
+  if (!place) return json({ error: `We couldn't find zip code ${zip}.` }, 404);
+  const params = new URLSearchParams({
+    latitude: String(place[0]),
+    longitude: String(place[1]),
+    daily: FORECAST_VARS.join(","),
+    timezone: "auto",
+    forecast_days: "1",
+  });
+  const upstream = await fetch(`${FORECAST_URL}?${params}`, { headers: { "User-Agent": "WeatherHub" } });
+  if (!upstream.ok) {
+    console.error("open-meteo forecast", upstream.status, await upstream.text());
+    return json({ error: "Today's forecast isn't available right now." }, 503);
+  }
+  const d = (await upstream.json()).daily || {};
+  const v = (key) => {
+    const x = d[key]?.[0];
+    return typeof x === "number" && !Number.isNaN(x) ? x : null;
+  };
+  const body = {
+    zip,
+    date: d.time?.[0] || null,
+    hi: v("temperature_2m_max"),
+    lo: v("temperature_2m_min"),
+    feels: v("apparent_temperature_max"),
+    rainChance: v("precipitation_probability_max"),
+    precip: v("precipitation_sum"),
+    snow: v("snowfall_sum"),
+    wind: v("wind_speed_10m_mean"),
+    dew: v("dew_point_2m_mean"),
+    cloud: v("cloud_cover_mean"),
+    uv: v("uv_index_max"),
+  };
+  if (body.hi == null) return json({ error: "Today's forecast isn't available right now." }, 503);
+  const response = json(body, 200, { "Cache-Control": "public, max-age=1800" });
+  ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
   return response;
 }
 
