@@ -96,7 +96,7 @@
     $("#fbMsg").focus();
     if (!$("#fbEmail").value) {
       try {
-        const me = await (await fetch("/api/me", { credentials: "same-origin" })).json();
+        const me = await (await fetch("/api/me", { credentials: "same-origin", cache: "no-store" })).json();
         if (me.email && !$("#fbEmail").value) $("#fbEmail").value = me.email;
       } catch {}
     }

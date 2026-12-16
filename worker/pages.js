@@ -571,11 +571,7 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>
         <span>Map</span>
       </a>
-      <a href="/rankings" class="places-btn nav-btn" aria-label="Rankings"${nav === "rankings" ? ` aria-current="page"` : ""}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4.5v1.5a3 3 0 0 0 3.3 3M16.5 6h3v1.5a3 3 0 0 1-3.3 3M12 13.5v3.5M8 20.5h8M9.5 17h5v3.5"/></svg>
-        <span>Rankings</span>
-      </a>
-      <a href="/weather" class="places-btn nav-btn" aria-label="City guides"${nav === "guides" ? ` aria-current="page"` : ""}>
+      <a href="/weather" class="places-btn nav-btn" aria-label="City guides"${nav === "guides" || nav === "rankings" ? ` aria-current="page"` : ""}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v14"/></svg>
         <span>City guides</span>
       </a>
@@ -632,10 +628,10 @@ ${body}
     <p class="set-legal"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </section>
 </aside>
-<script type="module" src="/guide.js?v=6"></script>
+<script type="module" src="/guide.js?v=7"></script>
 <script src="/theme.js?v=4" defer></script>
 <script src="/viewport.js?v=1" defer></script>
-<script src="/feedback.js?v=1" defer></script>
+<script src="/feedback.js?v=2" defer></script>
 <script src="/ads.js?v=1" defer></script>
 <script src="/adfree.js?v=3" defer></script>
 </body>
