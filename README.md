@@ -71,7 +71,8 @@ rated 0 to 10 and weighted:
 | Estimated pollen | 0%, personalize to add | none | very high |
 
 Bands: Great 80+, Nice 60 to 79, Fair 40 to 59, Poor under 40. To change the formula, edit `ratings`
-and `WEIGHTS` in `public/score.js` and bump `SCORE_VERSION` so cached results refresh.
+and `WEIGHTS` in `public/score.js` and bump `SCORE_VERSION` so cached results refresh, mirror it in
+`scripts/map_score.py`, then run `npm run map-rescore` to rebuild the map's score layer.
 
 ## Data and licensing
 

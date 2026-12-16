@@ -63,6 +63,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.spatial import cKDTree
 
+from map_score import score  # the nice weather score on arrays (shared with rescore-map.py)
+
 FIRST_YEAR, LAST_YEAR = 1991, 2020
 NCLIMGRID = "https://noaa-nclimgrid-monthly-pds.s3.amazonaws.com/nclimgrid_{}.nc"
 HOURLY = ("https://noaa-normals-pds.s3.amazonaws.com/normals-hourly/1991-2020/archive/"
@@ -314,20 +316,6 @@ def uv_month(lat, elev, cloud):
     return out
 
 
-def score(feels, dew, wet, cloud, wind_kmh):
-    """public/score.js niceScore, on arrays (°C, %, km/h in)."""
-    f = feels * 9 / 5 + 32
-    d = dew * 9 / 5 + 32
-    mph = wind_kmh / 1.609344
-    c10 = lambda x: np.clip(x, 0, 10)
-    t = np.where((f >= 68) & (f <= 80), 10, np.where(f < 68, c10((f - 45) / 23 * 10), c10((95 - f) / 15 * 10)))
-    h = c10((75 - d) / 20 * 10)
-    r = c10(10 * (1 - wet / 60))
-    c = np.where(cloud < 10, 8 + cloud / 5, np.where(cloud <= 30, 10, 10 - 7 * (cloud - 30) / 70))
-    w = np.where(mph <= 10, 10, c10((30 - mph) / 20 * 10))
-    return 3.5 * t + 1.5 * h + 2.5 * r + 1.5 * c + 1 * w
-
-
 # ---------- output ----------
 
 def encode(name, grid):
@@ -486,7 +474,7 @@ def build_region(region, folder, coords, hourly, wet_st, snow_st, air_st):
 
     feels = apparent(hi, dew, wind)
     uv = uv_month(LAT, elev, cloud)
-    sc = score(feels, dew, wet, cloud, wind)
+    sc = score(feels, lo, dew, wet, cloud, wind)
 
     layers = {"hi": hi, "lo": lo, "feels": feels, "dew": dew, "precip": precip, "snow": snow, "wet": wet,
               "wind": wind, "cloud": cloud, "uv": uv, "aqi": aqi, "score": sc}
