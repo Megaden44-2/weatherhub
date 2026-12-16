@@ -17,7 +17,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
-// Live weather and today's forecast: always ask the server (which caches them for 10 minutes and an
+// Live weather: always ask the server (which caches them for 10 minutes and an
 // hour), never the browser's own cache. Cloudflare's default Browser Cache TTL raises their
 // max-age to 4 hours, which would show hours-old "live" weather on a return visit.
 const FRESH = { cache: "no-cache" };
@@ -28,7 +28,6 @@ let units = localStorage.getItem("units") === "metric" ? "metric" : "us";
 let climate = null;
 let lastZip = "";
 let recent = null; // this year so far, from /api/recent
-let forecast = null; // today's forecast for the shown zip, from /api/today
 let compare = localStorage.getItem("compare") === "on";
 const THIS_YEAR = new Date().getFullYear();
 
@@ -348,7 +347,6 @@ function render() {
   $("heroBest").textContent = best.start === best.end
     ? `Best around ${dayName(best.peak)}, peaking at ${best.score}`
     : `Best from ${dayName(best.start)} to ${dayName(best.end)}, peaking at ${best.score}`;
-  $("heroNote").textContent = `Average of ${c.years[0]} to ${c.years[1]}, scored 0 to 100`;
   updateSaveButton();
 
   // Nice weather score
@@ -371,7 +369,6 @@ function render() {
       (yearScores()?.[i] != null ? ` · ${THIS_YEAR}: scored ${yearScores()[i]} (7-day average)` : "");
   });
 
-  renderToday();
   renderVisit(months, best);
 
   // Temperature: Apple-style range bars per month, today's typical high marked in this month's row
@@ -586,16 +583,6 @@ function renderMinis(days, months, best) {
   });
 
   const i = TODAY;
-  const f = todayForecast();
-  setMini("todayCard", {
-    title: "Today",
-    value: f ? `${f.score} <small>${band(f.score)}</small>` : `${days.score[i]} <small>${band(days.score[i])}</small>`,
-    sub: f
-      ? `${fmt.temp(f.hi)}° / ${fmt.temp(f.lo)}° · ${f.wet}% chance of rain`
-      : `${fmt.temp(days.hi[i])}° / ${fmt.temp(days.lo[i])}° · ${days.wet[i]}% chance of rain`,
-    chart: spark({ values: days.score, min: 0, max: 100 }),
-  });
-
   const coldest = Math.min(...months.map((m) => m.lo));
   const warmest = Math.max(...months.map((m) => m.hi));
   const hotM = months.findIndex((m) => m.hi === warmest);
@@ -697,10 +684,7 @@ function renderCounts() {
       `<span>${Math.round(m.great)}</span><div class="stack" style="height:120px;justify-content:flex-start">${segs}</div>` +
       `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
   }).join("");
-  const best = counts.months.map((m, i) => ({ n: m.great, i })).sort((a, b) => b.n - a.n)[0];
-  let note = (best.n >= 0.5 ? `Most great days in ${MONTHS[best.i]}, about ${Math.round(best.n)}. ` : "Great days are rare here. ") +
-    "Numbers above the bars are great days (score 80+)." +
-    (personal ? " Counted with the standard score." : "");
+  let note = "";
   if (compare && recent?.counts && recent.through) {
     const last = dayIndexOf(recent.through);
     const normal = normalToDate(counts, last);
@@ -839,7 +823,7 @@ function renderAirPollen() {
     $("airChart").innerHTML = "";
     $("airNote").textContent = "";
   } else {
-    const { months, county, km, pollutant, years, badDays } = c.air;
+    const { months, km, badDays } = c.air;
     const worst = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.aqi - a.aqi)[0];
     const goodShare = Math.round(months.reduce((a, m, i) => a + m.good * MONTH_DAYS[i], 0) / 365);
     $("airBig").innerHTML = `${goodShare}% <small>of days have good air</small>`;
@@ -860,13 +844,8 @@ function renderAirPollen() {
         `<div class="bar air" style="height:${Math.max(4, (m.aqi / top) * 120)}px;background:${b.solid}"></div>` +
         `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
     }).join("");
-    const dist = (k) => (units === "us" ? `${Math.round(k / 1.609344)} mi` : `${k} km`);
-    const { stations = 1, farKm = km } = c.air;
-    const source = stations > 1
-      ? `blended from the ${stations} nearest EPA stations (within ${dist(farKm)}, closest in ${county})`
-      : `from the nearest EPA station, in ${county}` + (km >= 10 ? ` (${dist(km)} away)` : "");
     const far = km > 100 ? " The closest station is far away, so take this as a rough guide." : "";
-    $("airNote").textContent = `Typical daily AQI by month, ${source}, ${years[0]} to ${years[1]}. Mostly ${pollutant}.${far}`;
+    $("airNote").textContent = far.trim();
   }
 
   if (c.pollen) {
@@ -902,81 +881,6 @@ function renderAirPollen() {
         (parts.length ? ` · ${parts.join(", ")}` : "");
     });
   }
-}
-
-// Today's forecast for the shown zip, scored like any other day (with your settings), or null
-// until it loads. Air and pollen aren't forecast, so the score uses the typical values for the date.
-function todayForecast() {
-  if (!climate || !forecast || forecast.zip !== climate.zip || forecast.error || forecast.hi == null) return null;
-  const i = forecast.date ? dayIndexOf(forecast.date) : TODAY;
-  const d = climate.days;
-  const wet = Math.round(forecast.rainChance ?? (forecast.precip >= 1 ? 100 : 0));
-  const pick = (v, typical) => (v == null ? typical : v);
-  const f = {
-    i,
-    hi: forecast.hi,
-    lo: pick(forecast.lo, d.lo[i]),
-    feels: pick(forecast.feels, forecast.hi),
-    dew: pick(forecast.dew, d.dew[i]),
-    wind: pick(forecast.wind, d.wind[i]),
-    cloud: Math.round(pick(forecast.cloud, d.cloud[i])),
-    uv: forecast.uv,
-    snow: forecast.snow,
-    wet,
-  };
-  f.score = scorer.score({
-    feelsF: cToF(f.feels), lowF: cToF(f.lo), dewF: cToF(f.dew), wetPct: wet, cloudPct: f.cloud, windMph: kmhToMph(f.wind),
-    aqi: d.aqi?.[i] ?? null, pollen: d.pollen?.[i] ?? null,
-  });
-  return f;
-}
-
-async function loadForecast(zip) {
-  if (forecast && forecast.zip === zip && !forecast.error && Date.now() - forecast.at < 30 * 60000) return;
-  try {
-    const res = await fetch(`/api/today?zip=${encodeURIComponent(zip)}`, FRESH);
-    const body = await res.json().catch(() => ({}));
-    forecast = res.ok ? { ...body, at: Date.now() } : { zip, error: true };
-  } catch {
-    forecast = { zip, error: true };
-  }
-  if (climate && climate.zip === zip) render();
-}
-
-// "Today" card: today's forecast, with what's typical for the date beside it. Until the forecast
-// loads (or if it can't), a typical day like today.
-function renderToday() {
-  const { days } = scoredView(climate);
-  const f = todayForecast();
-  const i = f ? f.i : TODAY;
-  const was = (v) => `<span class="typical">normally ${esc(v)}</span>`;
-  const row = (key, now, typical) => [key, f ? esc(now) + was(typical) : esc(typical)];
-  const deg = "°";
-  $("todayTitle").textContent = f ? `Today, ${dayName(i)} · forecast` : `Today, ${dayName(i)} · a typical day`;
-  $("todayScore").innerHTML = f
-    ? `${f.score} <small>${band(f.score)} · normally ${days.score[i]}</small>`
-    : `${days.score[i]} <small>${band(days.score[i])}</small>`;
-  $("todaySummary").textContent = f
-    ? "Nice weather score for today's forecast. Gray shows a typical day like today, from 10 years of history."
-    : "Nice weather score for a typical day like today, based on 10 years of history.";
-  const items = [
-    row("High / low", f && `${fmt.temp(f.hi)}${deg} / ${fmt.temp(f.lo)}${deg}`, `${fmt.temp(days.hi[i])}${deg} / ${fmt.temp(days.lo[i])}${deg}`),
-    row("Feels like", f && `${fmt.temp(f.feels)}${deg} at the warmest`, f ? `${fmt.temp(days.feels[i])}${deg}` : `${fmt.temp(days.feels[i])}${deg} at the warmest`),
-    row("Chance of rain", f && `${f.wet}%`, `${days.wet[i]}%`),
-    row("Humidity", f && `dew point ${fmt.temp(f.dew)}${deg}, ${dewFeel(f.dew)}`, f ? `${fmt.temp(days.dew[i])}${deg}` : `dew point ${fmt.temp(days.dew[i])}${deg}, ${dewFeel(days.dew[i])}`),
-    row("Wind", f && `${fmt.wind(f.wind)} ${fmt.windUnit()}, ${windFeel(f.wind)}`, f ? `${fmt.wind(days.wind[i])} ${fmt.windUnit()}` : `${fmt.wind(days.wind[i])} ${fmt.windUnit()}, ${windFeel(days.wind[i])}`),
-    row("Clouds", f && `${f.cloud}%, ${cloudFeel(f.cloud)}`, f ? `${days.cloud[i]}%` : `${days.cloud[i]}%, ${cloudFeel(days.cloud[i])}`),
-    ...(days.uv
-      ? [f && f.uv != null
-        ? row("UV index", `${Math.round(f.uv)}, ${uvFeel(f.uv)}`, `${Math.round(days.uv[i])}`)
-        : ["UV index", esc(`${Math.round(days.uv[i])}, ${uvFeel(days.uv[i])}`)]]
-      : []),
-    ...(f && f.snow >= 0.1 ? [["Snow", esc(`${fmt.snow(f.snow)}`)]] : []),
-    ...(!f && days.snow && days.snow[i] >= 1 ? [["Chance of snow", `${days.snow[i]}%`]] : []),
-    ...(days.aqi ? [["Air quality", esc(`AQI ${Math.round(days.aqi[i])}, ${aqiInfo(days.aqi[i]).label.toLowerCase()}${f ? ", typical" : ""}`)]] : []),
-    ...(days.pollen ? [["Pollen", esc(`${pollenLevel(days.pollen[i])}${mainPollen(i) ? `, mostly ${mainPollen(i)}` : ""}, estimated`)]] : []),
-  ];
-  $("todayList").innerHTML = items.map(([key, v]) => `<div><dt>${key}</dt><dd>${v}</dd></div>`).join("");
 }
 
 // Why a day scores what it does: each factor's points out of its weight.
@@ -1383,7 +1287,6 @@ async function load(zip) {
     renderSaved();
     placeShown(body);
     loadRecent(zip);
-    loadForecast(zip);
     loadVs();
   } catch (err) {
     if (zip !== lastZip) return;

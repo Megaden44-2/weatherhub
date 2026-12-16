@@ -124,7 +124,6 @@
         <div id="heroScore" class="hero-score"></div>
         <div id="heroScoreLabel" class="hero-label"></div>
         <div id="heroBest" class="hero-best"></div>
-        <div id="heroNote" class="hero-note"></div>
         <button type="button" id="compareBtn" class="compare" aria-pressed="false">
           <span class="swatch" aria-hidden="true"></span><span id="compareText">Compare with this year</span>
         </button>
@@ -155,7 +154,6 @@
           <div class="breakdown">
             <h3 id="whyTitle" class="why-title"></h3>
             <div id="whyRows"></div>
-            <p class="why-key">Bar colors use the same scale as the chart: green great, lime nice, yellow fair, orange poor.</p>
           </div>
         </section>
 
@@ -166,13 +164,6 @@
           <a id="visitLink" class="visit-link" hidden></a>
         </section>
         <div class="ad-slot span4" hidden><span class="ad-label">Advertisement</span></div>
-
-        <section id="todayCard" class="card span2 today-card tile">
-          <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="todayTitle">Today</span></h2>
-          <div id="todayScore" class="big"></div>
-          <p id="todaySummary" class="summary">Nice weather score for a typical day like today, based on 10 years of history.</p>
-          <dl id="todayList" class="today-list"></dl>
-        </section>
 
         <section id="tempCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg>Temperature · average low to high</h2>
@@ -185,7 +176,6 @@
             <div><span id="greatDays" class="big"></span><small>great days a year (score 80+)</small></div>
             <div><span id="poorDays" class="big"></span><small>poor days a year</small></div>
           </div>
-          <p class="summary">Actual days from 10 years of history, by month. A day with 1 mm (0.04″) of rain or more counts as wet.</p>
           <div id="countChart" class="month-bars stacked"></div>
           <p id="countNote" class="note"></p>
         </section>
