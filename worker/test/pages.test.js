@@ -138,8 +138,8 @@ test("index page and sitemap list loaded cities only", async () => {
   const xml = await res.text();
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/weather\/wa\/seattle<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/map<\/loc>/);
-  // home, map, guide index, about, embed, 3 cities, the comparison index and the 3 pairs of loaded cities
-  assert.equal((xml.match(/<url>/g) || []).length, 12);
+  // home, map, guide index, about, about the data, embed, 3 cities, the comparison index and the 3 pairs of loaded cities
+  assert.equal((xml.match(/<url>/g) || []).length, 13);
   assert.match(xml, /<loc>https:\/\/fairweather.megaden.cc\/compare\/seattle-wa-vs-spokane-wa<\/loc><lastmod>2026-12-13<\/lastmod>/);
   assert.doesNotMatch(xml, /austin/);
 });
@@ -295,7 +295,7 @@ test("visit wording", () => {
 });
 
 test("about, privacy and terms pages render, and say no ads run while ads are off", async () => {
-  for (const [path, title] of [["/about", "About Fairweather"], ["/privacy", "Privacy policy"], ["/terms", "Terms of use"]]) {
+  for (const [path, title] of [["/about", "About Fairweather"], ["/about-data", "About the data"], ["/privacy", "Privacy policy"], ["/terms", "Terms of use"]]) {
     const res = await get(path);
     assert.equal(res.status, 200, path);
     const html = await res.text();
