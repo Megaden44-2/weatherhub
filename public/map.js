@@ -2,9 +2,9 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
-import { band, isDefaultPrefs, makeScorer } from "./score.js";
+import { band, isDefaultPrefs, makeScorer } from "./score.js?v=6";
 import { attachSearch } from "./search.js?v=2";
-import { loadSaved, setupPlaces } from "./map-places.js?v=2";
+import { loadSaved, setupPlaces } from "./map-places.js?v=3";
 
 const maplibregl = window.maplibregl;
 const $ = (id) => document.getElementById(id);
@@ -273,12 +273,12 @@ function loadGrid(region, name) {
   return grids[key];
 }
 
-// Your personalized score, from the month's typical feels-like high, dew point, rainy days, clouds,
+// Your personalized score, from the month's typical feels-like high, low, dew point, rainy days, clouds,
 // wind and air quality (pollen isn't on the map, so its share goes to the rest). The score layer is
 // shifted onto the zip pages' numbers (scripts/match-map-scores.py), so the same shift (the layer
 // minus the standard score of these inputs) is added here too.
 async function personalScore(region) {
-  const [feels, dew, wet, cloud, wind, aqi, base] = await Promise.all(["feels", "dew", "wet", "cloud", "wind", "aqi", "score"].map((g) => loadGrid(region, g)));
+  const [feels, lo, dew, wet, cloud, wind, aqi, base] = await Promise.all(["feels", "lo", "dew", "wet", "cloud", "wind", "aqi", "score"].map((g) => loadGrid(region, g)));
   return feels.map((f, m) => {
     const out = new Float32Array(f.length);
     for (let i = 0; i < f.length; i++) {
@@ -287,7 +287,7 @@ async function personalScore(region) {
         continue;
       }
       const x = {
-        feelsF: cToF(f[i]), dewF: cToF(dew[m][i]), wetPct: wet[m][i], cloudPct: cloud[m][i], windMph: wind[m][i] / 1.609344,
+        feelsF: cToF(f[i]), lowF: Number.isNaN(lo[m][i]) ? null : cToF(lo[m][i]), dewF: cToF(dew[m][i]), wetPct: wet[m][i], cloudPct: cloud[m][i], windMph: wind[m][i] / 1.609344,
         aqi: Number.isNaN(aqi[m][i]) ? null : aqi[m][i], pollen: null,
       };
       const shift = Number.isNaN(base[m][i]) ? 0 : base[m][i] - standard.score(x);
@@ -313,7 +313,7 @@ function pageScore(place) {
       for (let i = 0; i < d.score.length; i++) {
         sum += personal
           ? scorer.score({
-            feelsF: cToF(d.feels[i]), dewF: cToF(d.dew[i]), wetPct: d.wet[i], cloudPct: d.cloud[i], windMph: d.wind[i] / 1.609344,
+            feelsF: cToF(d.feels[i]), lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]), dewF: cToF(d.dew[i]), wetPct: d.wet[i], cloudPct: d.cloud[i], windMph: d.wind[i] / 1.609344,
             aqi: d.aqi?.[i] ?? null, pollen: d.pollen?.[i] ?? null,
           })
           : d.score[i];

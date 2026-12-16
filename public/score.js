@@ -2,17 +2,24 @@
 // so what the page explains always matches what the API computed.
 // To change the formula, edit here and bump SCORE_VERSION so cached results refresh.
 
-export const SCORE_VERSION = 1;
+export const SCORE_VERSION = 2; // 2: the overnight low counts too (Dec 2026)
 
 export const cToF = (c) => (c * 9) / 5 + 32;
 export const kmhToMph = (k) => k / 1.609344;
 const clamp10 = (x) => Math.max(0, Math.min(10, x));
+// The overnight low range that rates 10 (°F).
+export const NIGHT_LO = 55;
+export const NIGHT_HI = 68;
 // Each factor is rated 0 to 10. Inputs are in °F, %, and mph. See the README for the reasoning.
 export const ratings = {
   // Feels-like daytime high: ideal 68 to 80°F, zero at 45°F and 95°F.
   temperature(f) {
     if (f >= 68 && f <= 80) return 10;
     return f < 68 ? clamp10(((f - 45) / 23) * 10) : clamp10(((95 - f) / 15) * 10);
+  },
+  // Overnight low: cool, comfortable nights of 55 to 68°F are ideal, zero at 35°F (frosty) and 80°F (muggy).
+  night(f) {
+    return nightRating(f, NIGHT_LO, NIGHT_HI);
   },
   // Dew point: 55°F or less is ideal, 75°F or more is oppressive.
   humidity(dewF) {
@@ -44,27 +51,17 @@ export const ratings = {
 };
 
 // The standard score leaves out air quality and pollen (weight 0); people can add them.
-export const WEIGHTS = { temperature: 3.5, humidity: 1.5, rain: 2.5, clouds: 1.5, wind: 1, air: 0, pollen: 0 };
+// Temperature's 35% share is split: 25% daytime high ("temperature"), 10% overnight low ("night").
+export const WEIGHTS = { temperature: 2.5, night: 1, humidity: 1.5, rain: 2.5, clouds: 1.5, wind: 1, air: 0, pollen: 0 };
 
-// Points each factor earns (rating × weight), from inputs in °F, %, and mph.
-export function factorPoints({ feelsF, dewF, wetPct, cloudPct, windMph }) {
-  return {
-    temperature: WEIGHTS.temperature * ratings.temperature(feelsF),
-    humidity: WEIGHTS.humidity * ratings.humidity(dewF),
-    rain: WEIGHTS.rain * ratings.rain(wetPct),
-    clouds: WEIGHTS.clouds * ratings.clouds(cloudPct),
-    wind: WEIGHTS.wind * ratings.wind(windMph),
-  };
+// The standard score, from inputs in °F, %, and mph (lowF is the overnight low).
+export function niceScore(x) {
+  return STANDARD.score(x);
 }
 
-export function niceScore({ feelsF, dewF, wetPct, cloudPct, windMph }) {
-  const s =
-    WEIGHTS.temperature * ratings.temperature(feelsF) +
-    WEIGHTS.humidity * ratings.humidity(dewF) +
-    WEIGHTS.rain * ratings.rain(wetPct) +
-    WEIGHTS.clouds * ratings.clouds(cloudPct) +
-    WEIGHTS.wind * ratings.wind(windMph);
-  return Math.round(s);
+// Points each factor earns with the standard weights (rating × weight).
+export function factorPoints(x) {
+  return STANDARD.points(x);
 }
 
 export function band(score) {
@@ -98,23 +95,35 @@ export function bestStretch(scores) {
 // prefs: { weights: { temperature, humidity, rain, clouds, wind, air, pollen } (any scale, 0 = ignore),
 //          idealLoF, idealHiF (the feels-like range that rates 10) }. Missing parts use the defaults.
 // Weights are rescaled to add up to 10, so a score still runs 0 to 100.
-export const DEFAULT_PREFS = { weights: { ...WEIGHTS }, idealLoF: 68, idealHiF: 80 };
+//          nightLoF, nightHiF (the overnight low range that rates 10).
+export const DEFAULT_PREFS = { weights: { ...WEIGHTS }, idealLoF: 68, idealHiF: 80, nightLoF: NIGHT_LO, nightHiF: NIGHT_HI };
 
 export function normalizePrefs(prefs) {
-  const w = { ...WEIGHTS, ...(prefs?.weights || {}) };
+  const saved = { ...(prefs?.weights || {}) };
+  // Weights saved before the overnight low existed: split their temperature weight 5 to 2
+  // between the daytime high and the low, as the standard weights do.
+  if (prefs?.weights && saved.night == null && saved.temperature != null) {
+    const t = Math.max(0, Number(saved.temperature) || 0);
+    saved.temperature = (t * 5) / 7;
+    saved.night = (t * 2) / 7;
+  }
+  const w = { ...WEIGHTS, ...saved };
   const total = Object.values(w).reduce((a, b) => a + Math.max(0, b), 0);
   const weights = {};
   for (const k of Object.keys(WEIGHTS)) weights[k] = total > 0 ? (Math.max(0, w[k]) / total) * 10 : WEIGHTS[k];
   let lo = Number(prefs?.idealLoF ?? 68);
   let hi = Number(prefs?.idealHiF ?? 80);
   if (!(lo <= hi)) [lo, hi] = [68, 80];
-  return { weights, idealLoF: lo, idealHiF: hi };
+  let nLo = Number(prefs?.nightLoF ?? NIGHT_LO);
+  let nHi = Number(prefs?.nightHiF ?? NIGHT_HI);
+  if (!(nLo <= nHi)) [nLo, nHi] = [NIGHT_LO, NIGHT_HI];
+  return { weights, idealLoF: lo, idealHiF: hi, nightLoF: nLo, nightHiF: nHi };
 }
 
 export function isDefaultPrefs(prefs) {
   if (!prefs) return true;
   const n = normalizePrefs(prefs);
-  return n.idealLoF === 68 && n.idealHiF === 80 &&
+  return n.idealLoF === 68 && n.idealHiF === 80 && n.nightLoF === NIGHT_LO && n.nightHiF === NIGHT_HI &&
     Object.keys(WEIGHTS).every((k) => Math.abs(n.weights[k] - WEIGHTS[k]) < 0.01);
 }
 
@@ -125,13 +134,20 @@ function tempRating(f, lo, hi) {
   return f < lo ? clamp10(((f - (lo - 23)) / 23) * 10) : clamp10((((hi + 15) - f) / 15) * 10);
 }
 
-// aqi and pollen are optional inputs: where a place has no air monitor nearby (aqi null), that
-// factor drops out and the rest are scaled up to fill its share.
+// Overnight low rating for an ideal range: 10 inside it, falling to 0 at 20°F below and 12°F above.
+function nightRating(f, lo, hi) {
+  if (f >= lo && f <= hi) return 10;
+  return f < lo ? clamp10(((f - (lo - 20)) / 20) * 10) : clamp10((((hi + 12) - f) / 12) * 10);
+}
+
+// lowF, aqi and pollen are optional inputs: where one is missing (no air monitor nearby, or no
+// overnight low for a live reading), that factor drops out and the rest are scaled up to fill its share.
 export function makeScorer(prefs) {
-  const { weights, idealLoF, idealHiF } = normalizePrefs(prefs);
+  const { weights, idealLoF, idealHiF, nightLoF, nightHiF } = normalizePrefs(prefs);
   const has = (v) => v != null && !Number.isNaN(v);
-  const points = ({ feelsF, dewF, wetPct, cloudPct, windMph, aqi, pollen }) => ({
+  const points = ({ feelsF, lowF, dewF, wetPct, cloudPct, windMph, aqi, pollen }) => ({
     temperature: weights.temperature * tempRating(feelsF, idealLoF, idealHiF),
+    night: has(lowF) ? weights.night * nightRating(lowF, nightLoF, nightHiF) : null,
     humidity: weights.humidity * ratings.humidity(dewF),
     rain: weights.rain * ratings.rain(wetPct),
     clouds: weights.clouds * ratings.clouds(cloudPct),
@@ -151,3 +167,5 @@ export function makeScorer(prefs) {
   };
   return { weights, points, score };
 }
+
+const STANDARD = makeScorer(null);

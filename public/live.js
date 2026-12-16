@@ -107,6 +107,7 @@ export function renderLive(el, live, ctx) {
 
   const dayScore = (i) => ctx.score({
     feelsF: ctx.cToF(D.feels[i]),
+    lowF: D.lo?.[i] == null ? null : ctx.cToF(D.lo[i]),
     dewF: ctx.cToF(D.dew[i]),
     wetPct: D.pop[i] ?? (D.precip[i] >= 1 ? 100 : 0),
     cloudPct: D.cloud[i],
