@@ -1,9 +1,11 @@
-// Great-day emails: the same evening check as the push alerts (worker/alerts.js), sent by email
+// Great-day emails and the weekly email. Great-day emails use the same evening check as the push alerts (worker/alerts.js), sent by email
 // (worker/email.js) to signed-in people who turn it on. Places, score weights and units come from
 // the account's saved profile, so they always match what the person sees on the site.
 //
 // An address gets nothing until its owner confirms it from the email we send. Every email has a
 // one-click unsubscribe link. Settings live in D1 table email_prefs, one row per account.
+//
+// The weekly email goes out Sunday at 7 AM local time: the week ahead at each saved place, day by day.
 //
 // Routes: GET/PUT /api/email-alerts (signed in), and /email/confirm and /email/unsubscribe
 // (from links in the emails; GET shows a button, POST does it, so link scanners can't).
@@ -15,7 +17,10 @@ import {
 } from "./alerts.js";
 import { b64u } from "./webpush.js";
 import { emailEnabled, esc, layout, sendEmail, SITE } from "./email.js";
-import { band, cToF } from "../public/score.js";
+import { band, cToF, kmhToMph, makeScorer } from "../public/score.js";
+
+export const WEEKLY_HOUR = 7; // Sunday, local time
+const WEEKLY_PLACES = 8;
 
 let ready = null;
 export function init(db) {
@@ -32,7 +37,11 @@ export function init(db) {
       created INTEGER NOT NULL,
       updated INTEGER NOT NULL)`),
     db.prepare("CREATE INDEX IF NOT EXISTS email_prefs_next ON email_prefs(next_at)"),
-  ]).catch((err) => { ready = null; throw err; });
+  ]).then(async () => {
+    // Added with the weekly email: when the next one is due.
+    const cols = (await db.prepare("PRAGMA table_info(email_prefs)").all()).results.map((c) => c.name);
+    if (!cols.includes("weekly_next")) await db.prepare("ALTER TABLE email_prefs ADD COLUMN weekly_next INTEGER").run();
+  }).catch((err) => { ready = null; throw err; });
   return ready;
 }
 
@@ -75,9 +84,9 @@ function confirmEmail(email, token) {
   };
 }
 
-function footerFor(token) {
+function footerFor(token, what = "great-day emails") {
   const off = linkFor("/email/unsubscribe", token);
-  return `You're getting this because you turned on great-day emails at Fairweather. Change your places or score settings on the site.<br>
+  return `You're getting this because you turned on ${what} at Fairweather. Change your places or score settings on the site.<br>
 <a href="${off}" style="color:#5d6b7a">Unsubscribe</a> · <a href="${SITE}" style="color:#5d6b7a">fairweather.megaden.cc</a>`;
 }
 
@@ -133,12 +142,13 @@ async function apiRoute(req, env) {
   const greatDay = typeof b.greatDay === "boolean" ? b.greatDay : Boolean(row?.great_day);
   const weekly = typeof b.weekly === "boolean" ? b.weekly : Boolean(row?.weekly);
   const next = row && row.tz === tz ? row.next_at : nextAt(tz, ALERT_HOUR, t);
+  const weeklyNext = row?.weekly_next && row.tz === tz ? row.weekly_next : nextAt(tz, WEEKLY_HOUR, t, 0);
   const token = row?.token || newToken();
-  await db.prepare(`INSERT INTO email_prefs (user_id, token, great_day, weekly, tz, next_at, created, updated)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  await db.prepare(`INSERT INTO email_prefs (user_id, token, great_day, weekly, tz, next_at, weekly_next, created, updated)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id) DO UPDATE SET great_day = excluded.great_day, weekly = excluded.weekly, tz = excluded.tz,
-        next_at = excluded.next_at, updated = excluded.updated`)
-    .bind(u.id, token, greatDay ? 1 : 0, weekly ? 1 : 0, tz, next, t, t).run();
+        next_at = excluded.next_at, weekly_next = excluded.weekly_next, updated = excluded.updated`)
+    .bind(u.id, token, greatDay ? 1 : 0, weekly ? 1 : 0, tz, next, weeklyNext, t, t).run();
 
   let sent = false;
   const wantsMail = greatDay || weekly;
@@ -178,7 +188,8 @@ async function linkRoute(req, env, url) {
   if (isConfirm) {
     if (req.method === "POST") {
       await db.prepare("UPDATE email_prefs SET verified = 1, updated = ? WHERE token = ?").bind(Date.now(), token).run();
-      return page("You're all set", "Your email is confirmed. Around 6 PM, we'll email you when tomorrow looks great at one of your saved places.");
+      const what = [row.great_day && "around 6 PM when tomorrow looks great at one of your saved places", row.weekly && "every Sunday morning with the week ahead"].filter(Boolean);
+      return page("You're all set", `Your email is confirmed. We'll email you ${what.length ? what.join(", and ") : "when you turn emails on"}.`);
     }
     if (row.verified) return page("Already confirmed", "Your email is confirmed. You can change your email settings in Fairweather's Favorites sidebar.");
     return page("Confirm your email", "One more tap to start getting Fairweather emails.", form("Confirm my email"));
@@ -261,6 +272,115 @@ export async function emailAlertsTick(env, now = Date.now()) {
     }), now);
     await reschedule(result === "sent" ? tomorrow : null);
     console.log("great-day email", result, great.map((p) => `${p.zip}:${p.score}`).join(","));
+  }
+  return true;
+}
+
+// ---------- the weekly email ----------
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const weekdayOf = (date) => { const [y, m, d] = date.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); };
+const BAND_BG = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
+
+// Each place's next 7 days from `from` (a local date), scored with the person's weights.
+export function weekAhead(places, forecasts, from, prefs) {
+  const { score } = makeScorer(prefs);
+  const out = [];
+  for (const p of places) {
+    const f = forecasts.get(p.zip);
+    if (!f) continue;
+    const d = f.days;
+    const days = [];
+    d.date.forEach((date, i) => {
+      if (date < from || days.length >= 7) return;
+      days.push({
+        date, hi: d.hi[i], lo: d.lo[i], pop: d.pop[i] ?? 0,
+        score: score({
+          feelsF: cToF(d.feels[i]), dewF: cToF(d.dew[i]), wetPct: d.pop[i] ?? (d.precip[i] >= 1 ? 100 : 0),
+          cloudPct: d.cloud[i], windMph: kmhToMph(d.wind[i]), aqi: null, pollen: null,
+        }),
+      });
+    });
+    if (days.length) out.push({ ...p, days });
+  }
+  return out;
+}
+
+export function weeklyEmail(week, { email, token, units }) {
+  const deg = (c) => `${Math.round(units === "metric" ? c : cToF(c))}°`;
+  const name = (p) => [p.city || p.zip, p.state].filter(Boolean).join(", ");
+  let best = null;
+  for (const p of week) for (const d of p.days) if (!best || d.score > best.day.score) best = { place: p, day: d };
+  const great = week.reduce((n, p) => n + p.days.filter((d) => d.score >= 80).length, 0);
+  const bestDay = WEEKDAYS[weekdayOf(best.day.date)];
+  const heading = best.day.score >= 60
+    ? `${bestDay} looks best: ${best.day.score} in ${best.place.city || best.place.zip}`
+    : "A so-so week at your places";
+  const subject = best.day.score >= 60 ? `Your week ahead: ${bestDay} looks best in ${best.place.city || best.place.zip}` : "Your week ahead";
+  const cell = (d) => `<td align="center" style="padding:4px 1px;width:14%">
+      <div style="font-size:11px;color:#5d6b7a">${WEEKDAYS[weekdayOf(d.date)].slice(0, 3)}</div>
+      <div style="margin:3px auto;width:32px;line-height:24px;border-radius:12px;font-weight:700;font-size:13px;color:#17202b;background:${BAND_BG[band(d.score)]}">${d.score}</div>
+      <div style="font-size:11px;color:#5d6b7a">${deg(d.hi)}</div></td>`;
+  const blocks = week.map((p) => `
+<tr><td style="padding:14px 0 2px;border-top:1px solid #e3e8ee"><a href="${SITE}/?zip=${p.zip}&amp;view=live" style="color:#17202b;font-weight:600;text-decoration:none">${esc(name(p))}</a>
+  <span style="color:#5d6b7a;font-size:13px"> · ${p.days.filter((d) => d.score >= 80).length} great</span></td></tr>
+<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${p.days.map(cell).join("")}</tr></table></td></tr>`).join("");
+  const off = linkFor("/email/unsubscribe", token);
+  const intro = `Your saved places this week, scored with your nice weather score. ${great ? `${great} great ${great === 1 ? "day" : "days"} (80+) in all.` : "No great days (80+) this week."}`;
+  return {
+    to: email,
+    subject,
+    html: layout({
+      preheader: intro,
+      heading,
+      body: `<p style="margin:0 0 8px">${esc(intro)}</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px">${blocks}</table>
+<p style="margin:12px 0 0;font-size:12px;color:#5d6b7a">Score colors: <span style="color:#1f8a4c">great 80+</span>, nice 60+, fair 40+, poor. Temperatures are the day's high.</p>`,
+      button: { url: `${SITE}/?zip=${best.place.zip}&view=live`, label: "See the forecast" },
+      footer: footerFor(token, "the weekly email"),
+    }),
+    text: `${heading}\n\n${intro}\n\n${week.map((p) => `${name(p)}\n${p.days.map((d) => `  ${WEEKDAYS[weekdayOf(d.date)].slice(0, 3)} ${d.score} (${band(d.score)}), high ${deg(d.hi)}`).join("\n")}`).join("\n\n")}\n\n${SITE}\n\nUnsubscribe: ${off}`,
+    unsubscribe: off,
+    kind: "alert",
+  };
+}
+
+// One cron run's share of Sunday-morning emails. Returns true when it did any work.
+export async function weeklyTick(env, now = Date.now()) {
+  if (!env.DB || !emailEnabled(env)) return false;
+  await initAlerts(env.DB);
+  await init(env.DB);
+  const { results: due } = await env.DB.prepare(
+    `SELECT e.*, u.email, u.profile FROM email_prefs e JOIN users u ON u.id = e.user_id
+      WHERE e.verified = 1 AND e.weekly = 1 AND e.weekly_next <= ? ORDER BY e.weekly_next LIMIT ?`
+  ).bind(now, SUBS_PER_TICK).all();
+  if (!due.length) return false;
+  const budget = { left: FETCHES_PER_TICK };
+  for (const row of due) {
+    const reschedule = (at) => env.DB.prepare("UPDATE email_prefs SET weekly_next = ? WHERE user_id = ?").bind(at, row.user_id).run();
+    const nextWeek = nextAt(row.tz, WEEKLY_HOUR, now, 0);
+    const profile = row.profile ? JSON.parse(row.profile) : {};
+    const places = (profile.places || []).filter((p) => /^\d{5}$/.test(p.zip)).slice(0, WEEKLY_PLACES);
+    if (!places.length || now - row.weekly_next > 6 * 3600e3) {
+      await reschedule(nextWeek);
+      continue;
+    }
+    const forecasts = new Map();
+    let later = false;
+    for (const p of places) {
+      const f = await forecastFor(env, p.zip, budget, now);
+      if (f === "later") later = true;
+      else if (f) forecasts.set(p.zip, f);
+    }
+    if (later) continue;
+    const week = weekAhead(places, forecasts, localDate(row.weekly_next, row.tz), profile.prefs || null);
+    if (!week.length) {
+      await reschedule(nextWeek);
+      continue;
+    }
+    const result = await sendEmail(env, weeklyEmail(week, { email: row.email, token: row.token, units: profile.units === "metric" ? "metric" : "us" }), now);
+    // Out of today's free sends: try again tomorrow morning rather than all day.
+    await reschedule(result === "quota" ? row.weekly_next + 86400000 : nextWeek);
+    console.log("weekly email", result, week.length);
   }
   return true;
 }

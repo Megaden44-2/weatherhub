@@ -241,7 +241,9 @@ test("the evening check sends one alert when tomorrow is great, then waits for t
 });
 
 test("no alert on an ordinary day, and a browser that unsubscribed is forgotten", async () => {
-  grid = fakeGrid(); // 4 to 15 °C: cold
+  grid = niceGrid(); // then made cold: 0 °C all week
+  grid.properties.apparentTemperature = { values: [{ validTime: grid.properties.validTimes.replace(/\/.*/, '/P8D'), value: 0 }] };
+  grid.properties.temperature = grid.properties.apparentTemperature;
   const b = await browserSub("gone");
   await call("PUT", "/api/alerts", { subscription: b.json, places: [{ zip: "98121", city: "Seattle" }], tz: "America/Los_Angeles" });
   const { next_at: due } = DB.sql.prepare("SELECT next_at FROM push_subs").get();

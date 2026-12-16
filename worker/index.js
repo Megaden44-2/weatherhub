@@ -9,7 +9,7 @@
 
 import { accounts } from "./accounts.js";
 import { alerts, alertsTick } from "./alerts.js";
-import { emailAlerts, emailAlertsTick } from "./emailalerts.js";
+import { emailAlerts, emailAlertsTick, weeklyTick } from "./emailalerts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
 import { pages, setCellBuilder } from "./pages.js";
 import {
@@ -73,10 +73,11 @@ export default {
   // Cron every 5 minutes (wrangler.jsonc): sends due great-day alerts or loads the next big city onto the leaderboard. Once an
   // hour (the run at :15) it also refreshes the live map from NOAA airport reports.
   async scheduled(event, env, ctx) {
-    // Great-day alerts first (worker/alerts.js, then emails in worker/emailalerts.js): when some 6 PM check is due, that's this
+    // Great-day alerts first (worker/alerts.js, then great-day and weekly emails in worker/emailalerts.js): when some 6 PM check is due, that's this
     // run's work and loading a city waits for the next run, so each run stays small.
     const alerted = (await alertsTick(env, event.scheduledTime).catch((err) => (console.error("alerts failed", err), false))) ||
-      (await emailAlertsTick(env, event.scheduledTime).catch((err) => (console.error("email alerts failed", err), false)));
+      (await emailAlertsTick(env, event.scheduledTime).catch((err) => (console.error("email alerts failed", err), false))) ||
+      (await weeklyTick(env, event.scheduledTime).catch((err) => (console.error("weekly email failed", err), false)));
     if (!alerted) ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
     if (new Date(event.scheduledTime).getUTCMinutes() === 15) {
       ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));

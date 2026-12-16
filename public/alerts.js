@@ -1,4 +1,4 @@
-// "Great-day alerts" and "Great-day emails" in the Favorites sidebar settings: a push notification around 6 PM when
+// "Great-day alerts", "Great-day emails" and "Weekly email" in the Favorites sidebar settings: a push notification around 6 PM when
 // tomorrow's forecast scores 80+ (with your own score weights) at one of your saved places.
 // Turning it on subscribes this browser through the service worker (sw.js shows the notification)
 // and sends the saved places, score settings, units and time zone to /api/alerts (worker/alerts.js).
@@ -31,6 +31,13 @@
         </div>
       </div>
       <p class="set-note" id="emailNote" aria-live="polite"></p>
+      <div class="set-row"><span id="weeklyLbl">Weekly email</span>
+        <div class="seg" role="group" aria-labelledby="weeklyLbl">
+          <button type="button" data-weekly="off" aria-pressed="true">Off</button>
+          <button type="button" data-weekly="on" aria-pressed="false">On</button>
+        </div>
+      </div>
+      <p class="set-note" id="weeklyNote" aria-live="polite"></p>
     </div>`;
   const rows = settings.querySelectorAll(".set-row");
   (rows[rows.length - 1] || settings.firstChild).after(box);
@@ -173,18 +180,29 @@
   const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   let email = null; // the last status from the server
 
+  const weeklyNote = box.querySelector("#weeklyNote");
+  const weeklyBtns = box.querySelectorAll("[data-weekly]");
+
   function showEmail(message) {
     const s = email;
     if (!s || !s.enabled) { emailBox.hidden = true; return; }
     emailBox.hidden = false;
     for (const b of emailBtns) b.setAttribute("aria-pressed", String((b.dataset.email === "on") === s.greatDay));
+    for (const b of weeklyBtns) b.setAttribute("aria-pressed", String((b.dataset.weekly === "on") === s.weekly));
     emailBtns[1].disabled = !s.signedIn;
-    if (message) { emailNote.textContent = message; return; }
+    weeklyBtns[1].disabled = !s.signedIn;
     const addr = `<strong>${escHtml(s.email || "")}</strong>`;
-    if (!s.signedIn) emailNote.textContent = "Sign in at the top of this sidebar to get them by email too. They use your account's saved places.";
-    else if (s.greatDay && !s.verified) emailNote.innerHTML = `Check your inbox at ${addr} and tap Confirm. <button type="button" class="link-btn" data-email-resend>Send it again</button>`;
-    else if (s.greatDay) emailNote.innerHTML = `Emailing ${addr} around 6 PM when tomorrow scores 80+ at one of your account's saved places.`;
-    else emailNote.innerHTML = `Get the same heads-up by email at ${addr}.`;
+    // The weekly note carries the account-wide messages (sign in, confirm, errors).
+    emailNote.innerHTML = !s.signedIn ? ""
+      : s.greatDay ? `Emailing ${addr} around 6 PM when tomorrow scores 80+ at one of your account's saved places.`
+      : `Get the same heads-up by email at ${addr}.`;
+    if (message) weeklyNote.textContent = message;
+    else if (!s.signedIn) weeklyNote.textContent = "Sign in at the top of this sidebar to get emails. They use your account's saved places.";
+    else if ((s.greatDay || s.weekly) && !s.verified) weeklyNote.innerHTML = `Check your inbox at ${addr} and tap Confirm to start. <button type="button" class="link-btn" data-email-resend>Send it again</button>`;
+    else weeklyNote.textContent = s.weekly
+      ? "Sunday mornings: the week ahead at your saved places, day by day."
+      : "Every Sunday morning, the week ahead at your saved places.";
+    emailNote.hidden = !emailNote.innerHTML;
   }
   async function refreshEmail() {
     try {
@@ -207,8 +225,14 @@
       if (email && want !== email.greatDay) setEmail({ greatDay: want });
     });
   }
+  for (const b of weeklyBtns) {
+    b.addEventListener("click", () => {
+      const want = b.dataset.weekly === "on";
+      if (email && want !== email.weekly) setEmail({ weekly: want });
+    });
+  }
   box.addEventListener("click", (e) => {
-    if (e.target.closest("[data-email-resend]")) setEmail({ greatDay: true, resend: true });
+    if (e.target.closest("[data-email-resend]")) setEmail({ resend: true });
   });
   refreshEmail();
   // Signing in or out happens in this same sidebar: check again whenever it opens.
