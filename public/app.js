@@ -1690,13 +1690,31 @@ let acctMode = "login";
 let saveTimer = null;
 const acctDlg = $("acctDlg");
 
+// A network failure comes back as { status: 0, netError }, never a throw, so a bug in the page can't be
+// mistaken for a dropped connection. Safe requests (GET, PUT, sign in, sign out) are tried once more
+// after a network failure: iPhones (Safari, Brave) sometimes send a POST on a connection the server
+// already closed and give up with "Load failed" instead of retrying it themselves.
 async function api(method, url, body) {
-  const r = await fetch("/api" + url, {
+  const send = () => fetch("/api" + url, {
     method,
     credentials: "same-origin",
+    cache: "no-store",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  const retry = method !== "POST" || url === "/login" || url === "/logout";
+  let r;
+  try {
+    r = await send();
+  } catch (err) {
+    if (!retry) return { status: 0, data: null, netError: err };
+    await new Promise((ok) => setTimeout(ok, 400));
+    try {
+      r = await send();
+    } catch (err2) {
+      return { status: 0, data: null, netError: err2 };
+    }
+  }
   const text = await r.text();
   let data = null;
   try {
@@ -1823,6 +1841,13 @@ $("acctForm").addEventListener("submit", async (e) => {
     else if (acctMode === "manage") r = await api("POST", "/logout", {});
     else if (acctMode === "password") r = await api("POST", "/password", { password: pw, newPassword: $("aNew").value });
     else r = await api("POST", "/delete-account", { password: pw });
+    if (r.status === 0) {
+      console.error("account request failed", r.netError);
+      err.textContent = acctMode === "signup"
+        ? "Couldn't reach the server. Check your connection, then try signing in (your account may already be made)."
+        : "Couldn't reach the server. Check your connection and try again.";
+      return;
+    }
     if (r.status >= 400) {
       err.textContent = r.data?.error || "Something went wrong. Try again.";
       return;
@@ -1844,8 +1869,10 @@ $("acctForm").addEventListener("submit", async (e) => {
       return;
     }
     acctDlg.close();
-  } catch {
-    err.textContent = "Couldn't reach the server. Check your connection and try again.";
+  } catch (e) {
+    // A bug in this page, not the connection: you may already be signed in, so say what broke.
+    console.error("account dialog failed", e);
+    err.textContent = `Something went wrong on this page (${e?.message || e}). Reload and check if you're signed in.`;
   } finally {
     $("aGo").disabled = false;
   }
