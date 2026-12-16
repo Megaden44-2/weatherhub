@@ -18,7 +18,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 17;
+const TEMPLATE_VERSION = 18;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -488,6 +488,7 @@ async function sitemap(url, env) {
     `<url><loc>${url.origin}/map</loc></url>`,
     `<url><loc>${url.origin}/weather</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`,
     `<url><loc>${url.origin}/about</loc></url>`,
+    `<url><loc>${url.origin}/about-data</loc></url>`,
     ...(loaded.filter((c) => c.great != null).length >= 10 ? [`<url><loc>${url.origin}/top-25</loc>${newest ? `<lastmod>${day(newest)}</lastmod>` : ""}</url>`] : []),
     `<url><loc>${url.origin}/embed</loc></url>`,
     ...loaded.map((c) => `<url><loc>${url.origin}${cityPath(c.city, c.state)}</loc>${c.updated ? `<lastmod>${day(c.updated)}</lastmod>` : ""}</url>`),
@@ -550,10 +551,8 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fairweather">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=23">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css?v=24">
 <link rel="stylesheet" href="/city.css?v=6">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
@@ -579,6 +578,7 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
         <span>Favorites</span><span id="placesCount" class="count" hidden></span>
       </button>
+      <script>/* Favorites count from the first paint, before the page's scripts load (they keep it up to date). */try{var n=JSON.parse(localStorage.getItem("savedPlaces")||"[]").filter(function(p){return p&&/^\\d{5}$/.test(p.zip)&&isFinite(p.avg)}).length,c=document.getElementById("placesCount");if(n){c.textContent=n;c.hidden=false}}catch(e){}</script>
     </nav>
   </header>
   <main>
@@ -587,7 +587,7 @@ ${body}
   <footer class="foot">
     <p>Averages of 10 years of daily records from the nearest NOAA airport weather stations, with temperatures adjusted to the zip code's own NOAA normals, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals. Cloud cover from ERA5.</p>
     <p>Weather history from NOAA · Cloud cover: contains modified Copernicus Climate Change Service information (ERA5) · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="/rankings">Rankings</a> · <a href="/embed">Free weather widget</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
-    <p class="foot-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+    <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
 <div id="scrim" class="scrim" hidden></div>
@@ -625,11 +625,11 @@ ${body}
     <button type="button" class="set-link feedback-btn">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/></svg><span>Send feedback or report a bug</span>
     </button>
-    <p class="set-legal"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+    <p class="set-legal"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </section>
 </aside>
 <script type="module" src="/guide.js?v=7"></script>
-<script src="/theme.js?v=4" defer></script>
+<script src="/theme.js?v=5" defer></script>
 <script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=2" defer></script>
 <script src="/ads.js?v=1" defer></script>

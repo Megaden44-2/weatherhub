@@ -22,10 +22,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fairweather">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
 <div class="page">
@@ -34,8 +32,10 @@
     <form id="search" class="search" autocomplete="off">
       <label for="zip" class="sr-only">US zip code or city</label>
       <input id="zip" name="zip" type="text" enterkeyhint="search" placeholder="Zip code or city" required>
+      <button type="button" class="locate-btn" title="Use my location" aria-label="Use my location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" class="dot"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
       <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button>
     </form>
+    <script>/* The place being opened, in the search box from the first paint (app.js takes over). */try{var z=new URLSearchParams(location.search).get("zip");if(/^\d{5}$/.test(z||""))document.getElementById("zip").value=z}catch(e){}</script>
     <nav class="site-nav" aria-label="Site">
       <a href="/map" class="places-btn nav-btn" aria-label="Map">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>
@@ -49,11 +49,12 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
         <span>Favorites</span><span id="placesCount" class="count" hidden></span>
       </button>
+      <script>/* Favorites count from the first paint, before the page's scripts load (they keep it up to date). */try{var n=JSON.parse(localStorage.getItem("savedPlaces")||"[]").filter(function(p){return p&&/^\d{5}$/.test(p.zip)&&isFinite(p.avg)}).length,c=document.getElementById("placesCount");if(n){c.textContent=n;c.hidden=false}}catch(e){}</script>
     </nav>
   </header>
 
   <main id="main">
-    <section id="welcome" class="welcome">
+    <section id="welcome" class="welcome" hidden>
       <h1>What's the weather like all year?</h1>
       <p>Enter a US zip code or city to see temperature, rain, humidity, wind and clouds through an average year, and when the weather is nicest. Save places to rank them.</p>
       <p class="welcome-map"><a href="/map">Or explore the US weather map →</a></p>
@@ -70,11 +71,28 @@
       <button type="button" id="retry" class="retry" hidden>Try again</button>
     </div>
 
-    <div id="skeleton" class="grid skeleton" aria-hidden="true" hidden>
-      <div class="card span4" style="height:300px"></div>
-      <div class="card span2" style="height:360px"></div>
-      <div class="card span2" style="height:360px"></div>
+    <!-- Shaped like the place page, and showing from the first paint: app.js swaps it for the welcome
+         when there's nothing to show, so opening a place never flashes the welcome first. -->
+    <div id="skeleton" class="skeleton" aria-hidden="true">
+      <div class="sk-hero">
+        <span class="sk-bar sk-title"></span>
+        <span class="sk-bar sk-pills"></span>
+        <span class="sk-bar sk-toggle"></span>
+        <span class="sk-bar sk-num"></span>
+        <span class="sk-bar sk-line"></span>
+        <span class="sk-bar sk-line sk-long"></span>
+        <span class="sk-bar sk-line sk-short"></span>
+      </div>
+      <div class="grid">
+        <div class="card span4 sk-score"></div>
+        <div class="card span2 sk-side"></div>
+        <div class="card span2 sk-tile"></div>
+        <div class="card span2 sk-tile"></div>
+        <div class="card span2 sk-tile"></div>
+        <div class="card span2 sk-tile"></div>
+      </div>
     </div>
+    <noscript><style>#welcome { display: block !important; } #skeleton { display: none !important; }</style></noscript>
 
     <div id="results" hidden>
       <section class="hero">
@@ -250,9 +268,9 @@
   </main>
 
   <footer class="foot">
-    <p>Averages of 10 years (2016 to 2025) of daily records from the nearest NOAA airport weather stations, with temperatures adjusted to each zip code's own NOAA normals, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals for each zip code. Cloud cover comes from ERA5 reanalysis, since airport sensors only see clouds below 12,000 feet. UV is estimated from sun angle and cloud cover, since the history has no UV readings. Air quality is EPA's measured daily AQI, blended from the 3 nearest monitoring stations within 155 miles. Pollen is estimated from each place's weather, timed to match allergy-station research (Lo et al. 2019), since there's no free US pollen history. The standard score weighs the feels-like daytime high 25%, the overnight low 10%, rain 25%, humidity 15%, clouds 15% and wind 10%. You can personalize it, including adding air quality and pollen.</p>
-    <p><a href="/weather">Best time to visit: city guides</a> · Weather history from NOAA · Cloud cover: contains modified Copernicus Climate Change Service information (ERA5) · <a href="https://www.weather.gov/">Forecasts from the National Weather Service</a> · Zip code locations from the US Census Bureau · <a href="https://www.epa.gov/outdoor-air-quality-data">Air quality from EPA AirData</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
-    <p class="foot-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+    <p>Weather from NOAA and the <a href="https://www.weather.gov/">National Weather Service</a>, cloud cover from ERA5 (Copernicus), air quality from EPA.</p>
+    <p><a href="/weather">Best time to visit: city guides</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
+    <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
 <div id="scrim" class="scrim" hidden></div>
@@ -299,7 +317,7 @@
     <button type="button" class="set-link feedback-btn">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/></svg><span>Send feedback or report a bug</span>
     </button>
-    <p class="set-legal"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+    <p class="set-legal"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </section>
 </aside>
 <dialog id="prefsDlg" class="dlg" aria-labelledby="prefsTitle">
@@ -348,8 +366,8 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=26"></script>
-<script src="theme.js?v=4" defer></script>
+<script type="module" src="app.js?v=27"></script>
+<script src="theme.js?v=5" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
 <script src="alerts.js?v=3" defer></script>

@@ -4,7 +4,7 @@
 
 import { band, isDefaultPrefs, makeScorer } from "./score.js?v=6";
 import { attachSearch } from "./search.js?v=2";
-import { addLocateButton, devicePosition } from "./locate.js?v=1";
+import { addLocateButton, devicePosition } from "./locate.js?v=2";
 import { loadSaved, setupPlaces } from "./map-places.js?v=5";
 
 const maplibregl = window.maplibregl;

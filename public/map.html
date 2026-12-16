@@ -23,11 +23,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fairweather">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="styles.css?v=24">
 <link rel="stylesheet" href="map.css?v=10">
 </head>
 <body class="map-page">
@@ -36,6 +34,7 @@
   <form id="search" class="search" autocomplete="off" action="/">
     <label for="zip" class="sr-only">US zip code or city</label>
     <input id="zip" name="zip" type="text" enterkeyhint="search" placeholder="Zip or city" required>
+    <button type="button" class="locate-btn" title="Use my location" aria-label="Use my location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" class="dot"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
     <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button>
   </form>
   <nav class="site-nav" aria-label="Site">
@@ -51,6 +50,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
       <span>Favorites</span><span id="placesCount" class="count" hidden></span>
     </button>
+    <script>/* Favorites count from the first paint, before the page's scripts load (they keep it up to date). */try{var n=JSON.parse(localStorage.getItem("savedPlaces")||"[]").filter(function(p){return p&&/^\d{5}$/.test(p.zip)&&isFinite(p.avg)}).length,c=document.getElementById("placesCount");if(n){c.textContent=n;c.hidden=false}}catch(e){}</script>
   </nav>
 </header>
 
@@ -129,13 +129,13 @@
     <button type="button" class="set-link feedback-btn">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/></svg><span>Send feedback or report a bug</span>
     </button>
-    <p class="set-legal"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+    <p class="set-legal"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </section>
 </aside>
 
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
-<script type="module" src="map.js?v=17"></script>
-<script src="theme.js?v=4" defer></script>
+<script type="module" src="map.js?v=18"></script>
+<script src="theme.js?v=5" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
 <script src="alerts.js?v=3" defer></script>
