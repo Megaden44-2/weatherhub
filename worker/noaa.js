@@ -329,10 +329,22 @@ export async function recentDaily(zip, lat, year, through, typical, getJson, get
     dataTypes: "DEW,GD1,GD2,GD3,GD4", format: "csv",
   });
   const headers = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)" };
+  let hourlyNote = "";
   const [res, hourly, cloudBytes, c25, ...bins] = await Promise.all([
     fetch(`${NCEI}?${q}`, { headers }),
     // Optional: without it this year's dew point and cloud lines are left out.
-    fetch(`${NCEI}?${hq}`, { headers }).then((r) => (r.ok ? r.text() : "")).then((t) => parseHourly(t, lon)).catch(() => ({})),
+    fetch(`${NCEI}?${hq}`, { headers })
+      .then(async (r) => {
+        const text = await r.text();
+        const parsed = r.ok ? parseHourly(text, lon) : {};
+        const days = Object.values(parsed).reduce((n, d) => n + Object.keys(d).length, 0);
+        hourlyNote = `${r.status}, ${text.length} bytes, ${days} station-days` + (days ? "" : `: ${text.slice(0, 160).replace(/\s+/g, " ")}`);
+        return parsed;
+      })
+      .catch((err) => {
+        hourlyNote = `failed: ${err.message}`;
+        return {};
+      }),
     tile != null ? getBytes(`/data/noaa/cloud/${tile}.bin`).catch(() => null) : null,
     Promise.all(nearIds.map((id) => getBytes(`/data/noaa/c25/${id}.bin`).catch(() => null))),
     ...wanted.map((id) => getBytes(`/data/noaa/st/${id}.bin`)),
@@ -386,7 +398,7 @@ export async function recentDaily(zip, lat, year, through, typical, getJson, get
     daily.apparent_temperature_max[t] = r1(hi + typical.feels[i] - typical.hi[i]);
     daily.relative_humidity_2m_mean[t] = r1(Math.max(0, Math.min(100, (100 * vapour(dew)) / vapour(mean))), 0);
   });
-  return { elevation, daily, measured, windFilled, dewMeasured, cloudMeasured };
+  return { elevation, daily, measured, windFilled, dewMeasured, cloudMeasured, hourlyNote };
 }
 
 // This year's daily cloud cover at a zip from the given airports' hourly reports (weighted like

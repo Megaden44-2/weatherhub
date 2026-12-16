@@ -146,7 +146,7 @@ async function recent(request, url, env, ctx) {
   const zip = (url.searchParams.get("zip") || "").trim();
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
   const today = new Date().toISOString().slice(0, 10);
-  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa4`);
+  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa5`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
 
@@ -176,6 +176,7 @@ async function recent(request, url, env, ctx) {
     // ones the line would just trace the typical one, so leave it off.
     if (built.dewMeasured * 2 < built.measured) delete body.days.dew;
     if (built.cloudMeasured * 2 < built.measured) delete body.days.cloud;
+    body.hourly = built.hourlyNote; // what NOAA's hourly service answered, to check from the browser
     if (built.windFilled * 2 > built.measured) delete body.days.wind; // nearby airports don't report daily wind
   }
   const response = json({ zip, ...body }, 200, { "Cache-Control": `public, max-age=${RECENT_SECONDS}` });
