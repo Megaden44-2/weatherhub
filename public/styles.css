@@ -865,3 +865,26 @@ a.pill { text-decoration: none; }
   position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; border-radius: 17px; border: none; background: none;
   color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer;
 }
+
+/* Fairweather Plus (public/plus.js): the sidebar box, the "Get Plus" dialog, the locked live view */
+.plus-kicker { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.plus-kicker svg, .plus-ic, .saved-full svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.plus-ic { vertical-align: -2px; margin-right: 5px; }
+.plus-perks { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.plus-perks li { position: relative; padding-left: 22px; line-height: 1.35; }
+.plus-perks li::before {
+  content: ""; position: absolute; left: 2px; top: 4px; width: 10px; height: 6px;
+  border-left: 2px solid #7fe3a5; border-bottom: 2px solid #7fe3a5; transform: rotate(-45deg);
+}
+.plus-perks li.hit { font-weight: 600; }
+.adfree .plus-perks { margin-top: 0; }
+.adfree .note.plus-lede, .plus-dlg .plus-lede { margin: 0 0 4px; }
+.plus-dlg { max-width: 440px; }
+.plus-dlg .err { margin: 8px 0 0; }
+.saved-full { display: flex; gap: 8px; align-items: flex-start; margin: 6px 2px 0; font-size: 13px; color: var(--muted); }
+.saved-full svg { margin-top: 2px; }
+.live-locked { padding: 22px; display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
+.live-locked h2 { margin: 0; font-size: 21px; font-weight: 600; }
+.live-locked p:not(.plus-kicker) { margin: 0; color: var(--muted); line-height: 1.45; }
+.live-locked-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.live-locked-actions a.pill { display: inline-flex; align-items: center; text-decoration: none; color: var(--text); }
