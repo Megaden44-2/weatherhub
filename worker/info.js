@@ -1,5 +1,5 @@
 // About, privacy policy and terms of use: the pages an ad network (and visitors) expect a site to have.
-// Rendered with the city guides' page template (worker/pages.js) at /about, /privacy and /terms.
+// Rendered with the city guides' page template (worker/pages.js) at /about, /about-data, /privacy and /terms.
 //
 // The privacy policy describes ads as they will work once they are switched on (ADS_ENABLED in
 // wrangler.jsonc); until then it says no ads run yet. Keep it in step with what the site really does.
@@ -24,6 +24,38 @@ export const INFO_PAGES = {
   <p>Fairweather is an independent project${ads ? ", supported by ads. Signed-in visitors can remove the ads with a subscription" : ""}. It isn't affiliated with any weather service or government agency.</p>
   <h2 class="label">Contact</h2>
   <p>Questions, ideas or a number that looks wrong? <a href="#feedback" class="feedback-btn">Send us a message</a>. Add your email if you'd like a reply.</p>
+</section>`,
+  }),
+
+  "/about-data": () => ({
+    title: "About the data | Fairweather",
+    description: "Where Fairweather's weather history, normals, cloud cover, UV, air quality, pollen and forecasts come from, and how the nice weather score is weighed.",
+    body: `
+<section class="hero">
+  <h1>About the data</h1>
+  <p class="intro">Where each number on a zip code's page comes from, and how the nice weather score is put together.</p>
+</section>
+<section class="card prose">
+  <h2 class="label">Temperature, humidity and wind</h2>
+  <p>Averages of 10 years (2016 to 2025) of daily records from the nearest <a href="https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database">NOAA</a> airport weather stations, with temperatures adjusted to each zip code's own NOAA normals, then smoothed over 31 days so one odd week doesn't show up as a bump.</p>
+  <h2 class="label">Rain and snow</h2>
+  <p>Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals for each zip code.</p>
+  <h2 class="label">Cloud cover</h2>
+  <p>Cloud cover comes from ERA5 reanalysis, since airport sensors only see clouds below 12,000 feet. Contains modified Copernicus Climate Change Service information.</p>
+  <h2 class="label">UV index</h2>
+  <p>UV is estimated from sun angle and cloud cover, since the weather history has no UV readings.</p>
+  <h2 class="label">Air quality</h2>
+  <p>Air quality is EPA's measured daily AQI from <a href="https://www.epa.gov/outdoor-air-quality-data">EPA AirData</a>, blended from the 3 nearest monitoring stations within 155 miles. Live air quality comes from EPA's <a href="https://www.airnow.gov/">AirNow</a>.</p>
+  <h2 class="label">Pollen</h2>
+  <p>Pollen is estimated from each place's weather, timed to match allergy-station research (Lo et al. 2019), since there's no free US pollen history.</p>
+  <h2 class="label">Forecasts and this year so far</h2>
+  <p>Forecasts and live conditions come from the <a href="https://www.weather.gov/">National Weather Service</a> and NOAA's airport reports. This year's line comes from NOAA's daily station records.</p>
+  <h2 class="label">The nice weather score</h2>
+  <p>The standard score weighs the feels-like daytime high 25%, the overnight low 10%, rain 25%, humidity 15%, clouds 15% and wind 10%. You can personalize it from the Favorites sidebar, including adding air quality and pollen.</p>
+  <h2 class="label">Zip codes</h2>
+  <p>Zip code locations come from the US Census Bureau.</p>
+  <h2 class="label">Something look wrong?</h2>
+  <p><a href="#feedback" class="feedback-btn">Send us a message</a> with the zip code and what you expected.</p>
 </section>`,
   }),
 
