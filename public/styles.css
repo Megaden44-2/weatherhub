@@ -820,6 +820,8 @@ a.pill { text-decoration: none; }
   @view-transition { navigation: none; }
 }
 
+/* Map and "Detailed view" swap places in the first nav slot; one width for both keeps the header still. */
+@media (min-width: 601px) { .site-nav > a:first-child { min-width: 158px; justify-content: center; } }
 /* sign-up nudges (public/nudge.js) and Sign in with Google */
 .google-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; padding: 0 16px;
