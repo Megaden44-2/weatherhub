@@ -2,10 +2,11 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
+import "./shell.js?v=1"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, isDefaultPrefs, makeScorer } from "./score.js?v=6";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=2";
-import { loadSaved, setupPlaces } from "./map-places.js?v=5";
+import { loadSaved, setupPlaces } from "./map-places.js?v=6";
 
 const maplibregl = window.maplibregl;
 const $ = (id) => document.getElementById(id);
@@ -940,11 +941,6 @@ document.querySelector(".regions").addEventListener("click", (e) => {
 });
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
 attachSearch($("search"), $("zip"), { onPick: ({ zip }) => { location.href = `/?zip=${zip}`; } });
-// "Detailed view" (in place of the Map button) goes back to the place last open on the home page.
-{
-  const last = localStorage.getItem("lastZip");
-  if (/^\d{5}$/.test(last || "")) $("detailBtn").href = `/?zip=${last}`;
-}
 // "Use my location" on the map: fly there and drop a pin, whose card names the nearest zip.
 addLocateButton($("search"), async () => {
   try {

@@ -18,7 +18,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 18;
+const TEMPLATE_VERSION = 19;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -590,50 +590,13 @@ ${body}
     <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
-<div id="scrim" class="scrim" hidden></div>
-<aside id="drawer" class="drawer" aria-label="Favorites and settings" aria-hidden="true" inert>
-  <div class="drawer-head">
-    <h2>Favorites</h2>
-    <button type="button" id="drawerClose" class="remove" aria-label="Close">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-  </div>
-  <div id="panelPlaces" class="panel">
-  <div id="account" class="account" hidden>
-    <p id="accountText">Sign in to keep your places and score settings on every device.</p>
-    <div class="account-actions">
-      <a id="accountBtn" class="pill solid" href="/#signin">Sign in</a>
-      <a id="signupBtn" class="pill" href="/#signup">Create account</a>
-    </div>
-  </div>
-  <div id="adfree" class="account adfree" hidden></div>
-    <a class="pill wide" href="/#personalize">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="prefsSummary">Personalize your score</span>
-    </a>
-    <div id="homeRow" class="home-row"></div>
-    <p id="savedHint" class="summary"></p>
-    <ol id="savedList" class="saved-list"></ol>
-    <p id="savedEmpty" class="note">No saved places yet. Look up a place and tap Save to add it here.</p>
-  </div>
-  <section class="drawer-settings" aria-label="Settings">
-    <div class="set-row"><span id="themeLbl">Theme</span>
-      <div class="seg" role="group" aria-labelledby="themeLbl">
-        <button type="button" data-theme-set="light" aria-pressed="true">Light</button>
-        <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
-      </div>
-    </div>
-    <button type="button" class="set-link feedback-btn">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/></svg><span>Send feedback or report a bug</span>
-    </button>
-    <p class="set-legal"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
-  </section>
-</aside>
-<script type="module" src="/guide.js?v=7"></script>
+<script type="module" src="/guide.js?v=8"></script>
 <script src="/theme.js?v=5" defer></script>
 <script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=2" defer></script>
 <script src="/ads.js?v=1" defer></script>
 <script src="/adfree.js?v=3" defer></script>
+<script src="/alerts.js?v=3" defer></script>
 </body>
 </html>`;
 }
