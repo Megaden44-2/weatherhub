@@ -211,84 +211,32 @@ export function parseGhcn(csv) {
   return out;
 }
 
-// NOAA's hourly airport reports (ISD, "global-hourly" in NCEI's data service) carry dew point and
-// ceilometer cloud cover, which the daily records don't. CSV -> { isdId: { date: { dew, cloud } } },
-// daily means in local standard time (from the station's longitude, else `lon`), like
-// scripts/isd-station.py: a day needs 12+ hours with a value. Cloud cover is the most covered of
-// the GD1-GD4 layers, scored the same way as the typical year's station data.
-const COVER = { 0: 0, 1: 19, 2: 44, 3: 75, 4: 100, 5: 100 };
-export function parseHourly(csv, lon) {
-  const lines = csv.split("\n");
-  const head = splitCsv(lines[0] || "");
-  const col = (k) => head.indexOf(k);
-  const [S, D, R, X, W] = [col("STATION"), col("DATE"), col("REPORT_TYPE"), col("LONGITUDE"), col("DEW")];
-  const G = ["GD1", "GD2", "GD3", "GD4"].map(col).filter((i) => i >= 0);
-  if (S < 0 || D < 0 || (W < 0 && !G.length)) return {};
-  const last = Math.max(S, D, R, X, W, ...G);
-  const hours = {}; // id -> date -> hour -> [dew, cloud]
-  for (let n = 1; n < lines.length; n++) {
-    const line = lines[n];
-    if (!line) continue;
-    // Skip synoptic and summary reports before splitting the line.
-    if (R >= 0 && !line.includes("FM-15") && !line.includes("FM-16")) continue;
-    const f = splitCsv(line, last);
-    if (R >= 0) {
-      const type = f[R]?.trim();
-      if (type !== "FM-15" && type !== "FM-16") continue;
-    }
-    const x = X >= 0 ? Number(f[X]) : NaN;
-    const off = Math.round((f[X] && Number.isFinite(x) ? x : lon) / 15);
-    const t = Date.parse(f[D] + "Z");
-    if (!Number.isFinite(t)) continue;
-    const local = new Date(t + off * 3600000);
-    const date = local.toISOString().slice(0, 10);
-    let dew = NaN;
-    if (W >= 0 && f[W]) {
-      const v = Number(f[W].slice(0, 5));
-      if (Number.isFinite(v) && v !== 9999) dew = v / 10;
-    }
-    let cloud = NaN;
-    for (const i of G) {
-      const c = COVER[f[i]?.[0]];
-      if (c != null && !(cloud >= c)) cloud = c;
-    }
-    if (dew !== dew && cloud !== cloud) continue;
-    const day = ((hours[f[S]] ||= {})[date] ||= {});
-    const h = (day[local.getUTCHours()] ||= [NaN, NaN]);
-    if (dew === dew) h[0] = dew;
-    if (cloud === cloud) h[1] = cloud;
-  }
+// This year's daily dew point, cloud cover and wind at each station, from NOAA's hourly airport
+// records (GHCNh), which the daily records don't carry. A nightly GitHub Action
+// (scripts/build-this-year.py) packs them into public/data/noaa/year.bin: per station (in the order
+// of year.json's ids), 366 days x 3 int16 (dew °C x10, cloud %, wind km/h x10, -32768 = none).
+// Returns { isdId: { date: { dew, cloud, wind } } } for the ids asked, or {} when the file is
+// missing or for another year.
+const STATION_BYTES = 366 * 3 * 2;
+export function yearStations(index, bytes, ids, year) {
+  if (!index || !bytes || index.year !== year) return {};
   const out = {};
-  for (const [id, days] of Object.entries(hours)) {
-    out[id] = {};
-    for (const [date, hs] of Object.entries(days)) {
-      const mean = (k) => {
-        let sum = 0, count = 0;
-        for (const h of Object.values(hs)) if (h[k] === h[k]) { sum += h[k]; count++; }
-        return count >= 12 ? sum / count : NaN;
+  const start = Date.UTC(year, 0, 1);
+  for (const id of ids) {
+    const k = index.ids.indexOf(id);
+    if (k < 0 || (k + 1) * STATION_BYTES > bytes.byteLength) continue;
+    const v = new Int16Array(bytes, k * STATION_BYTES, 366 * 3);
+    const days = {};
+    for (let d = 0; d < 366; d++) {
+      const [dew, cloud, wind] = [v[d * 3], v[d * 3 + 1], v[d * 3 + 2]];
+      if (dew === MISSING && cloud === MISSING && wind === MISSING) continue;
+      days[new Date(start + d * 86400000).toISOString().slice(0, 10)] = {
+        dew: dew === MISSING ? NaN : dew / 10,
+        cloud: cloud === MISSING ? NaN : cloud,
+        wind: wind === MISSING ? NaN : wind / 10,
       };
-      out[id][date] = { dew: mean(0), cloud: mean(1) };
     }
-  }
-  return out;
-}
-
-// One CSV line's fields (quoted or bare; quoted ones may hold commas), up to field `last`.
-function splitCsv(line, last = Infinity) {
-  const out = [];
-  let i = 0;
-  while (i <= line.length && out.length <= last) {
-    if (line[i] === '"') {
-      const j = line.indexOf('"', i + 1);
-      const end = j < 0 ? line.length : j;
-      out.push(line.slice(i + 1, end));
-      i = end + 2; // past the closing quote and the comma
-    } else {
-      const j = line.indexOf(",", i);
-      const end = j < 0 ? line.length : j;
-      out.push(line.slice(i, end));
-      i = end + 1;
-    }
+    out[id] = days;
   }
   return out;
 }
@@ -296,19 +244,18 @@ function splitCsv(line, last = Infinity) {
 const DAY0_2025 = 3288; // 2025-01-01 in the 2016-2025 daily files
 
 // This year from Jan 1 through `through` (an ISO date) at a zip, Open-Meteo-shaped like
-// noaaDaily. Dew point and cloud cover come from the same stations' hourly reports (parseHourly).
+// noaaDaily. Dew point and cloud cover come from the same stations' hourly records (yearStations),
+// and so does wind where the daily records have none.
 // Airport ceilometers only see clouds below about 12,000 ft, while the typical year uses ERA5's
 // total cloud, so this year's cloud is shifted by the gap between the two over 2025 at this zip
 // (public/data/noaa/c25/<station>.bin, from scripts/isd-cloud-2025.py, against the zip's ERA5 cell).
-// Where the hourly reports are missing or NOAA's hourly service fails, those come from the zip's
-// typical year for the date (typical: its days.dew, days.cloud, days.hi, days.feels, days.wind;
-// feels like is this year's high plus the typical feels-like gap). About 4 in 10 airports don't
-// send daily average wind (AWND) to NOAA's daily records this year (Seattle area, Anchorage), so
-// a day with no wind at any nearby station takes the typical wind for the date; without it no day
-// could be scored and the whole overlay came back empty. windFilled counts those days. Returns
-// { elevation, daily, measured, windFilled } or null when the zip has no stations; throws when
-// NOAA's service fails.
-export async function recentDaily(zip, lat, year, through, typical, getJson, getBytes, dayIndex, lon = -95) {
+// Where neither has a value, those come from the zip's typical year for the date (typical: its
+// days.dew, days.cloud, days.hi, days.feels, days.wind; feels like is this year's high plus the
+// typical feels-like gap): without wind no day could be scored and the whole overlay came back
+// empty. windFilled counts the days that took the typical wind. Returns { elevation, daily,
+// measured, windFilled, dewMeasured, cloudMeasured } or null when the zip has no stations; throws
+// when NOAA's daily service fails.
+export async function recentDaily(zip, lat, year, through, typical, getJson, getBytes, dayIndex) {
   const shard = await getJson(`/data/noaa/zips/${zip.slice(0, 3)}.json`);
   const info = shard?.[zip];
   if (!info) return null;
@@ -320,37 +267,20 @@ export async function recentDaily(zip, lat, year, through, typical, getJson, get
     dataset: "daily-summaries", stations: wanted.map(ghcnId).join(","), startDate: `${year}-01-01`, endDate: through,
     dataTypes: "TMAX,TMIN,AWND,PRCP", format: "csv", units: "metric",
   });
-  // Hourly reports only from the nearest station: a year of them is a few MB per station, and the
-  // Worker has little CPU time to parse them.
-  const hourlyNear = near.slice(0, 1);
-  const nearIds = hourlyNear.map(([id]) => id);
-  const hq = new URLSearchParams({
-    dataset: "global-hourly", stations: nearIds.join(","), startDate: `${year}-01-01`, endDate: `${through}T23:59:59`,
-    dataTypes: "DEW,GD1,GD2,GD3,GD4", format: "csv",
-  });
+  const nearIds = near.map(([id]) => id);
   const headers = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)" };
-  let hourlyNote = "";
-  const [res, hourly, cloudBytes, c25, ...bins] = await Promise.all([
+  const [res, yearIndex, yearBytes, cloudBytes, c25, ...bins] = await Promise.all([
     fetch(`${NCEI}?${q}`, { headers }),
-    // Optional: without it this year's dew point and cloud lines are left out.
-    fetch(`${NCEI}?${hq}`, { headers })
-      .then(async (r) => {
-        const text = await r.text();
-        const parsed = r.ok ? parseHourly(text, lon) : {};
-        const days = Object.values(parsed).reduce((n, d) => n + Object.keys(d).length, 0);
-        hourlyNote = `${r.status}, ${text.length} bytes, ${days} station-days` + (days ? "" : `: ${text.slice(0, 160).replace(/\s+/g, " ")}`);
-        return parsed;
-      })
-      .catch((err) => {
-        hourlyNote = `failed: ${err.message}`;
-        return {};
-      }),
+    // Optional: without them this year's dew point and cloud lines are left out.
+    Promise.resolve(getJson("/data/noaa/year.json")).catch(() => null),
+    Promise.resolve(getBytes("/data/noaa/year.bin")).catch(() => null),
     tile != null ? getBytes(`/data/noaa/cloud/${tile}.bin`).catch(() => null) : null,
     Promise.all(nearIds.map((id) => getBytes(`/data/noaa/c25/${id}.bin`).catch(() => null))),
     ...wanted.map((id) => getBytes(`/data/noaa/st/${id}.bin`)),
   ]);
   if (!res.ok) throw new Error(`NCEI ${res.status}`);
   const records = parseGhcn(await res.text());
+  const hourly = yearStations(yearIndex, yearBytes, nearIds, year);
   const start = Date.UTC(year, 0, 1);
   const cal = calendar(start, Math.round((Date.parse(through) - start) / 86400000) + 1);
   const n = cal.n;
@@ -365,16 +295,20 @@ export async function recentDaily(zip, lat, year, through, typical, getJson, get
     cal.time.forEach((date, i) => {
       if (hrs[date]) st.dew[i] = hrs[date].dew;
       const r = rec[date];
-      if (!r) return;
+      const hourlyWind = hrs[date]?.wind ?? NaN;
+      if (!r) {
+        st.wind[i] = hourlyWind;
+        return;
+      }
       st.tmax[i] = r.TMAX;
       st.tmin[i] = r.TMIN;
-      st.wind[i] = r.AWND * 3.6;
+      st.wind[i] = r.AWND === r.AWND ? r.AWND * 3.6 : hourlyWind;
       st.pr[i] = r.PRCP;
     });
     stations[id] = st;
   });
   const idx = cal.time.map((d) => dayIndex(d));
-  const measuredCloud = airportCloud(hourlyNear, hourly, cal, c25, cloudBytes, slot);
+  const measuredCloud = airportCloud(near, hourly, cal, c25, cloudBytes, slot);
   const cloud = Float64Array.from(idx, (i, t) => (measuredCloud[t] === measuredCloud[t] ? measuredCloud[t] : i >= 0 ? typical.cloud[i] : NaN));
   const daily = synthDaily(lat, info, stations, cloud, cal);
   let measured = 0;
@@ -398,7 +332,7 @@ export async function recentDaily(zip, lat, year, through, typical, getJson, get
     daily.apparent_temperature_max[t] = r1(hi + typical.feels[i] - typical.hi[i]);
     daily.relative_humidity_2m_mean[t] = r1(Math.max(0, Math.min(100, (100 * vapour(dew)) / vapour(mean))), 0);
   });
-  return { elevation, daily, measured, windFilled, dewMeasured, cloudMeasured, hourlyNote };
+  return { elevation, daily, measured, windFilled, dewMeasured, cloudMeasured };
 }
 
 // This year's daily cloud cover at a zip from the given airports' hourly reports (weighted like

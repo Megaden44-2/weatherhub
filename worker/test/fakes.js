@@ -40,20 +40,6 @@ function fakeGhcn(url) {
   return rows.join("\n") + "\n";
 }
 
-// NOAA hourly airport reports (global-hourly CSV) for the stations and dates asked: dew point 6 °C,
-// broken cloud (GD1 3 = 75%) every hour.
-function fakeHourly(url) {
-  const u = new URL(url);
-  const rows = ['"STATION","DATE","REPORT_TYPE","LONGITUDE","DEW","GD1"'];
-  const end = Date.parse(u.searchParams.get("endDate").slice(0, 10));
-  for (const id of u.searchParams.get("stations").split(",")) {
-    for (let t = Date.parse(u.searchParams.get("startDate")); t <= end; t += 3600000) {
-      rows.push(`"${id}","${new Date(t).toISOString().slice(0, 19)}","FM-15","-95.0","+0060,1","3,99,1,+01200,1,9"`);
-    }
-  }
-  return rows.join("\n") + "\n";
-}
-
 export function fakeOutside(url) {
   const u = new URL(String(url));
   if (u.hostname === "api.weather.gov") {
@@ -70,7 +56,7 @@ export function fakeOutside(url) {
       } });
     }
   }
-  if (u.hostname === "www.ncei.noaa.gov") return json200(u.searchParams.get("dataset") === "global-hourly" ? fakeHourly(url) : fakeGhcn(url));
+  if (u.hostname === "www.ncei.noaa.gov") return json200(fakeGhcn(url));
   if (u.hostname === "aviationweather.gov") return json200(fakeMetars(url));
   return new Response("unexpected " + url, { status: 500 });
 }
