@@ -294,10 +294,12 @@ function yearScores() {
   const r = compare && recent?.days?.score?.length ? recent.days : null;
   if (!r) return null;
   if (!personal || !r.feels) return r.score;
-  // This year has no air or pollen readings, so those use the normal values for the date.
+  // This year has no air, pollen, dew point or cloud readings (and some places no wind), so those
+  // use the normal values for the date, as the server does for the standard score.
   const normal = climate.days;
-  return r.score.map((s, i) => (s == null || r.feels[i] == null ? null
-    : scorer.score({ ...dayInputs(r, i), aqi: normal.aqi?.[i] ?? null, pollen: normal.pollen?.[i] ?? null })));
+  const pick = (key) => (r[key]?.length ? r[key] : normal[key]);
+  const year = { feels: r.feels, wet: r.wet, dew: pick("dew"), cloud: pick("cloud"), wind: pick("wind"), aqi: normal.aqi, pollen: normal.pollen };
+  return r.score.map((s, i) => (s == null || r.feels[i] == null ? null : scorer.score(dayInputs(year, i))));
 }
 
 // Normal count of days in each band from Jan 1 through day index `last`.
