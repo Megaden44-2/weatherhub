@@ -21,6 +21,7 @@ import { liveError, LIVE_SECONDS, zipLive } from "./live.js";
 import { cronLiveMap, liveMap } from "./livemap.js";
 import { ads, withAdsMeta } from "./ads.js";
 import { billing } from "./billing.js";
+import { countVisit, isPageView, pruneVisits } from "./stats.js";
 import { NOAA_FIRST, NOAA_LAST, noaaDaily, recentDaily } from "./noaa.js";
 
 const CACHE_SECONDS = 30 * 24 * 3600;
@@ -33,57 +34,67 @@ const GRID = 0.25; // ERA5 resolution in degrees
 
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    // The site was renamed from WeatherHub (weather.megaden.cc) to Fairweather: send the old address,
-    // path and query intact, to the new one so links and search rankings carry over.
-    if (url.hostname === ROOT_HOST) {
-      if (url.pathname === "/ads.txt") return (await ads(request, url, env)) || new Response("Not found\n", { status: 404 });
-      return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
-    }
-    if (url.hostname === OLD_HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
-    // Plain http on the live site: send it to https, where sign-in cookies (Secure, __Host-) work.
-    if (url.protocol === "http:" && url.hostname === HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
-    const adRoute = await ads(request, url, env);
-    if (adRoute) return adRoute;
-    const billed = await billing(request, env, url);
-    if (billed) return billed;
-    const account = await accounts(request, env);
-    if (account) return account;
-    const alerted = (await alerts(request, env)) || (await emailAlerts(request, env));
-    if (alerted) return alerted;
-    const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap }[url.pathname];
-    if (handler) {
-      try {
-        return await handler(request, url, env, ctx);
-      } catch (err) {
-        console.error(url.pathname, "failed", err);
-        return json({ error: "Something went wrong loading the weather data. Please try again." }, 500);
-      }
-    }
-    try {
-      const page = await pages(request, url, env, ctx);
-      if (page) return url.pathname.startsWith("/embed/") ? page : withAdsMeta(page, env);
-    } catch (err) {
-      console.error(url.pathname, "page failed", err);
-      return new Response("Something went wrong. Please try again.", { status: 500 });
-    }
-    return withAdsMeta(await env.ASSETS.fetch(request), env);
+    const response = await handle(request, env, ctx);
+    // Cookieless daily visitor count for the owner's stats (worker/stats.js), after the answer is sent.
+    if (env.DB && isPageView(request, response)) ctx.waitUntil(countVisit(env, request).catch((err) => console.error("visit count", err)));
+    return response;
   },
 
   // Cron every 5 minutes (wrangler.jsonc): sends due great-day alerts or loads the next big city onto the leaderboard. Once an
   // hour (the run at :15) it also refreshes the live map from NOAA airport reports.
-  async scheduled(event, env, ctx) {
-    // Great-day alerts first (worker/alerts.js, then great-day and weekly emails in worker/emailalerts.js): when some 6 PM check is due, that's this
-    // run's work and loading a city waits for the next run, so each run stays small.
-    const alerted = (await alertsTick(env, event.scheduledTime).catch((err) => (console.error("alerts failed", err), false))) ||
-      (await emailAlertsTick(env, event.scheduledTime).catch((err) => (console.error("email alerts failed", err), false))) ||
-      (await weeklyTick(env, event.scheduledTime).catch((err) => (console.error("weekly email failed", err), false)));
-    if (!alerted) ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
-    if (new Date(event.scheduledTime).getUTCMinutes() === 15) {
-      ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
-    }
-  },
+  scheduled,
 };
+
+async function handle(request, env, ctx) {
+  const url = new URL(request.url);
+  // The site was renamed from WeatherHub (weather.megaden.cc) to Fairweather: send the old address,
+  // path and query intact, to the new one so links and search rankings carry over.
+  if (url.hostname === ROOT_HOST) {
+    if (url.pathname === "/ads.txt") return (await ads(request, url, env)) || new Response("Not found\n", { status: 404 });
+    return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
+  }
+  if (url.hostname === OLD_HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
+  // Plain http on the live site: send it to https, where sign-in cookies (Secure, __Host-) work.
+  if (url.protocol === "http:" && url.hostname === HOST) return Response.redirect(`https://${HOST}${url.pathname}${url.search}`, 301);
+  const adRoute = await ads(request, url, env);
+  if (adRoute) return adRoute;
+  const billed = await billing(request, env, url);
+  if (billed) return billed;
+  const account = await accounts(request, env);
+  if (account) return account;
+  const alerted = (await alerts(request, env)) || (await emailAlerts(request, env));
+  if (alerted) return alerted;
+  const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap }[url.pathname];
+  if (handler) {
+    try {
+      return await handler(request, url, env, ctx);
+    } catch (err) {
+      console.error(url.pathname, "failed", err);
+      return json({ error: "Something went wrong loading the weather data. Please try again." }, 500);
+    }
+  }
+  try {
+    const page = await pages(request, url, env, ctx);
+    if (page) return url.pathname.startsWith("/embed/") ? page : withAdsMeta(page, env);
+  } catch (err) {
+    console.error(url.pathname, "page failed", err);
+    return new Response("Something went wrong. Please try again.", { status: 500 });
+  }
+  return withAdsMeta(await env.ASSETS.fetch(request), env);
+}
+
+async function scheduled(event, env, ctx) {
+  // Great-day alerts first (worker/alerts.js, then great-day and weekly emails in worker/emailalerts.js): when some 6 PM check is due, that's this
+  // run's work and loading a city waits for the next run, so each run stays small.
+  const alerted = (await alertsTick(env, event.scheduledTime).catch((err) => (console.error("alerts failed", err), false))) ||
+    (await emailAlertsTick(env, event.scheduledTime).catch((err) => (console.error("email alerts failed", err), false))) ||
+    (await weeklyTick(env, event.scheduledTime).catch((err) => (console.error("weekly email failed", err), false)));
+  if (!alerted) ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
+  if (new Date(event.scheduledTime).getUTCMinutes() === 15) {
+    ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
+    ctx.waitUntil(pruneVisits(env, event.scheduledTime).catch((err) => console.error("visit prune failed", err)));
+  }
+}
 
 async function climate(request, url, env, ctx) {
   const zip = (url.searchParams.get("zip") || "").trim();

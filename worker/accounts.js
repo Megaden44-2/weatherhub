@@ -7,6 +7,7 @@ const PBKDF2_ITERATIONS = 100000; // the most Workers' WebCrypto allows
 const enc = new TextEncoder();
 
 import { cancelForUser } from './billing.js';
+import { ownerStats } from './stats.js';
 
 // ---- schema: created on first use, so there is no migration step to run ----
 let ready = null;
@@ -298,6 +299,12 @@ const routes = {
     return json(200, { items: results });
   },
 
+  // Site stats for the owner's inbox page (worker/stats.js).
+  'GET /api/owner-stats': async (req, db, ip, env) => {
+    if (!(await admin(db, req, env))) return json(403, { error: 'Only the site owner can see stats.' });
+    return json(200, await ownerStats(db));
+  },
+
   'POST /api/feedback-status': async (req, db, ip, env) => {
     if (!(await admin(db, req, env))) return json(403, { error: 'Only the site owner can change feedback.' });
     const { id, status } = await body(req);
@@ -311,7 +318,7 @@ const routes = {
 
 
 // Handles /api/me, /api/signup, /api/login, /api/logout, /api/profile, /api/password,
-// /api/delete-account and /api/feedback(-status). Returns null for any other path.
+// /api/delete-account, /api/feedback(-status) and /api/owner-stats. Returns null for any other path.
 export async function accounts(req, env) {
   const url = new URL(req.url);
   const route = routes[`${req.method} ${url.pathname}`];
