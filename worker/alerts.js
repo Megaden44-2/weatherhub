@@ -63,11 +63,12 @@ function offset(t, tz) {
   const p = parts(t, tz);
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(t / 1000) * 1000;
 }
-// The first moment after `after` when it's hour:00 in tz.
-export function nextAt(tz, hour, after) {
-  for (let d = 0; d < 3; d++) {
+// The first moment after `after` when it's hour:00 in tz (on that weekday, 0 = Sunday, if given).
+export function nextAt(tz, hour, after, weekday = null) {
+  for (let d = 0; d < 9; d++) {
     const [y, m, day] = localDate(after + d * 86400000, tz).split("-").map(Number);
     const wall = Date.UTC(y, m - 1, day, hour);
+    if (weekday != null && new Date(wall).getUTCDay() !== weekday) continue;
     let t = wall - offset(wall, tz);
     t = wall - offset(t, tz); // right across a daylight-saving change
     if (t > after) return t;

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../index.js";
-import { emailAlertsTick, greatDayEmail } from "../emailalerts.js";
+import { emailAlertsTick, greatDayEmail, weeklyEmail, weeklyTick } from "../emailalerts.js";
 import { ALERT_LIMIT, sendEmail } from "../email.js";
 import { fakeGrid, fakeOutside, json200 } from "./fakes.js";
 
@@ -180,14 +180,16 @@ test("the evening check emails confirmed accounts on great days, with a one-clic
 });
 
 test("no email on an ordinary day; deleting the account removes the settings", async () => {
-  grid = fakeGrid(); // cold
+  grid = niceGrid(); // then made cold: 0 °C all week
+  grid.properties.apparentTemperature = { values: [{ validTime: grid.properties.validTimes.replace(/\/.*/, '/P8D'), value: 0 }] };
+  grid.properties.temperature = grid.properties.apparentTemperature;
   await signUp();
   await call("PUT", "/api/email-alerts", { greatDay: true, tz: "America/Los_Angeles" });
   DB.sql.exec("UPDATE email_prefs SET verified = 1");
   mails = [];
   const due = DB.sql.prepare("SELECT next_at FROM email_prefs").get().next_at;
   assert.equal(await emailAlertsTick(env, due + 60000), true);
-  assert.equal(mails.length, 0);
+  assert.equal(mails.length, 0, mails[0]?.text);
   assert.equal((await call("POST", "/api/delete-account", { password: "longenough" })).status, 204);
   assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM email_prefs").get().n, 0);
 });
@@ -201,4 +203,67 @@ test("the email reads well in either unit", () => {
   assert.match(m.text, /San Diego, CA: 91 \(Great\), high 75°, low 54°/);
   assert.match(greatDayEmail(great, { email: "a@b.co", token: "tok", units: "metric", dateLabel: "x" }).html, /High 24°, low 12°/);
   assert.match(greatDayEmail([{ ...great[0], city: "<b>" }], { email: "a@b.co", token: "t", units: "us", dateLabel: "x" }).html, /&lt;b&gt;/);
+});
+
+test("the weekly email goes out Sunday at 7 AM local with each place's week, then waits a week", async () => {
+  await signUp([{ zip: "98121", city: "Seattle", state: "WA", avg: 60 }]);
+  await call("PUT", "/api/email-alerts", { weekly: true, tz: "America/Los_Angeles" });
+  assert.equal(mails.length, 1, "confirmation for the weekly email too");
+  const row = DB.sql.prepare("SELECT * FROM email_prefs").get();
+  const at = new Date(row.weekly_next);
+  assert.equal(at.getUTCDay(), 0, "a Sunday");
+  assert.equal(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" }).format(at).replace(/^0/, ""), "7");
+  assert.equal(row.great_day, 0);
+
+  DB.sql.exec("UPDATE email_prefs SET verified = 1");
+  mails = [];
+  // Stand the clock at "this Sunday" for the forecast: its first date is today, so due = now.
+  const due = Date.now();
+  DB.sql.prepare("UPDATE email_prefs SET weekly_next = ?").run(due);
+  assert.equal(await emailAlertsTick(env, due + 60000), false, "great-day emails are off");
+  assert.equal(await weeklyTick(env, due + 60000), true);
+  assert.equal(mails.length, 1);
+  const m = mails[0];
+  assert.match(m.subject, /^Your week ahead: \w+day looks best in Seattle$/);
+  assert.match(m.html, /Seattle, WA/);
+  assert.equal((m.text.match(/^ {2}\w{3} \d+ \(/gm) || []).length, 7, "seven days");
+  assert.match(m.headers["List-Unsubscribe"], /\/email\/unsubscribe\?t=/);
+  const next = DB.sql.prepare("SELECT weekly_next FROM email_prefs").get().weekly_next;
+  assert.equal(new Date(next).getUTCDay(), 0);
+  assert.ok(next > due && next - due <= 7 * 86400000);
+  mails = [];
+  assert.equal(await weeklyTick(env, due + 120000), false, "nothing more this week");
+});
+
+test("a weekly email that hits the daily limit moves to the next morning", async () => {
+  await signUp();
+  await call("PUT", "/api/email-alerts", { weekly: true, tz: "America/Los_Angeles" });
+  DB.sql.exec("UPDATE email_prefs SET verified = 1");
+  const due = Date.now();
+  DB.sql.prepare("UPDATE email_prefs SET weekly_next = ?").run(due);
+  DB.sql.prepare("INSERT OR REPLACE INTO email_quota (day, n) VALUES (?, ?)").run(new Date(due + 60000).toISOString().slice(0, 10), ALERT_LIMIT);
+  mails = [];
+  await weeklyTick(env, due + 60000);
+  assert.equal(mails.length, 0);
+  assert.equal(DB.sql.prepare("SELECT weekly_next FROM email_prefs").get().weekly_next, due + 86400000);
+});
+
+test("the weekly email reads well and handles a dull week", () => {
+  const day = (date, score, hi) => ({ date, score, hi, lo: 5, pop: 0 });
+  const week = [
+    { zip: "92101", city: "San Diego", state: "CA", days: ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"].map((d, i) => day(d, 70 + i * 3, 20)) },
+    { zip: "98121", city: "Seattle", state: "WA", days: [day("2026-12-20", 30, 8), day("2026-12-21", 35, 9)] },
+  ];
+  const m = weeklyEmail(week, { email: "a@b.co", token: "tok", units: "us" });
+  assert.equal(m.subject, "Your week ahead: Saturday looks best in San Diego");
+  assert.match(m.html, /Saturday looks best: 88 in San Diego/);
+  assert.match(m.html, /3 great days \(80\+\) in all/);
+  assert.match(m.html, /68°/);
+  const dull = weeklyEmail([week[1]], { email: "a@b.co", token: "tok", units: "metric" });
+  assert.equal(dull.subject, "Your week ahead");
+  assert.match(dull.html, /No great days/);
+});
+
+test("the weekly_next column is added to the table (it isn't in CREATE TABLE, so this checks the upgrade path)", () => {
+  assert.ok(DB.sql.prepare("PRAGMA table_info(email_prefs)").all().some((c) => c.name === "weekly_next"));
 });
