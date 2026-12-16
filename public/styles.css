@@ -819,3 +819,6 @@ a.pill { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }
 }
+
+/* Map and "Detailed view" swap places in the first nav slot; one width for both keeps the header still. */
+@media (min-width: 601px) { .site-nav > a:first-child { min-width: 158px; justify-content: center; } }
