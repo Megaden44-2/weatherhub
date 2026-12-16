@@ -3,6 +3,7 @@ import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=2";
+import { addLocateButton, locateZip, locationAllowed } from "./locate.js?v=1";
 import "./embed-ui.js?v=1"; // "Embed" button next to Save and Compare
 
 // Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
@@ -1376,6 +1377,7 @@ $("retry").addEventListener("click", () => load(lastZip));
 
 function go(zip, vs = null) {
   $("zip").value = zip;
+  $("locHint").hidden = true;
   vsZip = vs && vs !== zip ? vs : null;
   history.pushState(null, "", urlFor(zip));
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1540,10 +1542,27 @@ function setUnits(next, { save = true } = {}) {
 }
 
 attachSearch($("search"), $("zip"), { onPick: ({ zip }) => go(zip) });
+addLocateButton($("search"), async () => {
+  $("status").hidden = true;
+  try {
+    const { zip } = await locateZip();
+    localStorage.setItem("locHintOff", "1");
+    $("locHint").hidden = true;
+    go(zip);
+  } catch (err) {
+    showStatus(err.message, false);
+  }
+});
+$("locHintUse").addEventListener("click", () => document.querySelector("#search .locate-btn").click());
+$("locHintClose").addEventListener("click", () => {
+  localStorage.setItem("locHintOff", "1");
+  $("locHint").hidden = true;
+});
 
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
 
-// The home page with no zip opens on the visitor's own zip (from their IP, via /api/where).
+// The home page with no zip opens on the visitor's own zip: from the device's location when they've
+// already let this site use it ("Use my location"), otherwise from their IP (via /api/where).
 // Only on the first page load: going back to the bare home page later shows the welcome.
 let askedWhere = false;
 async function openOnLocalZip() {
@@ -1551,16 +1570,21 @@ async function openOnLocalZip() {
   $("welcome").hidden = true;
   $("skeleton").hidden = false;
   let zip = null;
-  try {
+  let fromIp = false;
+  if (await locationAllowed()) zip = (await locateZip({ timeout: 6000 }).catch(() => null))?.zip || null;
+  if (!zip) try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);
     const res = await fetch("/api/where", { signal: ctl.signal });
     clearTimeout(timer);
     if (res.ok) zip = (await res.json()).zip;
+    fromIp = Boolean(zip);
   } catch {}
   // Leave it alone if the visitor already searched or navigated meanwhile.
   if (location.search || lastZip) return;
   if (zip && /^\d{5}$/.test(zip)) {
+    // A guess from the internet connection can be a town or two off: offer the device's location.
+    $("locHint").hidden = !fromIp || !("geolocation" in navigator) || localStorage.getItem("locHintOff") === "1";
     history.replaceState(null, "", `?zip=${zip}`);
     fromUrl();
   } else {

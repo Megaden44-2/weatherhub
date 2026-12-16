@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
 <div class="page">
@@ -58,6 +58,12 @@
       <p>Enter a US zip code or city to see temperature, rain, humidity, wind and clouds through an average year, and when the weather is nicest. Save places to rank them.</p>
       <p class="welcome-map"><a href="/map">Or explore the US weather map →</a></p>
     </section>
+
+    <p id="locHint" class="loc-hint" hidden>
+      <span>Showing the area your internet connection comes from, which can be a town or two off.</span>
+      <button type="button" id="locHintUse" class="loc-hint-use">Use my exact location</button>
+      <button type="button" id="locHintClose" class="loc-hint-close" aria-label="Dismiss">×</button>
+    </p>
 
     <div id="status" class="status" role="status" aria-live="polite" hidden>
       <p id="statusText"></p>
@@ -339,7 +345,7 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 <script src="theme.js?v=4" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=1" defer></script>

@@ -4,6 +4,7 @@
 
 import { band, isDefaultPrefs, makeScorer } from "./score.js";
 import { attachSearch } from "./search.js?v=2";
+import { addLocateButton, devicePosition } from "./locate.js?v=1";
 import { loadSaved, setupPlaces } from "./map-places.js?v=2";
 
 const maplibregl = window.maplibregl;
@@ -939,6 +940,19 @@ document.querySelector(".regions").addEventListener("click", (e) => {
 });
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
 attachSearch($("search"), $("zip"), { onPick: ({ zip }) => { location.href = `/?zip=${zip}`; } });
+// "Use my location" on the map: fly there and drop a pin, whose card names the nearest zip.
+addLocateButton($("search"), async () => {
+  try {
+    const { lat, lon } = await devicePosition();
+    if (!map) return;
+    const at = { lng: lon, lat };
+    dropPin(at); // first: its phone easeTo would otherwise cut the flyTo short
+    map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 8), padding: viewPadding(), offset: innerWidth < 760 ? [0, 90] : [0, 0], duration: 1200 });
+  } catch (err) {
+    showLoading(err.message);
+    setTimeout(() => $("loading").textContent === err.message && showLoading(""), 6000);
+  }
+});
 
 setupPlaces({ scorer, personal, onShow: (zip) => map && showZip(zip), onSavedChange: () => map && renderStars() });
 

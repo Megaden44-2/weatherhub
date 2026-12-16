@@ -168,6 +168,20 @@ test("/api/where answers the visitor's zip from Cloudflare's location, never cac
   assert.equal(await ask(null), null);
 });
 
+test("/api/where?lat=&lon= answers the zip nearest the device's own location", async () => {
+  const ask = async (q) => {
+    const res = await worker.fetch(new Request(`https://fairweather.megaden.cc/api/where?${q}`), env, ctx);
+    assert.equal(res.headers.get("Cache-Control"), "private, no-store");
+    return { status: res.status, zip: (await res.json()).zip };
+  };
+  // Ignores Cloudflare's IP guess when coordinates are given.
+  assert.deepEqual(await ask("lat=47.674&lon=-122.335"), { status: 200, zip: "98103" });
+  assert.match((await ask("lat=40.758&lon=-73.986")).zip, /^100\d\d$/);
+  // Out at sea or abroad: nothing within 60 km.
+  assert.deepEqual(await ask("lat=51.5&lon=-0.12"), { status: 200, zip: null });
+  assert.equal((await ask("lat=abc&lon=1")).status, 400);
+});
+
 test("the old weather.megaden.cc address redirects to fairweather.megaden.cc, path and query intact", async () => {
   const res = await worker.fetch(new Request("https://weather.megaden.cc/weather/wa/seattle?x=1"), env, ctx);
   assert.equal(res.status, 301);
