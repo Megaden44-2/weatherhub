@@ -4,6 +4,7 @@ import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, locateZip, locationAllowed } from "./locate.js?v=1";
+import { getHome, setHome, setupHomeRow } from "./home.js?v=1";
 import "./embed-ui.js?v=1"; // "Embed" button next to Save and Compare
 
 // Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
@@ -52,7 +53,6 @@ function setPrefs(next, { save = true } = {}) {
   viewCache = new WeakMap();
   render();
   renderSaved();
-  if (board && board !== "loading" && !board.error) renderTop();
   if (save) onProfileChange.forEach((f) => f());
   if ($("prefsDlg").open) $("prefsNote").textContent = personal ? `Saved ${account ? "to your account" : "in this browser"}.` : "These are the standard settings.";
 }
@@ -1058,6 +1058,7 @@ function summary(c) {
 const isSaved = (zip) => loadSaved().some((p) => p.zip === zip);
 
 function updateSaveButton() {
+  updateHomeButton();
   const saved = Boolean(climate && isSaved(climate.zip));
   const btn = $("saveBtn");
   btn.setAttribute("aria-pressed", String(saved));
@@ -1126,21 +1127,9 @@ $("savedList").addEventListener("click", (e) => {
   }
 });
 
-// ---------- My places drawer ----------
-let drawerTab = localStorage.getItem("drawerTab") === "top" ? "top" : "places";
-const DRAWER_TAB_KEY = "drawerTab";
-function setTab(tab) {
-  drawerTab = tab;
-  localStorage.setItem(DRAWER_TAB_KEY, tab);
-  $("tabPlaces").setAttribute("aria-selected", String(tab === "places"));
-  $("tabTop").setAttribute("aria-selected", String(tab === "top"));
-  $("panelPlaces").hidden = tab !== "places";
-  $("panelTop").hidden = tab !== "top";
-  if (tab === "top") loadBoard();
-}
-function setDrawer(open, tab) {
+// ---------- Favorites drawer ----------
+function setDrawer(open) {
   const drawer = $("drawer");
-  if (tab) setTab(tab);
   drawer.classList.toggle("open", open);
   drawer.setAttribute("aria-hidden", String(!open));
   drawer.inert = !open;
@@ -1149,11 +1138,28 @@ function setDrawer(open, tab) {
   if (open) $("drawerClose").focus();
   else if (drawer.contains(document.activeElement)) $("placesBtn").focus();
 }
-// One button opens the drawer on whichever tab (My places or Top 10) was used last.
-$("placesBtn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open"), drawerTab));
-$("tabPlaces").addEventListener("click", () => setTab("places"));
-$("tabTop").addEventListener("click", () => setTab("top"));
-$("topList").addEventListener("click", (e) => {
+$("placesBtn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open")));
+
+// ---------- Home ----------
+// Your Home place (public/home.js): the bare home page opens on it. Set it with the Home button next
+// to Save; it shows at the top of Favorites and, signed in, saves to your account.
+function updateHomeButton() {
+  const isHome = Boolean(climate && getHome()?.zip === climate.zip);
+  const btn = $("homeBtn");
+  btn.setAttribute("aria-pressed", String(isHome));
+  btn.title = isHome ? "This is your home. Tap to clear it." : "Make this your home: Fairweather opens here";
+}
+$("homeBtn").addEventListener("click", () => {
+  if (!climate) return;
+  setHome(getHome()?.zip === climate.zip ? null : { zip: climate.zip, city: climate.place.city, state: climate.place.state });
+});
+addEventListener("homechange", () => {
+  updateHomeButton();
+  onProfileChange.forEach((f) => f());
+});
+addEventListener("storage", (e) => { if (e.key === "home") updateHomeButton(); });
+setupHomeRow($("homeRow"), { href: (zip) => `?zip=${zip}` });
+$("homeRow").addEventListener("click", (e) => {
   const link = e.target.closest("[data-zip]");
   if (link && !e.metaKey && !e.ctrlKey) {
     e.preventDefault();
@@ -1194,60 +1200,6 @@ function renderVisit(months, best) {
   } else show();
 }
 
-// ---------- Top 10 leaderboard ----------
-let board = null; // { total, cities, places: [{ zip, city, state, avg, great, poor, inputs }] } or "loading"
-async function loadBoard(force) {
-  if (board && board !== "loading" && !force) return renderTop();
-  if (board === "loading") return;
-  board = "loading";
-  renderTop();
-  try {
-    const res = await fetch("/api/leaderboard");
-    board = res.ok ? await res.json() : { error: true };
-  } catch {
-    board = { error: true };
-  }
-  renderTop();
-}
-// A board place's year-round average with your preferences, from its 52 weekly samples.
-function boardScore(p) {
-  if (!personal) return p.avg;
-  const [feels, dew, wet, cloud, wind] = p.inputs;
-  const [aqi, pollen] = p.extras || [];
-  let sum = 0;
-  for (let k = 0; k < 52; k++) {
-    sum += scorer.score({ feelsF: feels[k], dewF: dew[k], wetPct: wet[k], cloudPct: cloud[k], windMph: wind[k],
-      aqi: aqi?.[k] ?? null, pollen: pollen?.[k] ?? null });
-  }
-  return Math.round(sum / 52);
-}
-function renderTop() {
-  if (board === "loading" || !board) {
-    $("topHint").textContent = "Loading the leaderboard…";
-    $("topList").innerHTML = "";
-    $("topNote").textContent = "";
-    return;
-  }
-  if (board.error) {
-    $("topHint").textContent = "Couldn't load the leaderboard. Try again in a minute.";
-    return;
-  }
-  const ranked = board.places.map((p) => ({ ...p, score: boardScore(p) })).sort((a, b) => b.score - a.score || b.peak - a.peak);
-  $("topHint").textContent = board.total
-    ? `The nicest of ${board.total} places, ranked by ${personal ? "your personalized" : "the"} year-round average score.`
-    : "The leaderboard is just getting started.";
-  $("topList").innerHTML = ranked.slice(0, 10).map((p, n) => {
-    const name = p.city ? `${p.city}, ${p.state}` : `Zip ${p.zip}`;
-    const current = climate && climate.zip === p.zip ? " current" : "";
-    return `<li class="saved-row top-row${current}"><span class="rank">${n + 1}</span>` +
-      `<div class="saved-main"><a href="?zip=${p.zip}" data-zip="${p.zip}" class="saved-name"><strong>${esc(name)}</strong>` +
-      `<span>${p.zip}${p.great != null ? ` · ${p.great} great days a year` : ""}</span></a>` +
-      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score}%;background:${BAND_COLORS[band(p.score)]}"></span></span></div>` +
-      `<span class="saved-score" aria-label="Average score ${p.score}">${p.score}</span><span></span></li>`;
-  }).join("");
-  $("topNote").textContent = `Includes ${board.cities} of the 300 biggest US cities so far (more are added every hour) and every zip code anyone has looked up. ` +
-    "Zip codes that share the same weather (within about 25 km) count once.";
-}
 $("drawerClose").addEventListener("click", () => setDrawer(false));
 $("scrim").addEventListener("click", () => setDrawer(false));
 document.addEventListener("keydown", (e) => {
@@ -1376,6 +1328,7 @@ async function load(zip) {
 $("retry").addEventListener("click", () => load(lastZip));
 
 function go(zip, vs = null) {
+  autoLanded = false;
   $("zip").value = zip;
   $("locHint").hidden = true;
   vsZip = vs && vs !== zip ? vs : null;
@@ -1565,13 +1518,14 @@ document.querySelectorAll(".units button").forEach((b) => b.addEventListener("cl
 // already let this site use it ("Use my location"), otherwise from their IP (via /api/where).
 // Only on the first page load: going back to the bare home page later shows the welcome.
 let askedWhere = false;
+let autoLanded = false; // opened on the device's location or the IP guess, not a place the visitor chose
 async function openOnLocalZip() {
   askedWhere = true;
   $("welcome").hidden = true;
   $("skeleton").hidden = false;
-  let zip = null;
+  let zip = getHome()?.zip || null;
   let fromIp = false;
-  if (await locationAllowed()) zip = (await locateZip({ timeout: 6000 }).catch(() => null))?.zip || null;
+  if (!zip && await locationAllowed()) zip = (await locateZip({ timeout: 6000 }).catch(() => null))?.zip || null;
   if (!zip) try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);
@@ -1582,7 +1536,9 @@ async function openOnLocalZip() {
   } catch {}
   // Leave it alone if the visitor already searched or navigated meanwhile.
   if (location.search || lastZip) return;
+  if (getHome()) [zip, fromIp] = [getHome().zip, false]; // the account's Home arrived meanwhile
   if (zip && /^\d{5}$/.test(zip)) {
+    autoLanded = getHome()?.zip !== zip;
     // A guess from the internet connection can be a town or two off: offer the device's location.
     $("locHint").hidden = !fromIp || !("geolocation" in navigator) || localStorage.getItem("locHintOff") === "1";
     history.replaceState(null, "", `?zip=${zip}`);
@@ -1751,7 +1707,7 @@ async function api(method, url, body) {
   return { status: r.status, data };
 }
 
-const profileNow = () => ({ places: loadSaved(), prefs: prefs || null, units });
+const profileNow = () => ({ places: loadSaved(), prefs: prefs || null, units, home: getHome() });
 
 function accountHeader() {
   $("accountText").textContent = account
@@ -1766,8 +1722,16 @@ function accountHeader() {
 function adopt(data) {
   account = { email: data.email };
   const p = data.profile;
-  if (p && ((p.places && p.places.length) || p.prefs)) {
+  if (p && ((p.places && p.places.length) || p.prefs || p.home)) {
     localStorage.setItem(SAVED_KEY, JSON.stringify(p.places || []));
+    if (p.home) {
+      setHome(p.home);
+      // Signed in on a new device: the page may have opened on a guess before the account answered.
+      if (autoLanded && p.home.zip !== lastZip) {
+        history.replaceState(null, "", `?zip=${p.home.zip}`);
+        fromUrl();
+      }
+    } else if (getHome()) pushSoon(); // a home set before signing in joins the account
     if (p.units) setUnits(p.units, { save: false });
     setPrefs(p.prefs || null, { save: false });
     updateSaveButton();
@@ -1919,10 +1883,10 @@ fromUrl();
   if (want === "personalize") {
     fillPrefs();
     prefsDlg.showModal();
-  } else if (want === "places" || want === "top") setDrawer(true, want);
+  } else if (want === "places" || want === "top") setDrawer(true);
   else if (want === "signin" || want === "signup" || want === "account") {
     // From the sidebar on other pages: open the drawer and the account dialog once we know who's signed in.
-    setDrawer(true, "places");
+    setDrawer(true);
     api("GET", "/me").then((r) => {
       showAcct(r.data?.email ? "manage" : want === "signup" ? "signup" : "login");
       acctDlg.showModal();

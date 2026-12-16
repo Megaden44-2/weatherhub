@@ -1,6 +1,6 @@
-// City guide pages: the same Places sidebar as the home page and the map (saved places, Top 10, account).
+// City guide pages: the same Favorites sidebar as the home page and the map (Home, saved places, account).
 import { isDefaultPrefs, makeScorer } from "./score.js";
-import { setupPlaces } from "./map-places.js?v=2";
+import { setupPlaces } from "./map-places.js?v=3";
 import { attachSearch } from "./search.js?v=2";
 import "./embed-ui.js?v=1"; // "Embed on your site" button on city guides
 

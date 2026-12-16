@@ -188,6 +188,7 @@ a:hover { color: var(--muted); }
 .save svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .save[aria-pressed="true"] { background: var(--text); color: var(--inv-text); }
 .save[aria-pressed="true"] svg { fill: currentColor; }
+.home-btn[aria-pressed="true"] svg { fill: none; }
 .hero-score { font-size: 88px; font-weight: 300; line-height: 1; }
 .hero-label { font-size: 15px; font-weight: 500; }
 .hero-best { font-size: 18px; font-weight: 500; }
@@ -235,6 +236,17 @@ a:hover { color: var(--muted); }
 [data-theme="light"] .month-bars > .current .pair .bar:not(.this-year):not(.snow) { background: var(--rain-bar); box-shadow: 0 0 0 2px var(--text); }
 [data-theme="light"] .month-bars > .current .bar.snow { background: var(--snow); box-shadow: 0 0 0 2px var(--text); }
 
+/* Home (public/home.js), above the saved places in Favorites. */
+.home-row svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.home-set {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) 44px; gap: 8px; align-items: center; min-height: 56px;
+  padding: 0 4px; border-radius: 14px; background: rgb(var(--fg) / calc(0.08 * var(--tint)));
+}
+.home-set > svg { justify-self: center; }
+.home-set .saved-name { padding: 8px 0; }
+.home-set .remove svg { width: 16px; height: 16px; }
+.home-empty { display: flex; gap: 10px; align-items: flex-start; margin: 0; }
+.home-empty svg { color: var(--muted); margin-top: 1px; }
 .saved-list { list-style: none; margin: 0; padding: 0; }
 .saved-row {
   display: grid; grid-template-columns: 24px minmax(0, 1fr) 40px 40px; gap: 8px; align-items: center;
