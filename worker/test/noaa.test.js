@@ -65,3 +65,33 @@ test("Seattle-area zips still get this year's scores when no nearby airport repo
   assert.equal(got.windFilled, 20);
   assert.deepEqual([...new Set(got.daily.wind_speed_10m_mean)], [12]);
 });
+
+test("this year's dew point and cloud come from the airports' hourly reports, cloud shifted onto ERA5's scale", async () => {
+  const days = 20;
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    const ids = u.searchParams.get("stations").split(",");
+    if (u.searchParams.get("dataset") === "global-hourly") {
+      const rows = ['"STATION","DATE","SOURCE","REPORT_TYPE","LONGITUDE","DEW","GD1","GD2"'];
+      for (const id of ids) for (let d = 1; d <= days; d++) for (let h = 0; h < 24; h++) {
+        const date = `2026-01-${String(d).padStart(2, "0")}T${String(h).padStart(2, "0")}:53:00`;
+        rows.push(`"${id}","${date}","7","FM-15","-87.9","+0060,1","1,99,1,+00500,1,9","3,99,1,+01500,1,9"`);
+        rows.push(`"${id}","${date.slice(0, 14)}00:00","4","FM-12","-87.9","+0200,1",,`); // synoptic reports are skipped
+      }
+      return new Response(rows.join("\n"));
+    }
+    const rows = ['"STATION","DATE","TMAX","TMIN","AWND","PRCP"'];
+    for (const id of ids) for (let d = 1; d <= days; d++) rows.push(`"${id}","2026-01-${String(d).padStart(2, "0")}","15","4","4","0"`);
+    return new Response(rows.join("\n"));
+  };
+  const got = await recentDaily("60601", 41.88, 2026, "2026-01-20", { ...typical, wind: new Array(366).fill(12) }, getJson, getBytes, dayIndex, -87.6);
+  assert.equal(got.dewMeasured, days);
+  assert.equal(got.cloudMeasured, days);
+  const dew = new Set(got.daily.dew_point_2m_mean);
+  assert.equal(dew.size, 1);
+  assert.ok(Math.abs([...dew][0] - 6) < 0.5, `dew ${[...dew][0]}`);
+  const cloud = new Set(got.daily.cloud_cover_mean);
+  assert.equal(cloud.size, 1, "the same reports every day give the same cloud");
+  const c = [...cloud][0];
+  assert.ok(c > 50 && c <= 100, `75% broken cloud at O'Hare, shifted onto ERA5's scale: ${c}`);
+});

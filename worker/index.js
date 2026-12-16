@@ -139,14 +139,14 @@ export async function getCell(env, ctx, { zip, lat, lon }, { withFactors = false
 
 // GET /api/recent?zip=98101: this calendar year so far, to lay over the averages, from NOAA's
 // daily records at the same stations as the zip's typical year, shifted and rain-matched the
-// same way (worker/noaa.js recentDaily). NOAA has no daily dew point or cloud cover this recent,
-// so the score uses the typical values for those, and the dew point and cloud charts get no
-// line for this year.
+// same way (worker/noaa.js recentDaily). Dew point and cloud cover come from the stations' hourly
+// reports; where those are missing the score uses the typical values, and with too few real
+// ones the dew point and cloud charts get no line for this year.
 async function recent(request, url, env, ctx) {
   const zip = (url.searchParams.get("zip") || "").trim();
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
   const today = new Date().toISOString().slice(0, 10);
-  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa3`);
+  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa4`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
 
@@ -164,7 +164,7 @@ async function recent(request, url, env, ctx) {
     const cell = got.cell;
     let built;
     try {
-      built = await recentDaily(zip, lat, year, yesterday, cell.days, (path) => asset(env, path), (path) => assetBytes(env, path), dayIndex);
+      built = await recentDaily(zip, lat, year, yesterday, cell.days, (path) => asset(env, path), (path) => assetBytes(env, path), dayIndex, lon);
     } catch (err) {
       console.error("recent", err);
       return json({ error: "NOAA's daily records didn't respond. Please try again in a few minutes." }, 503);
@@ -172,8 +172,10 @@ async function recent(request, url, env, ctx) {
     if (!built) return json({ error: `There's no weather station near zip code ${zip} yet. Try a nearby zip.` }, 404);
     const daily = applyPrecipFactors(built.daily, cell.precipFactors, cell.snowFactors);
     body = { year, ...buildRecent(withWetCutoffs(daily, cell.wetMm), snap(lat), cell.elevation) };
-    delete body.days.dew; // typical values, not this year's: no line on those charts
-    delete body.days.cloud;
+    // Typical values stand in where this year's hourly reports are missing; with too few real
+    // ones the line would just trace the typical one, so leave it off.
+    if (built.dewMeasured * 2 < built.measured) delete body.days.dew;
+    if (built.cloudMeasured * 2 < built.measured) delete body.days.cloud;
     if (built.windFilled * 2 > built.measured) delete body.days.wind; // nearby airports don't report daily wind
   }
   const response = json({ zip, ...body }, 200, { "Cache-Control": `public, max-age=${RECENT_SECONDS}` });
