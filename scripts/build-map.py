@@ -43,7 +43,8 @@ no data (ocean, Canada, Mexico). Otherwise value = min + (pixel - 1) * step, or 
 Usage:  python3 scripts/build-map.py [download-dir]
 Needs numpy, scipy, netCDF4, pillow and pyshp (pip install numpy scipy netCDF4 pillow pyshp). Downloads ~5 GB
 the first time (kept in download-dir). Only needs re-running when NOAA publishes new normals
-(2001-2030, due 2031) or when public/data/air.json is rebuilt.
+(2001-2030, due 2031) or when public/data/air.json is rebuilt. Afterwards run
+scripts/match-map-scores.py, which shifts the score layer onto the zip pages' own numbers.
 """
 import csv
 import datetime
