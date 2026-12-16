@@ -1,7 +1,10 @@
 /* The /map page: a full-screen map under the site header, with floating frosted controls. */
 
 body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
-.map-top { padding: 12px 20px; background: var(--bg); position: relative; z-index: 3; }
+.map-top { padding: 28px max(20px, calc((100% - 1120px) / 2)) 12px; background: var(--bg); position: relative; z-index: 3; }
+/* The header sits exactly where the .page header sits on every other page, so it never jumps or resizes. */
+@media (min-width: 1280px) { .map-top { padding-inline: max(20px, calc((100% - 1440px) / 2)); } }
+@media (max-width: 520px) { .map-top { padding: 18px 14px 10px; } }
 .map-wrap { position: relative; flex: 1; min-height: 0; }
 .map { position: absolute; inset: 0; background: #dfe7ef; }
 
@@ -101,12 +104,6 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 
 /* Phones: layers scroll in one row at the top, legend and months stack at the bottom. */
 @media (max-width: 760px) {
-  .map-top { padding: 10px 12px; gap: 8px 10px; }
-  .map-top .brand { font-size: 18px; }
-  .map-top .search input { width: 104px; height: 38px; padding: 0 12px; font-size: 15px; }
-  .map-top .search button { height: 38px; padding: 0 14px; font-size: 14px; }
-  .map-top .search .locate-btn { width: 38px; padding: 0; }
-  .map-top .nav-btn { height: 38px; min-width: 38px; padding: 0 9px; }
   .map-panel { top: auto; bottom: 66px; left: 8px; right: 8px; width: auto; padding: 10px 12px; border-radius: 16px; }
   .layers { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
   .layers::-webkit-scrollbar { display: none; }
