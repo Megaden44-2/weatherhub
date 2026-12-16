@@ -294,10 +294,20 @@ function yearScores() {
   const r = compare && recent?.days?.score?.length ? recent.days : null;
   if (!r) return null;
   if (!personal || !r.feels) return r.score;
-  // This year has no air or pollen readings, so those use the normal values for the date.
+  // This year has no air or pollen readings, so those use the normal values for the date, and so does
+  // anything else this year's data leaves out (it may have no dew point or cloud cover).
   const normal = climate.days;
+  const pick = (key, i) => r[key]?.[i] ?? normal[key]?.[i];
   return r.score.map((s, i) => (s == null || r.feels[i] == null ? null
-    : scorer.score({ ...dayInputs(r, i), aqi: normal.aqi?.[i] ?? null, pollen: normal.pollen?.[i] ?? null })));
+    : scorer.score({
+      feelsF: cToF(r.feels[i]),
+      dewF: cToF(pick("dew", i)),
+      wetPct: pick("wet", i),
+      cloudPct: pick("cloud", i),
+      windMph: kmhToMph(pick("wind", i)),
+      aqi: normal.aqi?.[i] ?? null,
+      pollen: normal.pollen?.[i] ?? null,
+    })));
 }
 
 // Normal count of days in each band from Jan 1 through day index `last`.
@@ -1740,15 +1750,19 @@ function accountHeader() {
 function adopt(data) {
   account = { email: data.email };
   const p = data.profile;
-  if (p && ((p.places && p.places.length) || p.prefs)) {
-    localStorage.setItem(SAVED_KEY, JSON.stringify(p.places || []));
-    if (p.units) setUnits(p.units, { save: false });
-    setPrefs(p.prefs || null, { save: false });
-    updateSaveButton();
-  } else {
-    pushNow();
+  try {
+    if (p && ((p.places && p.places.length) || p.prefs)) {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(p.places || []));
+      if (p.units) setUnits(p.units, { save: false });
+      setPrefs(p.prefs || null, { save: false });
+      updateSaveButton();
+    } else {
+      pushNow();
+    }
+  } finally {
+    // Even if redrawing the page fails, the sidebar should still show who's signed in.
+    accountHeader();
   }
-  accountHeader();
 }
 
 function pushNow() {
@@ -1883,7 +1897,7 @@ api("GET", "/me").then((r) => {
   if (r.status === 200 && r.data?.email) adopt(r.data);
   else if (r.status === 200 && r.data && "email" in r.data) accountHeader();
   else $("account").hidden = true;
-}).catch(() => { $("account").hidden = true; });
+}).catch((err) => console.error("applying your account failed", err)); // a page bug: keep the account card
 
 setUnits(units, { save: false });
 fromUrl();
