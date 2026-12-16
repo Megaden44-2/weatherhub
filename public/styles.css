@@ -252,11 +252,6 @@ a:hover { color: var(--muted); }
 .chart text.ylabel { fill: rgb(var(--fg) / 0.9); paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
 .chart text.today { fill: var(--text); }
 
-.today-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 4px 0 0; }
-.today-list div { border-top: 1px solid rgb(var(--fg) / calc(0.14 * var(--tint))); padding-top: 8px; }
-.today-list dt { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-.today-list dd { margin: 2px 0 0; font-size: 16px; font-weight: 500; }
-.today-list .typical { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 
 .temp-row.current { background: rgb(var(--fg) / calc(0.1 * var(--tint))); border-radius: 8px; margin: 0 -8px; padding: 0 8px; font-weight: 600; }
 .now-dot {
@@ -424,7 +419,6 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
   .nav-btn { padding: 0 10px; min-width: 40px; height: 40px; }
   .brand { font-size: 19px; gap: 7px; }
   .brand-ring { width: 26px; height: 26px; }
-  .today-list dd { font-size: 15px; }
   .month-bars { gap: 3px; }
   .month-bars > div { font-size: 10px; }
 }
