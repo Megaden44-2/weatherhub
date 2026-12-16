@@ -297,26 +297,28 @@ async function personalScore(region) {
   });
 }
 
-// A zip's year-round score exactly as its page shows it. The standard score is stored with the zips
-// (zips.json); a personalized one is worked out from the zip's own year, as the page does
-// (public/app.js scoredView). null when it can't be had.
+// A zip's year-round score exactly as its page shows it: worked out from the same /api/climate
+// answer the page uses (public/app.js render and scoredView), so the two can't disagree. Until it
+// arrives the pin shows the score stored with the zips (zips.json), which the API matches unless
+// the zip's year was stored by older code. null when it can't be had.
 const pageScores = {};
 function pageScore(place) {
   if (!place) return Promise.resolve(null);
-  if (!personal) return Promise.resolve(place.score ?? null);
   pageScores[place.zip] ||= fetch(`/api/climate?zip=${place.zip}`)
     .then((r) => (r.ok ? r.json() : null))
     .then((c) => {
       const d = c?.days;
-      if (!d?.feels?.length) return null;
+      if (!d?.score?.length) return null;
       let sum = 0;
-      for (let i = 0; i < d.feels.length; i++) {
-        sum += scorer.score({
-          feelsF: cToF(d.feels[i]), dewF: cToF(d.dew[i]), wetPct: d.wet[i], cloudPct: d.cloud[i], windMph: d.wind[i] / 1.609344,
-          aqi: d.aqi?.[i] ?? null, pollen: d.pollen?.[i] ?? null,
-        });
+      for (let i = 0; i < d.score.length; i++) {
+        sum += personal
+          ? scorer.score({
+            feelsF: cToF(d.feels[i]), dewF: cToF(d.dew[i]), wetPct: d.wet[i], cloudPct: d.cloud[i], windMph: d.wind[i] / 1.609344,
+            aqi: d.aqi?.[i] ?? null, pollen: d.pollen?.[i] ?? null,
+          })
+          : d.score[i];
       }
-      return Math.round(sum / d.feels.length);
+      return Math.round(sum / d.score.length);
     })
     .catch(() => null);
   return pageScores[place.zip];
@@ -556,15 +558,21 @@ async function updatePin() {
   const v = await valueAt(layer, m, lng, lat);
   // The year-round score is the nearest zip's own (as on the page the card links to); until that's
   // known, the map's value here.
-  const yearScore = (await pageScore(pin.place)) ?? (await valueAt(LAYERS[0], 0, lng, lat));
+  const quick = (!personal && pin.place?.score) || (await valueAt(LAYERS[0], 0, lng, lat));
   if (!pin || pin.lngLat !== ask) return;
+  const show = (yearScore) => {
+    const scoreOnly = layer.id === "score" && m === 0 && yearScore != null;
+    pin.popup.setHTML(popupHtml(scoreOnly ? [] : rows, yearScore));
+  };
   const rows = [];
   const when = m === LIVE ? `${layer.id === "score" ? "" : " now"}, estimated from nearby cities` : `, ${m === 0 ? "year" : MONTH_NAMES[m - 1]}`;
   if (v != null) rows.push([`${labelOf(layer)}${when}`, layer.text(v, m === 0)]);
   else rows.push([layer.label, "No data here"]);
   // The year-round score is always shown, so the score layer's own year view needs no extra row.
-  const scoreOnly = layer.id === "score" && m === 0 && yearScore != null;
-  pin.popup.setHTML(popupHtml(scoreOnly ? [] : rows, yearScore));
+  show(quick);
+  if (!pin.place) return;
+  const exact = await pageScore(pin.place);
+  if (exact != null && pin && pin.lngLat === ask) show(exact);
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
