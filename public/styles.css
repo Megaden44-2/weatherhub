@@ -211,7 +211,6 @@ a:hover { color: var(--muted); }
 .why-row .pts { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .why-bar { height: 8px; border-radius: 4px; background: rgb(var(--fg) / 0.12); overflow: hidden; }
 .why-bar div { height: 100%; min-width: 8px; border-radius: 4px; background: var(--text); } /* min-width: a zero still shows as a dot */
-.why-key { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
 
 .hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0 8px; }
 .hero h1 { font-size: 34px; font-weight: 500; margin: 0; }
@@ -227,7 +226,6 @@ a:hover { color: var(--muted); }
 .hero-score { font-size: 88px; font-weight: 300; line-height: 1; }
 .hero-label { font-size: 15px; font-weight: 500; }
 .hero-best { font-size: 18px; font-weight: 500; }
-.hero-note { font-size: 15px; color: var(--muted); }
 
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .span2 { grid-column: span 2; }
@@ -246,6 +244,7 @@ a:hover { color: var(--muted); }
 .big { font-size: 34px; font-weight: 500; margin-top: 10px; }
 .big small { font-size: 16px; font-weight: 400; color: var(--muted); }
 .note, .readout { font-size: 14px; color: var(--muted); margin: 10px 0 0; min-height: 1.4em; }
+#countNote:empty, #airNote:empty { display: none; }
 
 .chart { position: relative; touch-action: pan-y; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -648,7 +647,7 @@ a.pill { text-decoration: none; }
 .live { display: none; }
 #results.live-mode .live { display: block; }
 #results.live-mode .grid, #results.live-mode #versus, #results.live-mode .hero-score, #results.live-mode .hero-label,
-#results.live-mode .hero-best, #results.live-mode .hero-note, #results.live-mode .compare, #results.live-mode .compare-status { display: none !important; }
+#results.live-mode .hero-best, #results.live-mode .compare, #results.live-mode .compare-status { display: none !important; }
 
 .live-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .live-now, .live-hours { grid-column: 1 / -1; }

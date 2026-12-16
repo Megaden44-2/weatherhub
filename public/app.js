@@ -347,7 +347,6 @@ function render() {
   $("heroBest").textContent = best.start === best.end
     ? `Best around ${dayName(best.peak)}, peaking at ${best.score}`
     : `Best from ${dayName(best.start)} to ${dayName(best.end)}, peaking at ${best.score}`;
-  $("heroNote").textContent = `Average of ${c.years[0]} to ${c.years[1]}, scored 0 to 100`;
   updateSaveButton();
 
   // Nice weather score
@@ -696,10 +695,7 @@ function renderCounts() {
       `<span>${Math.round(m.great)}</span><div class="stack" style="height:120px;justify-content:flex-start">${segs}</div>` +
       `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
   }).join("");
-  const best = counts.months.map((m, i) => ({ n: m.great, i })).sort((a, b) => b.n - a.n)[0];
-  let note = (best.n >= 0.5 ? `Most great days in ${MONTHS[best.i]}, about ${Math.round(best.n)}. ` : "Great days are rare here. ") +
-    "Numbers above the bars are great days (score 80+)." +
-    (personal ? " Counted with the standard score." : "");
+  let note = "";
   if (compare && recent?.counts && recent.through) {
     const last = dayIndexOf(recent.through);
     const normal = normalToDate(counts, last);
@@ -838,7 +834,7 @@ function renderAirPollen() {
     $("airChart").innerHTML = "";
     $("airNote").textContent = "";
   } else {
-    const { months, county, km, pollutant, years, badDays } = c.air;
+    const { months, km, badDays } = c.air;
     const worst = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.aqi - a.aqi)[0];
     const goodShare = Math.round(months.reduce((a, m, i) => a + m.good * MONTH_DAYS[i], 0) / 365);
     $("airBig").innerHTML = `${goodShare}% <small>of days have good air</small>`;
@@ -859,13 +855,8 @@ function renderAirPollen() {
         `<div class="bar air" style="height:${Math.max(4, (m.aqi / top) * 120)}px;background:${b.solid}"></div>` +
         `<span class="m">${i === THIS_MONTH ? "Now" : MONTHS[i][0]}</span></div>`;
     }).join("");
-    const dist = (k) => (units === "us" ? `${Math.round(k / 1.609344)} mi` : `${k} km`);
-    const { stations = 1, farKm = km } = c.air;
-    const source = stations > 1
-      ? `blended from the ${stations} nearest EPA stations (within ${dist(farKm)}, closest in ${county})`
-      : `from the nearest EPA station, in ${county}` + (km >= 10 ? ` (${dist(km)} away)` : "");
     const far = km > 100 ? " The closest station is far away, so take this as a rough guide." : "";
-    $("airNote").textContent = `Typical daily AQI by month, ${source}, ${years[0]} to ${years[1]}. Mostly ${pollutant}.${far}`;
+    $("airNote").textContent = far.trim();
   }
 
   if (c.pollen) {
