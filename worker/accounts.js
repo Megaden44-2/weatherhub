@@ -136,7 +136,7 @@ function cleanPlace(p) {
   return out;
 }
 // Every score factor a person can weight. Keep in step with WEIGHTS in public/score.js.
-const WEIGHT_KEYS = ['temperature', 'humidity', 'rain', 'clouds', 'wind', 'air', 'pollen'];
+const WEIGHT_KEYS = ['temperature', 'night', 'humidity', 'rain', 'clouds', 'wind', 'air', 'pollen'];
 export function cleanPrefs(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
   const out = {};
@@ -147,9 +147,9 @@ export function cleanPrefs(p) {
       if (Number.isFinite(v)) out.weights[k] = Math.max(0, Math.min(10, v));
     }
   }
-  for (const k of ['idealLoF', 'idealHiF']) {
+  for (const k of ['idealLoF', 'idealHiF', 'nightLoF', 'nightHiF']) {
     const v = Number(p[k]);
-    if (p[k] != null && Number.isFinite(v)) out[k] = Math.max(20, Math.min(110, v));
+    if (p[k] != null && Number.isFinite(v)) out[k] = Math.max(-20, Math.min(110, v));
   }
   return out;
 }

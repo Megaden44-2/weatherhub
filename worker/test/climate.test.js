@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dayIndex, smooth, buildClimate, bestStretch, countDays, buildRecent, uvEstimate, precipFactors, applyPrecipFactors, wetCutoffs, withWetCutoffs, snowTargets, snowFactors, adjustForElevation } from "../climate.js";
-import { ratings, niceScore, band, factorPoints, WEIGHTS } from "../../public/score.js";
+import { ratings, niceScore, band, factorPoints, WEIGHTS, normalizePrefs, isDefaultPrefs, makeScorer } from "../../public/score.js";
 
 test("dayIndex maps dates onto a 365-day year and skips Feb 29", () => {
   assert.equal(dayIndex("2023-01-01"), 0);
@@ -35,21 +35,47 @@ test("ratings hit 10 in the ideal range and 0 at the extremes", () => {
 });
 
 test("score matches the step 1 mockup for Seattle in July and January", () => {
-  const july = niceScore({ feelsF: 77, dewF: 52, wetPct: 13, cloudPct: 35, windMph: 7 });
-  const jan = niceScore({ feelsF: 48, dewF: 34, wetPct: 55, cloudPct: 80, windMph: 9 });
+  const july = niceScore({ feelsF: 77, lowF: 57, dewF: 52, wetPct: 13, cloudPct: 35, windMph: 7 });
+  const jan = niceScore({ feelsF: 48, lowF: 37, dewF: 34, wetPct: 55, cloudPct: 80, windMph: 9 });
   assert.equal(july, 94);
   assert.equal(jan, 39);
   assert.equal(band(july), "Great");
   assert.equal(band(jan), "Poor");
-  assert.equal(niceScore({ feelsF: 72, dewF: 50, wetPct: 0, cloudPct: 20, windMph: 5 }), 100);
+  assert.equal(niceScore({ feelsF: 72, lowF: 60, dewF: 50, wetPct: 0, cloudPct: 20, windMph: 5 }), 100);
 });
 
 test("factor points add up to the score and never exceed each weight", () => {
-  const input = { feelsF: 77, dewF: 52, wetPct: 13, cloudPct: 35, windMph: 7 };
+  const input = { feelsF: 77, lowF: 57, dewF: 52, wetPct: 13, cloudPct: 35, windMph: 7 };
   const pts = factorPoints(input);
   const sum = Object.values(pts).reduce((a, b) => a + b, 0);
   assert.equal(Math.round(sum), niceScore(input));
   for (const [k, v] of Object.entries(pts)) assert.ok(v <= WEIGHTS[k] * 10, k);
+});
+
+test("the overnight low counts: frosty or muggy nights cost points, a missing low drops out", () => {
+  assert.equal(ratings.night(55), 10);
+  assert.equal(ratings.night(68), 10);
+  assert.equal(ratings.night(45), 5);
+  assert.equal(ratings.night(35), 0);
+  assert.equal(ratings.night(74), 5);
+  assert.equal(ratings.night(80), 0);
+  const day = { feelsF: 75, dewF: 50, wetPct: 0, cloudPct: 20, windMph: 5 };
+  assert.equal(niceScore({ ...day, lowF: 60 }), 100);
+  assert.equal(niceScore({ ...day, lowF: 35 }), 90);
+  assert.equal(niceScore({ ...day, lowF: 80 }), 90);
+  assert.equal(niceScore({ ...day, lowF: null }), 100);
+  assert.equal(WEIGHTS.temperature + WEIGHTS.night, 3.5);
+});
+
+test("personal weights saved before the overnight low split their temperature weight 5 to 2", () => {
+  const old = { weights: { temperature: 7, humidity: 1, rain: 1, clouds: 0.5, wind: 0.5 } };
+  const w = normalizePrefs(old).weights;
+  assert.ok(Math.abs(w.temperature / w.night - 2.5) < 1e-9);
+  assert.ok(isDefaultPrefs({ weights: { temperature: 3.5, humidity: 1.5, rain: 2.5, clouds: 1.5, wind: 1 } }));
+  assert.ok(!isDefaultPrefs({ nightLoF: 50 }));
+  const warmNights = makeScorer({ nightLoF: 65, nightHiF: 75 });
+  const day = { feelsF: 85, dewF: 50, wetPct: 0, cloudPct: 20, windMph: 5 };
+  assert.ok(warmNights.score({ ...day, lowF: 72 }) > niceScore({ ...day, lowF: 72 }));
 });
 
 test("bestStretch finds the run of days near the peak, across New Year", () => {

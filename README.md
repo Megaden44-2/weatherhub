@@ -61,7 +61,8 @@ rated 0 to 10 and weighted:
 
 | Factor | Weight | Rated 10 | Rated 0 |
 | --- | --- | --- | --- |
-| Feels-like daytime high | 35% | 68 to 80°F | 45°F or below, 95°F or above |
+| Feels-like daytime high | 25% | 68 to 80°F | 45°F or below, 95°F or above |
+| Overnight low | 10% | 55 to 68°F | 35°F or below, 80°F or above |
 | Dew point | 15% | 55°F or below | 75°F or above |
 | Chance of a wet day (1 mm / 0.04 in) | 25% | 0% | 60% or more |
 | Cloud cover | 15% | 10 to 30% | never (overcast 3, clear 8) |
@@ -70,7 +71,7 @@ rated 0 to 10 and weighted:
 | Estimated pollen | 0%, personalize to add | none | very high |
 
 Bands: Great 80+, Nice 60 to 79, Fair 40 to 59, Poor under 40. To change the formula, edit `ratings`
-and `WEIGHTS` in `worker/climate.js` and bump `SCORE_VERSION` so cached results refresh.
+and `WEIGHTS` in `public/score.js` and bump `SCORE_VERSION` so cached results refresh.
 
 ## Data and licensing
 

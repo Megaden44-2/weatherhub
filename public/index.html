@@ -240,7 +240,7 @@
   </main>
 
   <footer class="foot">
-    <p>Averages of 10 years (2016 to 2025) of daily records from the nearest NOAA airport weather stations, with temperatures adjusted to each zip code's own NOAA normals, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals for each zip code. Cloud cover comes from ERA5 reanalysis, since airport sensors only see clouds below 12,000 feet. UV is estimated from sun angle and cloud cover, since the history has no UV readings. Air quality is EPA's measured daily AQI, blended from the 3 nearest monitoring stations within 155 miles. Pollen is estimated from each place's weather, timed to match allergy-station research (Lo et al. 2019), since there's no free US pollen history. The standard score weighs feels-like temperature 35%, rain 25%, humidity 15%, clouds 15% and wind 10%. You can personalize it, including adding air quality and pollen.</p>
+    <p>Averages of 10 years (2016 to 2025) of daily records from the nearest NOAA airport weather stations, with temperatures adjusted to each zip code's own NOAA normals, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals for each zip code. Cloud cover comes from ERA5 reanalysis, since airport sensors only see clouds below 12,000 feet. UV is estimated from sun angle and cloud cover, since the history has no UV readings. Air quality is EPA's measured daily AQI, blended from the 3 nearest monitoring stations within 155 miles. Pollen is estimated from each place's weather, timed to match allergy-station research (Lo et al. 2019), since there's no free US pollen history. The standard score weighs the feels-like daytime high 25%, the overnight low 10%, rain 25%, humidity 15%, clouds 15% and wind 10%. You can personalize it, including adding air quality and pollen.</p>
     <p><a href="/weather">Best time to visit: city guides</a> · Weather history from NOAA · Cloud cover: contains modified Copernicus Climate Change Service information (ERA5) · <a href="https://www.weather.gov/">Forecasts from the National Weather Service</a> · Zip code locations from the US Census Bureau · <a href="https://www.epa.gov/outdoor-air-quality-data">Air quality from EPA AirData</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
     <p class="foot-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
@@ -305,10 +305,16 @@
     <p class="summary">How much does each one matter to you? Scores, rankings and the leaderboard update as you go.</p>
     <div id="prefsWeights" class="prefs-weights"></div>
     <fieldset class="ideal">
-      <legend>Your ideal temperature, feels-like at the warmest part of the day</legend>
+      <legend>Your ideal daytime high, feels-like at the warmest part of the day</legend>
       <label>From <input id="idealLo" type="number" inputmode="numeric" step="1"></label>
       <label>to <input id="idealHi" type="number" inputmode="numeric" step="1"></label>
       <span id="idealUnit"></span>
+    </fieldset>
+    <fieldset class="ideal">
+      <legend>Your ideal overnight low</legend>
+      <label>From <input id="nightLo" type="number" inputmode="numeric" step="1"></label>
+      <label>to <input id="nightHi" type="number" inputmode="numeric" step="1"></label>
+      <span id="nightUnit"></span>
     </fieldset>
     <p id="prefsNote" class="note"></p>
     <div class="dlg-actions">
@@ -339,13 +345,13 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 <script src="theme.js?v=4" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=1" defer></script>
 <script src="alerts.js?v=3" defer></script>
 <script src="adfree.js?v=3" defer></script>
-<script src="tour.js?v=2" defer></script>
+<script src="tour.js?v=3" defer></script>
 <script src="ads.js?v=1" defer></script>
 </body>
 </html>
