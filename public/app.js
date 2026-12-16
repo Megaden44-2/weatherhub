@@ -1,3 +1,4 @@
+import "./shell.js?v=1"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=6";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
@@ -1750,6 +1751,7 @@ function accountHeader() {
     ? `Signed in as ${account.email}. Your places and score settings save to your account.`
     : "Sign in to keep your places and score settings on every device.";
   $("accountBtn").textContent = account ? "Account" : "Sign in";
+  $("account").hidden = false;
   $("signupBtn").hidden = Boolean(account);
   dispatchEvent(new Event("accountchange")); // public/adfree.js
 }
@@ -1920,10 +1922,13 @@ api("GET", "/me").then((r) => {
 }).catch(() => { $("account").hidden = true; });
 
 setUnits(units, { save: false });
+// Links from the other pages' sidebar: /#personalize opens the score settings, /#places the drawer,
+// /#signin, /#signup and /#account the account dialog. Read before fromUrl(), which can swap the
+// address for your Home's ?zip= (dropping the #) before this runs.
+const wantOnLoad = location.hash.slice(1);
 fromUrl();
-// Links from the map page: /#personalize opens the score settings, /#places and /#top the drawer.
 {
-  const want = location.hash.slice(1);
+  const want = wantOnLoad;
   if (want === "personalize") {
     fillPrefs();
     prefsDlg.showModal();

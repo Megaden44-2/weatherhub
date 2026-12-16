@@ -114,7 +114,13 @@ export function setupPlaces(opts) {
     opts.onShow(show.dataset.show);
   });
   setupHomeRow($("homeRow"));
-  // Your account, as on the home page: signing in and managing it happen there.
+  // Account and score settings, as on the home page: signing in, managing your account and personalizing
+  // happen there, so these buttons go to it.
+  let signedIn = false;
+  $("accountBtn").addEventListener("click", () => { location.href = signedIn ? "/#account" : "/#signin"; });
+  $("signupBtn").addEventListener("click", () => { location.href = "/#signup"; });
+  document.querySelector("#drawer [data-open-prefs]")?.addEventListener("click", () => { location.href = "/#personalize"; });
+  // Your account, as on the home page.
   // no-store: the browser must never answer this from its cache (Cloudflare's Browser Cache TTL can
   // stretch API responses), or a page could show an old signed-out answer. Tried twice, as phones
   // sometimes drop the first request on a reused connection.
@@ -123,12 +129,11 @@ export function setupPlaces(opts) {
     .catch(() => new Promise((ok) => setTimeout(ok, 400)).then(getMe))
     .then((me) => {
       if (!me || !("email" in me)) return;
-      const signedIn = Boolean(me.email);
+      signedIn = Boolean(me.email);
       $("accountText").textContent = signedIn
         ? `Signed in as ${me.email}. Your places and score settings save to your account.`
         : "Sign in to keep your places and score settings on every device.";
       $("accountBtn").textContent = signedIn ? "Account" : "Sign in";
-      $("accountBtn").href = signedIn ? "/#account" : "/#signin";
       $("signupBtn").hidden = signedIn;
       $("account").hidden = false;
     })
