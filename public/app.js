@@ -993,8 +993,10 @@ function showBreakdown(i) {
   $("whyRows").innerHTML = rows.map(([key, name, value]) => {
     const max = Math.round(scorer.weights[key] * 10);
     const got = pts[key];
+    // Each bar takes the chart's color for how well that factor does (its share of its points).
+    const color = BAND_COLORS[band(max ? (got / max) * 100 : 0)];
     return `<div class="why-row"><span><strong>${name}</strong><span class="val">${esc(value)}</span></span>` +
-      `<div class="why-bar" role="img" aria-label="${Math.round(got)} of ${max} points"><div style="width:${max ? (got / max) * 100 : 0}%"></div></div>` +
+      `<div class="why-bar" role="img" aria-label="${Math.round(got)} of ${max} points"><div style="width:${max ? (got / max) * 100 : 0}%;background:${color}"></div></div>` +
       `<span class="pts">${Math.round(got)} of ${max}</span></div>`;
   }).join("");
 }
