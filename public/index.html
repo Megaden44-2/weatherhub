@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Fairweather">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=25">
+<link rel="stylesheet" href="styles.css?v=26">
 </head>
 <body>
 <div class="page">
@@ -65,6 +65,7 @@
       <button type="button" id="locHintUse" class="loc-hint-use">Use my exact location</button>
       <button type="button" id="locHintClose" class="loc-hint-close" aria-label="Dismiss">×</button>
     </p>
+    <p id="nudgeBar" class="loc-hint nudge-bar" role="status" hidden></p>
 
     <div id="status" class="status" role="status" aria-live="polite" hidden>
       <p id="statusText"></p>
@@ -302,6 +303,7 @@
   <form id="acctForm" class="dlg-body" novalidate>
     <h2 id="acctTitle">Sign in</h2>
     <p id="acctLede" class="summary"></p>
+    <div id="aGoogle" class="acct-google" hidden></div>
     <label for="aEmail" id="aEmailLbl">Email</label>
     <input id="aEmail" type="email" autocomplete="email" maxlength="254">
     <label for="aPw" id="aPwLbl">Password</label>
@@ -319,11 +321,11 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=28"></script>
+<script type="module" src="app.js?v=29"></script>
 <script src="theme.js?v=5" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
-<script src="alerts.js?v=3" defer></script>
+<script src="alerts.js?v=4" defer></script>
 <script src="adfree.js?v=3" defer></script>
 <script src="tour.js?v=5" defer></script>
 <script src="ads.js?v=1" defer></script>

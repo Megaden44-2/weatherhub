@@ -4,7 +4,7 @@
 // The privacy policy describes ads as they will work once they are switched on (ADS_ENABLED in
 // wrangler.jsonc); until then it says no ads run yet. Keep it in step with what the site really does.
 
-const UPDATED = "December 15, 2026";
+const UPDATED = "December 16, 2026";
 
 export const INFO_PAGES = {
   "/about": ({ ads }) => ({
@@ -76,7 +76,7 @@ export const INFO_PAGES = {
     <li><strong>Searches.</strong> The zip codes and cities you look up are sent to our server to load their weather. Places that get looked up may appear on the public leaderboard and city guides; this never includes who looked them up.</li>
     <li><strong>Your rough location.</strong> When you open the home page, our host (Cloudflare) tells us the zip code your internet connection appears to come from, so we can show your local weather. We don't store it.</li>
     <li><strong>Your device's location, if you share it.</strong> If you press "Use my location" and allow it in your browser, the page sends your position, rounded to about 100 meters, to our server to find the nearest zip code. After you've allowed it once, the home page does this each time it opens, until you turn location off for this site in your browser. We don't store your position.</li>
-    <li><strong>Accounts.</strong> If you create an account we store your email address, a securely hashed password (never the password itself), your saved places, your Home place and your score settings.</li>
+    <li><strong>Accounts.</strong> If you create an account we store your email address, a securely hashed password (never the password itself), your saved places, your Home place and your score settings. If you use Sign in with Google, Google tells us only your email address and that it's verified; we don't get your Google password, name, contacts or anything else, and the account has no password unless you add one.</li>
     <li><strong>Great-day alerts.</strong> If you turn on alerts, we store your browser's notification address (made by your browser's push service, such as Google or Apple), your saved places, score settings, units and time zone, so we can check tomorrow's forecast for you each evening. Turning alerts off deletes them.</li>
     <li><strong>Great-day emails.</strong> If you turn on emails, we use your account's email address, saved places, score settings and units, plus your time zone, to email you when tomorrow looks great, or each Sunday with the week ahead if you turn on the weekly email. We send them through Resend, our email provider. Every email has an unsubscribe link.</li>
     <li><strong>Feedback.</strong> If you send feedback we store your message, the email address if you add one, the page you were on, your screen size, theme and browser version.</li>
@@ -84,7 +84,7 @@ export const INFO_PAGES = {
   </ul>
 
   <h2 class="label">Cookies and local storage</h2>
-  <p>When you sign in we set one cookie that keeps you signed in. Your browser also stores your settings (units, theme, saved places, score weights and whether you've seen the tour) on your device; they aren't sent to us unless you're signed in.</p>
+  <p>When you sign in we set one cookie that keeps you signed in (Sign in with Google also sets a short-lived cookie for the few seconds you're at Google, to check it's really you coming back). Your browser also stores your settings (units, theme, saved places, score weights, whether you've seen the tour, and how many times you've visited and looked at each place, so we only suggest an account to people who keep coming back) on your device; they aren't sent to us unless you're signed in.</p>
   ${ads ? `<h2 class="label">Ads</h2>
   <p>We show ads from Google AdSense. Google and its partners use cookies and similar technology to serve ads based on your visits to this and other websites, and to measure them. You can turn off personalized ads at <a href="https://adssettings.google.com/">Google's Ad Settings</a>, learn more at <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from sites that use its services</a>, or opt out of many ad networks at <a href="https://www.aboutads.info/choices/">aboutads.info</a>. Visitors in the European Economic Area, the UK and Switzerland are asked for consent first, through a message from Google, and can change their choice at any time from the link the message leaves on the page.</p>` : `<h2 class="label">Ads</h2>
   <p>Fairweather doesn't show ads yet. If that changes, this policy will be updated first to explain the ad provider's cookies and your choices.</p>`}

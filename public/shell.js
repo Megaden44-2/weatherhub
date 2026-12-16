@@ -12,6 +12,7 @@ const ICONS = {
   map: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>',
   detail: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M9.33 20V4M14.67 20v-7M20 20V7"/></svg>',
   guides: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v14"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>',
 };
 const path = location.pathname;
@@ -51,7 +52,13 @@ const DRAWER = `<aside id="drawer" class="drawer" aria-label="Favorites and sett
   </div>
   <div id="panelPlaces" class="panel">
   <div id="account" class="account" hidden>
-    <p id="accountText">Sign in to keep your places and score settings on every device.</p>
+    <p id="accountText">A free account unlocks:</p>
+    <ul class="perks" aria-label="What a free account adds">
+      <li><button type="button" data-perk>${ICONS.lock}<span>Favorites, Home and score settings on all your devices</span><b>Sign up</b></button></li>
+      <li><button type="button" data-perk>${ICONS.lock}<span>An email the evening before a great day</span><b>Sign up</b></button></li>
+      <li><button type="button" data-perk>${ICONS.lock}<span>A weekly email with the week ahead</span><b>Sign up</b></button></li>
+    </ul>
+    <div id="acctGoogle" class="acct-google" hidden></div>
     <div class="account-actions">
       <button type="button" id="accountBtn" class="pill solid">Sign in</button>
       <button type="button" id="signupBtn" class="pill">Create account</button>
