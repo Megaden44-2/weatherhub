@@ -296,7 +296,7 @@ export function weekAhead(places, forecasts, from, prefs) {
       days.push({
         date, hi: d.hi[i], lo: d.lo[i], pop: d.pop[i] ?? 0,
         score: score({
-          feelsF: cToF(d.feels[i]), dewF: cToF(d.dew[i]), wetPct: d.pop[i] ?? (d.precip[i] >= 1 ? 100 : 0),
+          feelsF: cToF(d.feels[i]), lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]), dewF: cToF(d.dew[i]), wetPct: d.pop[i] ?? (d.precip[i] >= 1 ? 100 : 0),
           cloudPct: d.cloud[i], windMph: kmhToMph(d.wind[i]), aqi: null, pollen: null,
         }),
       });

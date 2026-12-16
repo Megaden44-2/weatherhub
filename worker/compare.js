@@ -232,7 +232,7 @@ ${linkList(`Compare ${b.city} with`, moreB)}
 
 <section class="card how">
   <h2 class="label">How the score works</h2>
-  <p>The nice weather score rates each day from 0 to 100 on feels-like temperature (35%), chance of rain (25%), humidity (15%), cloud cover (15%) and wind (10%). 80 or more is great, 60 to 79 nice, 40 to 59 fair, and under 40 poor. Read the full guides for <a href="${cityPath(a.city, a.state)}">${esc(nameA)}</a> and <a href="${cityPath(b.city, b.state)}">${esc(nameB)}</a>.</p>
+  <p>The nice weather score rates each day from 0 to 100 on feels-like daytime high (25%), overnight low (10%), chance of rain (25%), humidity (15%), cloud cover (15%) and wind (10%). 80 or more is great, 60 to 79 nice, 40 to 59 fair, and under 40 poor. Read the full guides for <a href="${cityPath(a.city, a.state)}">${esc(nameA)}</a> and <a href="${cityPath(b.city, b.state)}">${esc(nameB)}</a>.</p>
 </section>`;
 
   return html(page({ title, description, canonical, ld, body, noindex: !curated }));

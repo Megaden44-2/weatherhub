@@ -1,4 +1,4 @@
-import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=5";
+import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=6";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
@@ -61,6 +61,7 @@ function setPrefs(next, { save = true } = {}) {
 let viewCache = new WeakMap();
 const dayInputs = (d, i) => ({
   feelsF: cToF(d.feels[i]),
+  lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]),
   dewF: cToF(d.dew[i]),
   wetPct: d.wet[i],
   cloudPct: d.cloud[i],
@@ -118,6 +119,18 @@ const average = (arr) => Math.round(arr.reduce((a, b) => a + b, 0) / arr.length)
 function dewFeel(c) {
   const f = fmt.tempF(c);
   return f < 55 ? "dry" : f < 60 ? "comfortable" : f < 65 ? "humid" : f < 70 ? "muggy" : "oppressive";
+}
+
+// How an overnight low feels, against your ideal low range (standard 55 to 68°F).
+function nightFeel(c) {
+  const f = fmt.tempF(c);
+  const { nightLoF, nightHiF } = normalizePrefs(prefs);
+  if (f < 32) return "freezing";
+  if (f < nightLoF - 10) return "cold";
+  if (f < nightLoF) return "chilly";
+  if (f <= nightHiF) return "comfortable";
+  if (f <= nightHiF + 6) return "warm";
+  return "hot and sticky";
 }
 
 // Wind categories, in mph (converted for metric).
@@ -909,7 +922,7 @@ function todayForecast() {
     wet,
   };
   f.score = scorer.score({
-    feelsF: cToF(f.feels), dewF: cToF(f.dew), wetPct: wet, cloudPct: f.cloud, windMph: kmhToMph(f.wind),
+    feelsF: cToF(f.feels), lowF: cToF(f.lo), dewF: cToF(f.dew), wetPct: wet, cloudPct: f.cloud, windMph: kmhToMph(f.wind),
     aqi: d.aqi?.[i] ?? null, pollen: d.pollen?.[i] ?? null,
   });
   return f;
@@ -968,7 +981,8 @@ function showBreakdown(i) {
   const { days } = scoredView(climate);
   const pts = scorer.points(dayInputs(days, i));
   const rows = [
-    ["temperature", "Temperature", `feels like ${fmt.temp(days.feels[i])}° at the warmest`],
+    ["temperature", "Daytime high", `feels like ${fmt.temp(days.feels[i])}° at the warmest`],
+    ["night", "Overnight low", `${fmt.temp(days.lo[i])}°, ${nightFeel(days.lo[i])}`],
     ["rain", "Rain", `${days.wet[i]}% chance of a wet day`],
     ["humidity", "Humidity", `dew point ${fmt.temp(days.dew[i])}°, ${dewFeel(days.dew[i])}`],
     ["clouds", "Clouds", `${days.cloud[i]}% cloud cover`],
@@ -1599,7 +1613,8 @@ window.addEventListener("resize", () => {
 });
 // ---------- Personalize dialog ----------
 const FACTORS = [
-  ["temperature", "Temperature"],
+  ["temperature", "Daytime high"],
+  ["night", "Overnight low"],
   ["rain", "Staying dry"],
   ["humidity", "Low humidity"],
   ["clouds", "Sunshine"],
@@ -1609,7 +1624,9 @@ const FACTORS = [
 ];
 const prefsDlg = $("prefsDlg");
 // Slider values are the raw weights you set (0 to 10); the score uses them as shares of the total.
+// Weights saved before the overnight low existed show as their shares, with temperature already split.
 function rawWeights() {
+  if (prefs?.weights && prefs.weights.night == null && prefs.weights.temperature != null) return normalizePrefs(prefs).weights;
   return { ...DEFAULT_PREFS.weights, ...(prefs?.weights || {}) };
 }
 function fillPrefs() {
@@ -1624,21 +1641,28 @@ function fillPrefs() {
   const toShown = (f) => Math.round(units === "us" ? f : ((f - 32) * 5) / 9);
   $("idealLo").value = toShown(p.idealLoF);
   $("idealHi").value = toShown(p.idealHiF);
+  $("nightLo").value = toShown(p.nightLoF);
+  $("nightHi").value = toShown(p.nightHiF);
   $("idealUnit").textContent = fmt.deg();
+  $("nightUnit").textContent = fmt.deg();
   $("prefsNote").textContent = personal ? `Saved ${account ? "to your account" : "in this browser"}.` : "These are the standard settings.";
 }
 function readPrefs() {
   const weights = {};
   prefsDlg.querySelectorAll("[data-weight]").forEach((el) => { weights[el.dataset.weight] = Number(el.value); });
   const toF = (v) => (units === "us" ? v : (v * 9) / 5 + 32);
-  let lo = Number($("idealLo").value);
-  let hi = Number($("idealHi").value);
   const next = { weights };
-  if (Number.isFinite(lo) && Number.isFinite(hi) && $("idealLo").value !== "" && $("idealHi").value !== "") {
-    if (lo > hi) [lo, hi] = [hi, lo];
-    next.idealLoF = Math.round(toF(lo));
-    next.idealHiF = Math.round(toF(hi));
-  }
+  const range = (loId, hiId, loKey, hiKey) => {
+    let lo = Number($(loId).value);
+    let hi = Number($(hiId).value);
+    if (Number.isFinite(lo) && Number.isFinite(hi) && $(loId).value !== "" && $(hiId).value !== "") {
+      if (lo > hi) [lo, hi] = [hi, lo];
+      next[loKey] = Math.round(toF(lo));
+      next[hiKey] = Math.round(toF(hi));
+    }
+  };
+  range("idealLo", "idealHi", "idealLoF", "idealHiF");
+  range("nightLo", "nightHi", "nightLoF", "nightHiF");
   return next;
 }
 let prefsTimer;

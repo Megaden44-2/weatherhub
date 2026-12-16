@@ -18,7 +18,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 16;
+const TEMPLATE_VERSION = 17;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -393,7 +393,7 @@ ${compareWith.length ? `<section class="card links"><h2 class="label">Compare ${
 
 <section class="card how">
   <h2 class="label">How the score works</h2>
-  <p>The nice weather score rates each day from 0 to 100 on feels-like temperature (35%), chance of rain (25%), humidity (15%), cloud cover (15%) and wind (10%). The ideal day has a feels-like high between 68 and 80°F, a dew point under 55°F, no rain, a few clouds and a light breeze. 80 or more is great, 60 to 79 nice, 40 to 59 fair, and under 40 poor. <a href="/?zip=${zip}">Personalize the weights</a> in the app.</p>
+  <p>The nice weather score rates each day from 0 to 100 on feels-like daytime high (25%), overnight low (10%), chance of rain (25%), humidity (15%), cloud cover (15%) and wind (10%). The ideal day has a feels-like high between 68 and 80°F, a low between 55 and 68°F, a dew point under 55°F, no rain, a few clouds and a light breeze. 80 or more is great, 60 to 79 nice, 40 to 59 fair, and under 40 poor. <a href="/?zip=${zip}">Personalize the weights</a> in the app.</p>
 </section>`;
 
   return html(page({ title, description, canonical, ld, body }));
@@ -632,7 +632,7 @@ ${body}
     <p class="set-legal"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </section>
 </aside>
-<script type="module" src="/guide.js?v=5"></script>
+<script type="module" src="/guide.js?v=6"></script>
 <script src="/theme.js?v=4" defer></script>
 <script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=1" defer></script>

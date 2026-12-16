@@ -2,7 +2,7 @@
 // Saved places come from this browser (the home page keeps them in step with your account).
 // Each row opens the place's year; the pin button shows it on the map.
 
-import { band, cToF, kmhToMph } from "./score.js";
+import { band, cToF, kmhToMph } from "./score.js?v=6";
 import { setupHomeRow } from "./home.js?v=1";
 
 const $ = (id) => document.getElementById(id);
@@ -56,7 +56,7 @@ export function setupPlaces(opts) {
     let sum = 0;
     for (let i = 0; i < 365; i++) {
       sum += opts.scorer.score({
-        feelsF: cToF(d.feels[i]), dewF: cToF(d.dew[i]), wetPct: d.wet[i], cloudPct: d.cloud[i], windMph: kmhToMph(d.wind[i]),
+        feelsF: cToF(d.feels[i]), lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]), dewF: cToF(d.dew[i]), wetPct: d.wet[i], cloudPct: d.cloud[i], windMph: kmhToMph(d.wind[i]),
         aqi: d.aqi?.[i] ?? null, pollen: d.pollen?.[i] ?? null,
       });
     }

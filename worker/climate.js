@@ -13,7 +13,8 @@ export { SCORE_VERSION, bestStretch };
 export const DATA_VERSION = 4;
 // Stored results the leaderboard and city pages may show. Older rows are rebuilt by the cron
 // (worker/board.js seedNext), one per run, and hidden until then.
-export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`];
+// 1.4 (before the overnight low counted) stays visible until the cron has rebuilt each place.
+export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "1.4"];
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
@@ -272,6 +273,7 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
   days.score = days.hi.map((_, i) =>
     niceScore({
       feelsF: cToF(days.feels[i]),
+      lowF: days.lo[i] == null ? null : cToF(days.lo[i]),
       dewF: cToF(days.dew[i]),
       wetPct: days.wet[i],
       cloudPct: days.cloud[i],
@@ -322,9 +324,10 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
   };
 }
 
-// One actual day's score. A wet day (1 mm or more) counts as 100% chance of rain, a dry day as 0%.
+// One actual day's score, from its feels-like high and overnight low and the rest. A wet day (1 mm or more) counts as 100% chance of rain, a dry day as 0%.
 export function dayScore(daily, t) {
   const feels = daily.apparent_temperature_max?.[t];
+  const low = daily.temperature_2m_min?.[t];
   const dew = daily.dew_point_2m_mean?.[t];
   const precip = daily.precipitation_sum?.[t];
   const cloud = daily.cloud_cover_mean?.[t];
@@ -332,6 +335,7 @@ export function dayScore(daily, t) {
   if ([feels, dew, precip, cloud, wind].some((v) => v == null || Number.isNaN(v))) return null;
   return niceScore({
     feelsF: cToF(feels),
+    lowF: low == null || Number.isNaN(low) ? null : cToF(low), // a missing low drops out of the score
     dewF: cToF(dew),
     wetPct: isWet(daily, t) ? 100 : 0,
     cloudPct: cloud,

@@ -224,6 +224,7 @@ export function greatPlaces(places, forecasts, date, prefs) {
     const d = f.days;
     const s = score({
       feelsF: cToF(d.feels[i]),
+      lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]),
       dewF: cToF(d.dew[i]),
       wetPct: d.pop[i] ?? (d.precip[i] >= 1 ? 100 : 0),
       cloudPct: d.cloud[i],
