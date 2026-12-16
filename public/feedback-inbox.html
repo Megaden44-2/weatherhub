@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Feedback inbox | Fairweather</title>
+<title>Owner inbox | Fairweather</title>
 <meta name="theme-color" content="#f4f5f7">
 <script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -22,6 +22,31 @@
   .fb-text { margin: 10px 0; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
   .fb-acts { display: flex; gap: 8px; flex-wrap: wrap; }
   .fb-filter { display: flex; gap: 8px; }
+  .stats { margin: 0 0 32px; }
+  .stats h2, .inbox-head h2 { margin: 0 0 12px; font-size: 20px; font-weight: 600; }
+  .st-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .st-tile { background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; padding: 14px 16px; }
+  .st-tile b { display: block; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .st-tile span { font-size: 13px; color: var(--muted); }
+  .st-tile small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .st-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .st-chart { background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; padding: 14px 16px; position: relative; }
+  .st-chart h3 { margin: 0 0 2px; font-size: 15px; font-weight: 600; }
+  .st-chart p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+  .st-chart svg { display: block; width: 100%; height: 120px; overflow: visible; }
+  .st-chart .grid { stroke: rgb(var(--fg) / 0.1); stroke-width: 1; }
+  .st-chart .axis { fill: var(--muted); font-size: 11px; }
+  .st-chart .bar { fill: var(--c); pointer-events: none; }
+  .st-chart .hit { fill: transparent; cursor: default; }
+  .st-chart .hit:hover + .bar { filter: brightness(1.15); }
+  .st-tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--card-line); border-radius: 10px;
+    padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 14px rgb(var(--shade) / 0.18); white-space: nowrap; transform: translate(-50%, -100%); }
+  .st-tip[hidden] { display: none; }
+  .st-table { margin-top: 12px; font-size: 13px; }
+  .st-table summary { cursor: pointer; color: var(--muted); }
+  .st-table table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .st-table th, .st-table td { padding: 3px 14px 3px 0; text-align: right; }
+  .st-table th:first-child, .st-table td:first-child { text-align: left; }
 </style>
 </head>
 <body>
@@ -30,8 +55,17 @@
     <a class="brand" href="/" aria-label="fairweather home"><span>fairweather</span></a>
   </header>
   <main>
+    <section class="stats" id="stats" hidden>
+      <h1 style="margin:0 0 12px;font-size:28px;font-weight:600">Site stats</h1>
+      <div class="st-tiles" id="tiles"></div>
+      <div class="st-charts">
+        <div class="st-chart" style="--c: var(--rain-bar)"><h3>Visitors per day</h3><p id="visNote"></p><svg id="visChart" role="img" aria-label="Visitors per day, last 30 days"></svg><div class="st-tip" hidden></div></div>
+        <div class="st-chart" style="--c: var(--great)"><h3>Sign-ups per day</h3><p id="supNote"></p><svg id="supChart" role="img" aria-label="Sign-ups per day, last 30 days"></svg><div class="st-tip" hidden></div></div>
+      </div>
+      <details class="st-table"><summary>Show the numbers by day</summary><table id="stTable"></table></details>
+    </section>
     <div class="inbox-head">
-      <h1>Feedback inbox</h1>
+      <h2 style="font-size:28px">Feedback inbox</h2>
       <div class="seg fb-filter" role="group" aria-label="Show">
         <button type="button" data-show="new" aria-pressed="true">New</button>
         <button type="button" data-show="all" aria-pressed="false">All</button>
@@ -63,6 +97,77 @@
         </div>
       </li>`).join("");
   }
+  const fmtDay = (d, opts = { month: "short", day: "numeric" }) => new Date(d + "T12:00:00Z").toLocaleDateString([], { ...opts, timeZone: "UTC" });
+  const n = (v) => Number(v || 0).toLocaleString();
+  const sum = (a, k) => a.reduce((t, d) => t + d[k], 0);
+  // One bar per day, last 30 days. Hover or tap a bar for its day and count.
+  function bars(svg, days, key, label) {
+    const W = Math.max(240, Math.round(svg.clientWidth || 300)), H = 120, top = 8, bottom = 22, left = 24;
+    const max = Math.max(1, ...days.map((d) => d[key]));
+    const step = max <= 4 ? 1 : Math.ceil(max / 4 / 5) * 5 || 1;
+    const ymax = Math.ceil(max / step) * step;
+    const y = (v) => H - bottom - (v / ymax) * (H - top - bottom);
+    const bw = (W - left) / days.length;
+    let g = "";
+    for (let v = 0; v <= ymax; v += step) g += `<line class="grid" x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    days.forEach((d, i) => {
+      const x = left + i * bw, h = Math.max(0, y(0) - y(d[key]));
+      const r = Math.min(4, (bw - 2) / 2, h);
+      const w = bw - 2;
+      // Rounded top, square base on the axis.
+      const path = h ? `M${x + 1},${y(0)}v${-(h - r)}a${r},${r} 0 0 1 ${r},${-r}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - r}z` : "";
+      g += `<rect class="hit" data-i="${i}" x="${x}" y="${top}" width="${bw}" height="${H - top - bottom}"/>${path ? `<path class="bar" d="${path}"/>` : ""}`;
+    });
+    const tick = (i) => `<text class="axis" x="${left + i * bw + bw / 2}" y="${H - 4}" text-anchor="middle">${fmtDay(days[i].day)}</text>`;
+    g += tick(0) + tick(Math.floor(days.length / 2)) + tick(days.length - 1);
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = g;
+    const tip = svg.nextElementSibling;
+    const show = (e) => {
+      const hit = e.target.closest(".hit");
+      if (!hit) { tip.hidden = true; return; }
+      const d = days[+hit.dataset.i];
+      tip.innerHTML = `<b>${n(d[key])}</b> ${label(d[key])} · ${fmtDay(d.day, { weekday: "short", month: "short", day: "numeric" })}`;
+      const box = svg.getBoundingClientRect(), hb = hit.getBoundingClientRect(), pb = svg.parentElement.getBoundingClientRect();
+      tip.hidden = false;
+      const half = tip.offsetWidth / 2;
+      tip.style.left = `${Math.min(pb.width - half - 4, Math.max(half + 4, hb.left + hb.width / 2 - pb.left))}px`;
+      tip.style.top = `${box.top - pb.top + (y(d[key]) / H) * box.height - 6}px`;
+      tip.hidden = false;
+    };
+    svg.onpointermove = show;
+    svg.onpointerdown = show;
+    svg.onpointerleave = () => { tip.hidden = true; };
+  }
+  async function loadStats() {
+    const r = await fetch("/api/owner-stats");
+    if (!r.ok) return;
+    const s = await r.json();
+    const days = s.daily, today = days[days.length - 1], week = days.slice(-7);
+    const tile = (v, label, note = "") => `<div class="st-tile"><b>${n(v)}</b><span>${label}</span>${note ? `<small>${note}</small>` : ""}</div>`;
+    $("tiles").innerHTML = [
+      tile(today.visitors, "Visitors today", `${n(today.views)} page views`),
+      tile(sum(week, "visitors"), "Visitors, last 7 days", `${n(sum(week, "views"))} page views`),
+      tile(s.accounts, "Accounts", `${n(sum(week, "signups"))} new this week`),
+      tile(s.pushSubscribers, "Push alert devices", "great-day alerts on"),
+      tile(s.email.greatDay, "Great-day emails", s.email.unconfirmed ? `${n(s.email.unconfirmed)} not confirmed yet` : "confirmed"),
+      tile(s.email.weekly, "Weekly emails", "confirmed"),
+      tile(s.adFree, "Ad-free subscribers"),
+    ].join("");
+    const first = days.find((d) => d.views);
+    $("visNote").textContent = first ? `Last 30 days · ${n(sum(days, "visitors"))} visits · counted since ${fmtDay(first.day)}` : "Counting starts with the next page view.";
+    $("supNote").textContent = `Last 30 days · ${n(sum(days, "signups"))} new accounts`;
+    $("stTable").innerHTML = `<tr><th>Day</th><th>Visitors</th><th>Page views</th><th>Sign-ups</th></tr>` +
+      days.slice().reverse().map((d) => `<tr><td>${fmtDay(d.day, { weekday: "short", month: "short", day: "numeric" })}</td><td>${n(d.visitors)}</td><td>${n(d.views)}</td><td>${n(d.signups)}</td></tr>`).join("");
+    $("stats").hidden = false;
+    bars($("visChart"), days, "visitors", (v) => (v === 1 ? "visitor" : "visitors"));
+    bars($("supChart"), days, "signups", (v) => (v === 1 ? "sign-up" : "sign-ups"));
+    // Redraw at the new width when the window changes size.
+    window.onresize = () => { clearTimeout(window._st); window._st = setTimeout(() => {
+      bars($("visChart"), days, "visitors", (v) => (v === 1 ? "visitor" : "visitors"));
+      bars($("supChart"), days, "signups", (v) => (v === 1 ? "sign-up" : "sign-ups"));
+    }, 150); };
+  }
   async function load() {
     const r = await fetch("/api/feedback");
     if (r.status === 403) {
@@ -71,6 +176,7 @@
     }
     items = (await r.json()).items || [];
     render();
+    loadStats();
   }
   $("list").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-set]");
