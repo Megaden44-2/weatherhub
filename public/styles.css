@@ -1,3 +1,18 @@
+/* Fonts are served from this site (public/fonts, SIL Open Font License) instead of Google Fonts: one less
+   server to reach, preloaded by each page, and kept by the service worker, so text doesn't change shape as
+   pages load. "Inter Fallback" is Arial resized to Inter's measurements for the moment before Inter arrives. */
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 300 700; font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Space Grotesk"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("/fonts/space-grotesk-700-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter Fallback"; src: local("Arial"), local("Helvetica");
+  size-adjust: 107.1%; ascent-override: 90.4%; descent-override: 22.5%; line-gap-override: 0%;
+}
 :root {
   /* Light theme (default). public/theme.js sets data-theme="light" or "dark" on <html> before the page paints,
      from the saved choice or else the device setting. */
@@ -70,7 +85,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: Inter, -apple-system, system-ui, sans-serif;
+  font-family: Inter, "Inter Fallback", -apple-system, system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
 }
@@ -157,14 +172,33 @@ a:hover { color: var(--muted); }
   margin-top: 14px; height: 44px; padding: 0 22px; border-radius: 22px; border: 1px solid rgb(var(--fg) / calc(0.5 * var(--tint)));
   background: none; color: var(--text); font: 600 15px Inter, sans-serif; cursor: pointer;
 }
-.skeleton .card { position: relative; overflow: hidden; }
-.skeleton .card::after {
+.skeleton .card, .sk-bar { position: relative; overflow: hidden; }
+.skeleton .card::after, .sk-bar::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(100deg, transparent 20%, rgb(var(--fg) / calc(0.12 * var(--tint))) 50%, transparent 80%);
   transform: translateX(-100%); animation: shimmer 1.4s infinite;
 }
 @keyframes shimmer { to { transform: translateX(100%); } }
-@media (prefers-reduced-motion: reduce) { .skeleton .card::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .skeleton .card::after, .sk-bar::after { animation: none; } }
+/* The place page's loading skeleton (index.html #skeleton): the hero, then cards the size of the real ones,
+   so nothing jumps when the place arrives. Fades in after a moment, so a fast load never blinks it. */
+#skeleton { animation: sk-in 0.25s 0.12s both; }
+@keyframes sk-in { from { opacity: 0; } }
+.sk-hero { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 0 26px; min-height: 353px; box-sizing: border-box; }
+.sk-bar { display: block; border-radius: 12px; background: rgb(var(--fg) / calc(0.1 * var(--tint))); }
+.sk-title { width: min(300px, 70%); height: 40px; }
+.sk-pills { width: min(380px, 92%); height: 36px; border-radius: 18px; }
+.sk-toggle { width: 170px; height: 38px; border-radius: 19px; margin: 6px 0 4px; }
+.sk-num { width: 110px; height: 84px; border-radius: 20px; margin: 4px 0; }
+.sk-line { width: min(300px, 80%); height: 16px; border-radius: 8px; }
+.sk-long { width: min(360px, 90%); height: 20px; }
+.sk-short { width: min(220px, 60%); }
+.sk-score { height: 733px; }
+.sk-side, .sk-tile { height: 505px; }
+@media (min-width: 1280px) {
+  .sk-side { height: 733px; }
+  .sk-tile { height: 434px; }
+}
 
 .breakdown { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgb(var(--fg) / calc(0.14 * var(--tint))); }
 .why-title { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
@@ -562,7 +596,10 @@ a.pill { text-decoration: none; }
 @media (max-width: 760px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 12px; }
   .span2, .span4 { grid-column: span 1; }
-  .grid > .card:not(.tile), .grid > .tile.open, .skeleton > .card { grid-column: 1 / -1; }
+  .grid > .card:not(.tile), .grid > .tile.open { grid-column: 1 / -1; }
+  .sk-hero { min-height: 385px; }
+  .sk-score { height: 804px; }
+  .skeleton .grid > .sk-side, .skeleton .grid > .sk-tile { height: 160px; grid-column: span 1; }
   .tile:not(.open) { padding: 0; }
   .tile:not(.open) > :not(.mini) { display: none; }
   .tile:not(.open) > .mini { display: flex; }
@@ -771,4 +808,14 @@ a.pill { text-decoration: none; }
 }
 @media (max-width: 380px) {
   .embed-dlg .embed-opts { grid-template-columns: auto auto; justify-content: start; gap: 10px 16px; }
+}
+
+/* Moving between pages (home, map, city guides): a quick cross-fade instead of a blank flash, with the header
+   held in place. Browsers without cross-page view transitions (Firefox today) just load the page as before. */
+@view-transition { navigation: auto; }
+.top { view-transition-name: site-header; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.18s; }
+::view-transition-group(site-header) { animation-duration: 0.18s; }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
 }

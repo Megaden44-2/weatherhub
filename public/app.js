@@ -3,7 +3,7 @@ import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=2";
-import { addLocateButton, locateZip, locationAllowed } from "./locate.js?v=1";
+import { addLocateButton, locateZip, locationAllowed } from "./locate.js?v=2";
 import { getHome, setHome, setupHomeRow } from "./home.js?v=1";
 import "./embed-ui.js?v=1"; // "Embed" button next to Save and Compare
 
@@ -1300,13 +1300,20 @@ function showStatus(text, canRetry) {
   $("retry").hidden = !canRetry;
 }
 
+let slowTimer;
 async function load(zip) {
   lastZip = zip;
   localStorage.setItem("lastZip", zip); // the map's "Detailed view" button comes back here
   $("welcome").hidden = true;
   $("results").hidden = true;
   $("skeleton").hidden = false;
-  showStatus(`Loading 10 years of weather for ${zip}… The first lookup for an area takes a few seconds.`, false);
+  // The skeleton says it's loading; the words only come up when it's slow (an area's first lookup), so a
+  // quick load doesn't flash a line of text that pushes the skeleton down and back up.
+  $("status").hidden = true;
+  clearTimeout(slowTimer);
+  slowTimer = setTimeout(() => {
+    if (lastZip === zip && $("results").hidden) showStatus(`Loading 10 years of weather for ${zip}… The first lookup for an area takes a few seconds.`, false);
+  }, 1500);
   try {
     let res;
     try {
@@ -1321,6 +1328,7 @@ async function load(zip) {
     if (zip !== lastZip) return; // a newer search started meanwhile
     climate = body;
     loaded.set(zip, body);
+    clearTimeout(slowTimer);
     $("status").hidden = true;
     $("skeleton").hidden = true;
     $("results").hidden = false;
@@ -1335,6 +1343,7 @@ async function load(zip) {
     loadVs();
   } catch (err) {
     if (zip !== lastZip) return;
+    clearTimeout(slowTimer);
     climate = null;
     $("skeleton").hidden = true;
     showStatus(err.message, Boolean(err.retry));
