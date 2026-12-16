@@ -22,10 +22,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fairweather">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
 <div class="page">
@@ -34,8 +32,10 @@
     <form id="search" class="search" autocomplete="off">
       <label for="zip" class="sr-only">US zip code or city</label>
       <input id="zip" name="zip" type="text" enterkeyhint="search" placeholder="Zip code or city" required>
+      <button type="button" class="locate-btn" title="Use my location" aria-label="Use my location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" class="dot"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
       <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button>
     </form>
+    <script>/* The place being opened, in the search box from the first paint (app.js takes over). */try{var z=new URLSearchParams(location.search).get("zip");if(/^\d{5}$/.test(z||""))document.getElementById("zip").value=z}catch(e){}</script>
     <nav class="site-nav" aria-label="Site">
       <a href="/map" class="places-btn nav-btn" aria-label="Map">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>
@@ -49,11 +49,12 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
         <span>Favorites</span><span id="placesCount" class="count" hidden></span>
       </button>
+      <script>/* Favorites count from the first paint, before the page's scripts load (they keep it up to date). */try{var n=JSON.parse(localStorage.getItem("savedPlaces")||"[]").filter(function(p){return p&&/^\d{5}$/.test(p.zip)&&isFinite(p.avg)}).length,c=document.getElementById("placesCount");if(n){c.textContent=n;c.hidden=false}}catch(e){}</script>
     </nav>
   </header>
 
   <main id="main">
-    <section id="welcome" class="welcome">
+    <section id="welcome" class="welcome" hidden>
       <h1>What's the weather like all year?</h1>
       <p>Enter a US zip code or city to see temperature, rain, humidity, wind and clouds through an average year, and when the weather is nicest. Save places to rank them.</p>
       <p class="welcome-map"><a href="/map">Or explore the US weather map →</a></p>
@@ -70,11 +71,28 @@
       <button type="button" id="retry" class="retry" hidden>Try again</button>
     </div>
 
-    <div id="skeleton" class="grid skeleton" aria-hidden="true" hidden>
-      <div class="card span4" style="height:300px"></div>
-      <div class="card span2" style="height:360px"></div>
-      <div class="card span2" style="height:360px"></div>
+    <!-- Shaped like the place page, and showing from the first paint: app.js swaps it for the welcome
+         when there's nothing to show, so opening a place never flashes the welcome first. -->
+    <div id="skeleton" class="skeleton" aria-hidden="true">
+      <div class="sk-hero">
+        <span class="sk-bar sk-title"></span>
+        <span class="sk-bar sk-pills"></span>
+        <span class="sk-bar sk-toggle"></span>
+        <span class="sk-bar sk-num"></span>
+        <span class="sk-bar sk-line"></span>
+        <span class="sk-bar sk-line sk-long"></span>
+        <span class="sk-bar sk-line sk-short"></span>
+      </div>
+      <div class="grid">
+        <div class="card span4 sk-score"></div>
+        <div class="card span2 sk-side"></div>
+        <div class="card span2 sk-tile"></div>
+        <div class="card span2 sk-tile"></div>
+        <div class="card span2 sk-tile"></div>
+        <div class="card span2 sk-tile"></div>
+      </div>
     </div>
+    <noscript><style>#welcome { display: block !important; } #skeleton { display: none !important; }</style></noscript>
 
     <div id="results" hidden>
       <section class="hero">
@@ -348,8 +366,8 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=26"></script>
-<script src="theme.js?v=4" defer></script>
+<script type="module" src="app.js?v=27"></script>
+<script src="theme.js?v=5" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
 <script src="alerts.js?v=3" defer></script>

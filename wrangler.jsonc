@@ -13,7 +13,7 @@
     // straight from the assets, which is free and unlimited, instead of costing a Worker request each
     // (a page view was ~20 Worker requests; on the free plan, going over 100,000 a day would make
     // every file answer 429).
-    "run_worker_first": ["/*", "!/*.js", "!/*.css", "!/*.png", "!/*.svg", "!/*.webmanifest", "!/data/*", "!/vendor/*"]
+    "run_worker_first": ["/*", "!/*.js", "!/*.css", "!/*.png", "!/*.svg", "!/*.webmanifest", "!/data/*", "!/vendor/*", "!/fonts/*"]
   },
   // KV namespace "weatherhub-climate": stores each zip's averaged year, so it's built once, and
   // the NWS grid cell and station per zip.

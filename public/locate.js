@@ -61,9 +61,10 @@ export async function locateZip(opts) {
   return { zip, ...at };
 }
 
-// The round "Use my location" button, put in a search form just before its submit button.
+// The round "Use my location" button, put in a search form just before its submit button. A page can have it
+// in its HTML already (index.html, map.html), so the search box doesn't shrink when this script arrives.
 export function addLocateButton(form, onClick) {
-  const b = document.createElement("button");
+  const b = form.querySelector(".locate-btn") || document.createElement("button");
   b.type = "button";
   b.className = "locate-btn";
   b.title = "Use my location";
@@ -80,6 +81,6 @@ export function addLocateButton(form, onClick) {
       b.removeAttribute("aria-busy");
     }
   });
-  form.querySelector('button[type="submit"]').before(b);
+  if (!b.isConnected) form.querySelector('button[type="submit"]').before(b);
   return b;
 }
