@@ -20,6 +20,8 @@ const VIEWS = {
   hi: [[-160.3, 18.9], [-154.8, 22.3]],
   pr: [[-67.3, 17.9], [-65.2, 18.55]],
 };
+// Bump when the files in /data/map/ change, so browsers don't keep the old ones for hours.
+const DATA_V = 2;
 const PIN_MAX_KM = 60; // farther than this from any zip (open sea, wilderness): no zip page to offer
 
 let units = localStorage.getItem("units") === "metric" ? "metric" : "us";
@@ -34,6 +36,7 @@ const prefs = (() => {
 })();
 const personal = Boolean(prefs);
 const scorer = makeScorer(prefs);
+const standard = makeScorer(null);
 const us = () => units === "us";
 
 // ---------- formatting ----------
@@ -244,7 +247,7 @@ function loadGrid(region, name) {
       const { rows, cols } = meta.regions[region];
       const enc = meta.layers[name];
       const img = new Image();
-      img.src = `/data/map/${region}/${name}.png`;
+      img.src = `/data/map/${region}/${name}.png?v=${DATA_V}`;
       await img.decode();
       const canvas = new OffscreenCanvas(cols, rows * 12);
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -271,9 +274,11 @@ function loadGrid(region, name) {
 }
 
 // Your personalized score, from the month's typical feels-like high, dew point, rainy days, clouds,
-// wind and air quality (pollen isn't on the map, so its share goes to the rest).
+// wind and air quality (pollen isn't on the map, so its share goes to the rest). The score layer is
+// shifted onto the zip pages' numbers (scripts/match-map-scores.py), so the same shift (the layer
+// minus the standard score of these inputs) is added here too.
 async function personalScore(region) {
-  const [feels, dew, wet, cloud, wind, aqi] = await Promise.all(["feels", "dew", "wet", "cloud", "wind", "aqi"].map((g) => loadGrid(region, g)));
+  const [feels, dew, wet, cloud, wind, aqi, base] = await Promise.all(["feels", "dew", "wet", "cloud", "wind", "aqi", "score"].map((g) => loadGrid(region, g)));
   return feels.map((f, m) => {
     const out = new Float32Array(f.length);
     for (let i = 0; i < f.length; i++) {
@@ -281,13 +286,40 @@ async function personalScore(region) {
         out[i] = NaN;
         continue;
       }
-      out[i] = scorer.score({
+      const x = {
         feelsF: cToF(f[i]), dewF: cToF(dew[m][i]), wetPct: wet[m][i], cloudPct: cloud[m][i], windMph: wind[m][i] / 1.609344,
         aqi: Number.isNaN(aqi[m][i]) ? null : aqi[m][i], pollen: null,
-      });
+      };
+      const shift = Number.isNaN(base[m][i]) ? 0 : base[m][i] - standard.score(x);
+      out[i] = Math.max(0, Math.min(100, scorer.score(x) + shift));
     }
     return out;
   });
+}
+
+// A zip's year-round score exactly as its page shows it. The standard score is stored with the zips
+// (zips.json); a personalized one is worked out from the zip's own year, as the page does
+// (public/app.js scoredView). null when it can't be had.
+const pageScores = {};
+function pageScore(place) {
+  if (!place) return Promise.resolve(null);
+  if (!personal) return Promise.resolve(place.score ?? null);
+  pageScores[place.zip] ||= fetch(`/api/climate?zip=${place.zip}`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((c) => {
+      const d = c?.days;
+      if (!d?.feels?.length) return null;
+      let sum = 0;
+      for (let i = 0; i < d.feels.length; i++) {
+        sum += scorer.score({
+          feelsF: cToF(d.feels[i]), dewF: cToF(d.dew[i]), wetPct: d.wet[i], cloudPct: d.cloud[i], windMph: d.wind[i] / 1.609344,
+          aqi: d.aqi?.[i] ?? null, pollen: d.pollen?.[i] ?? null,
+        });
+      }
+      return Math.round(sum / d.feels.length);
+    })
+    .catch(() => null);
+  return pageScores[place.zip];
 }
 
 // A layer's values for one region in the chosen month (1-12) or the whole year (0), in grid units.
@@ -433,7 +465,7 @@ const whenText = (m) => (m === 0 ? "Typical year" : `Typical ${MONTH_NAMES[m - 1
 let zipPoints = null;
 function loadZips() {
   if (!zipPoints) {
-    zipPoints = fetch("/data/map/zips.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
+    zipPoints = fetch(`/data/map/zips.json?v=${DATA_V}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
     zipPoints.catch(() => (zipPoints = null));
   }
   return zipPoints;
@@ -469,7 +501,7 @@ async function nearestZip(lng, lat) {
   } catch {
     // the zip page still works without the name
   }
-  return { zip, name, km: dist };
+  return { zip, name, km: dist, score: z.score?.[best] ?? null };
 }
 
 // ---------- pin ----------
@@ -522,7 +554,9 @@ async function updatePin() {
   const ask = pin.lngLat;
   const m = cur();
   const v = await valueAt(layer, m, lng, lat);
-  const yearScore = await valueAt(LAYERS[0], 0, lng, lat);
+  // The year-round score is the nearest zip's own (as on the page the card links to); until that's
+  // known, the map's value here.
+  const yearScore = (await pageScore(pin.place)) ?? (await valueAt(LAYERS[0], 0, lng, lat));
   if (!pin || pin.lngLat !== ask) return;
   const rows = [];
   const when = m === LIVE ? `${layer.id === "score" ? "" : " now"}, estimated from nearby cities` : `, ${m === 0 ? "year" : MONTH_NAMES[m - 1]}`;
