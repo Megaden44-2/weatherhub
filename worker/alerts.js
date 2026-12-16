@@ -16,15 +16,15 @@ import { sendPush, validEndpoint, vapidKeys } from "./webpush.js";
 
 export const ALERT_HOUR = 18; // local time the evening check runs
 export const GREAT = 80;
-const SUBJECT = "https://fairweather.megaden.cc";
+export const SUBJECT = "https://fairweather.megaden.cc";
 const MAX_PLACES = 20;
 const FORECAST_HOURS = 6; // a stored forecast is reused this long
-const SUBS_PER_TICK = 3; // browsers checked per cron run
-const FETCHES_PER_TICK = 3; // new forecasts fetched per cron run (keeps each run small)
-const LATE_HOURS = 4; // past 10 PM, skip that evening rather than send late
+export const SUBS_PER_TICK = 3; // browsers checked per cron run
+export const FETCHES_PER_TICK = 3; // new forecasts fetched per cron run (keeps each run small)
+export const LATE_HOURS = 4; // past 10 PM, skip that evening rather than send late
 
 let ready = null;
-function init(db) {
+export function init(db) {
   ready ??= db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS push_subs (
       endpoint TEXT PRIMARY KEY,
@@ -192,7 +192,7 @@ export async function alerts(req, env) {
 
 // Daily forecast for a zip, from D1 when fetched in the last few hours. Returns the forecast,
 // null (no forecast: NWS failed or the zip is unknown) or "later" (out of fetches this run).
-async function forecastFor(env, zip, budget, now) {
+export async function forecastFor(env, zip, budget, now) {
   const row = await env.DB.prepare("SELECT fetched, data FROM forecasts WHERE zip = ?").bind(zip).first();
   if (row && now - row.fetched < FORECAST_HOURS * 3600e3) return JSON.parse(row.data);
   if (budget.left <= 0) return "later";
