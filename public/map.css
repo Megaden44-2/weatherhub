@@ -135,3 +135,7 @@ a.pill:hover { color: var(--text); background: rgb(var(--fg) / calc(0.12 * var(-
   .map-live .map-panel { bottom: 10px; }
   .map-view button { height: 30px; }
 }
+
+/* Live layers that take Fairweather Plus (public/plus.js) */
+.layers button.locked { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.layers button.locked svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }

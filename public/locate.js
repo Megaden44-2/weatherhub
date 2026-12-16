@@ -58,7 +58,20 @@ export async function locateZip(opts) {
     throw new LocateError("unavailable", "Couldn't look up your zip code. Try again in a moment.");
   });
   if (!zip) throw new LocateError("nozip", "You seem to be outside the US. Fairweather covers US zip codes; search for one instead.");
+  try { localStorage.setItem(HERE, zip); } catch {}
   return { zip, ...at };
+}
+
+// The zip the device's location last pointed to ("where you are"), or null. Live weather there is free
+// (public/plus.js).
+const HERE = "hereZip";
+export function hereZip() {
+  try {
+    const z = localStorage.getItem(HERE);
+    return /^\d{5}$/.test(z || "") ? z : null;
+  } catch {
+    return null;
+  }
 }
 
 // The round "Use my location" button, put in a search form just before its submit button. A page can have it

@@ -2,11 +2,12 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
-import "./shell.js?v=2"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import "./shell.js?v=3"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, isDefaultPrefs, makeScorer } from "./score.js?v=6";
 import { attachSearch } from "./search.js?v=2";
-import { addLocateButton, devicePosition } from "./locate.js?v=2";
+import { addLocateButton, devicePosition } from "./locate.js?v=3";
 import { loadSaved, setupPlaces } from "./map-places.js?v=7";
+import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=1";
 
 const maplibregl = window.maplibregl;
 const $ = (id) => document.getElementById(id);
@@ -162,7 +163,10 @@ const LIVE_LAYERS = {
   aqi: { label: "Air quality", key: "aqi" },
 };
 const shownLayers = () => (live ? LAYERS.filter((l) => LIVE_LAYERS[l.id]) : LAYERS);
-if (live && !LIVE_LAYERS[layer.id]) layer = LAYERS.find((l) => l.id === "hi");
+// Live layers beyond temperature and the score take Plus once it can be bought (public/plus.js).
+const layerLocked = (l) => live && limited() && !FREE_LIVE_LAYERS.has(l.id);
+const liveOk = (l) => LIVE_LAYERS[l.id] && !layerLocked(l);
+if (live && !liveOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
 const labelOf = (l) => (live ? LIVE_LAYERS[l.id]?.label || l.label : l.label);
 
 let liveData = null; // { time, points: [{ zip, city, state, lat, lon, temp, feels, dew, wind, cloud, precip, code, isDay, uv, aqi }] }
@@ -676,7 +680,9 @@ function hover(e) {
 // ---------- controls ----------
 function renderLayers() {
   $("layers").innerHTML = shownLayers().map(
-    (l) => `<button type="button" role="radio" data-layer="${l.id}" aria-checked="${l === layer}">${esc(labelOf(l))}</button>`
+    (l) => layerLocked(l)
+      ? `<button type="button" role="radio" data-layer="${l.id}" aria-checked="false" class="locked" aria-label="${esc(labelOf(l))}, Plus">${LOCK_ICON}${esc(labelOf(l))}</button>`
+      : `<button type="button" role="radio" data-layer="${l.id}" aria-checked="${l === layer}">${esc(labelOf(l))}</button>`
   ).join("");
   document.querySelectorAll(".map-view button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.view === "live") === live)));
   document.querySelector(".months").hidden = live;
@@ -747,7 +753,7 @@ function setLive(on) {
   if (on === live) return;
   live = on;
   togglePlay(false);
-  if (live && !LIVE_LAYERS[layer.id]) layer = LAYERS.find((l) => l.id === "hi");
+  if (live && !liveOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
   renderLayers();
   setUrl();
   if (live) showLoading("Loading live weather…");
@@ -755,7 +761,9 @@ function setLive(on) {
 }
 
 function setLayer(id) {
-  layer = shownLayers().find((l) => l.id === id) || layer;
+  const next = shownLayers().find((l) => l.id === id);
+  if (next && layerLocked(next)) return upsell("layers");
+  layer = next || layer;
   renderLayers();
   setUrl();
   draw();
@@ -922,12 +930,23 @@ $("months").addEventListener("click", (e) => {
   setMonth(Number(b.dataset.month));
 });
 // Arrow keys move through a radio group, as screen reader users expect.
+// Plus status arrived or changed: lock or unlock live layers, and leave a layer that just got locked.
+addEventListener("pluschange", () => {
+  if (!live) return;
+  const moved = !liveOk(layer);
+  if (moved) layer = LAYERS.find((l) => l.id === "hi");
+  renderLayers();
+  if (moved) {
+    setUrl();
+    draw();
+  }
+});
 for (const [group, attr, set] of [["layers", "layer", (b) => setLayer(b.dataset.layer)], ["months", "month", (b) => { togglePlay(false); setMonth(Number(b.dataset.month)); }]]) {
   $(group).addEventListener("keydown", (e) => {
     const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!dir) return;
     e.preventDefault();
-    const buttons = [...$(group).querySelectorAll(`[data-${attr}]`)];
+    const buttons = [...$(group).querySelectorAll(`[data-${attr}]:not(.locked)`)];
     const i = buttons.indexOf(document.activeElement);
     const next = buttons[(i + dir + buttons.length) % buttons.length];
     set(next);

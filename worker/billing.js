@@ -1,6 +1,8 @@
-// Ad-free subscriptions with Stripe: Checkout to subscribe, Stripe's customer portal to manage or cancel,
-// and a webhook that keeps the subscriptions table (worker/accounts.js) in step. An ad-free account gets
-// no ads (worker/ads.js). Talks to Stripe's REST API with fetch, so there's no SDK to bundle.
+// Fairweather Plus subscriptions with Stripe: Checkout to subscribe, Stripe's customer portal to manage or
+// cancel, and a webhook that keeps the subscriptions table (worker/accounts.js) in step. A Plus account gets
+// no ads (worker/ads.js) and the Plus perks (public/plus.js: live weather anywhere, unlimited favorites,
+// every live map layer). The free limits only apply where Plus can be bought (GET /api/billing says
+// `limits`), so nobody loses a feature with no way to pay for it. Talks to Stripe's REST API with fetch, so there's no SDK to bundle.
 //
 // Settings (nothing here works until they're set; none of them go in the repo):
 //   STRIPE_SECRET_KEY      secret: sk_test_... while testing, sk_live_... for real payments
@@ -9,7 +11,7 @@
 //                          invoice.paid and invoice.payment_failed
 //   STRIPE_PRICE_MONTHLY   var: price_... of the monthly price (optional if there's a yearly one)
 //   STRIPE_PRICE_YEARLY    var: price_... of the yearly price (optional if there's a monthly one)
-// The "Go ad-free" offer shows only once ads are on (ADS_ENABLED). With a test key it shows any time, but
+// The Plus offer (and with it the free limits) shows only once ads are on (ADS_ENABLED). With a test key it shows any time, but
 // only to the site owner's accounts (ADMIN_EMAIL), so the flow can be tried with Stripe's test cards on
 // the live site without visitors seeing a test checkout.
 
@@ -111,7 +113,8 @@ const withParam = (path, k, v) => {
 };
 
 const routes = {
-  // What the Favorites sidebar shows (public/adfree.js).
+  // What the Favorites sidebar's Plus box and the Plus limits go by (public/plus.js).
+  // plus: this account has Plus. limits: the free limits apply to this visitor (Plus can be bought here).
   "GET /api/billing": async (req, env, db) => {
     const u = await currentUser(db, req);
     // The site owner gets told what's missing, so setup problems are visible (names only, never values).
@@ -138,6 +141,9 @@ const routes = {
     if (!plans.length) return json(200, isOwner(env, u) ? { available: false, setup: priceErrors } : { available: false });
     return json(200, {
       available: plans.length > 0,
+      limits: true,
+      plus: isActive(row),
+      owner: isOwner(env, u),
       test: testMode(env),
       signedIn: Boolean(u),
       adFree: isActive(row),
@@ -153,7 +159,7 @@ const routes = {
   // Back from Checkout: confirm the payment with Stripe right away, so the account turns ad-free even
   // if the webhook is slow or failing. Only for the account that started that Checkout Session.
   "POST /api/billing/confirm": async (req, env, db) => {
-    if (!env.STRIPE_SECRET_KEY) return json(404, { error: "Ad-free isn't available yet." });
+    if (!env.STRIPE_SECRET_KEY) return json(404, { error: "Plus isn't available yet." });
     const u = await currentUser(db, req);
     if (!u) return json(401, { error: "Sign in first." });
     const b = await req.json().catch(() => ({}));
@@ -168,15 +174,15 @@ const routes = {
 
   // Starts Stripe Checkout and answers with the page to send the visitor to.
   "POST /api/billing/checkout": async (req, env, db, url) => {
-    if (!billingOn(env)) return json(404, { error: "Ad-free isn't available yet." });
+    if (!billingOn(env)) return json(404, { error: "Plus isn't available yet." });
     const u = await currentUser(db, req);
-    if (!u) return json(401, { error: "Sign in first, so the ad-free subscription can go on your account." });
-    if (!mayBuy(env, u)) return json(404, { error: "Ad-free isn't available yet." });
+    if (!u) return json(401, { error: "Sign in first, so Plus can go on your account." });
+    if (!mayBuy(env, u)) return json(404, { error: "Plus isn't available yet." });
     const b = await req.json().catch(() => ({}));
     const price = priceId(env, b.plan);
     if (!price) return json(400, { error: "Pick monthly or yearly." });
     const row = await subRow(db, u.id);
-    if (isActive(row)) return json(409, { error: "Your account is already ad-free." });
+    if (isActive(row)) return json(409, { error: "Your account already has Plus." });
     const back = backPath(b.back);
     const params = {
       mode: "subscription",
@@ -200,7 +206,7 @@ const routes = {
 
   // Opens Stripe's customer portal: cancel, switch plans, update the card, see invoices.
   "POST /api/billing/portal": async (req, env, db, url) => {
-    if (!env.STRIPE_SECRET_KEY) return json(404, { error: "Ad-free isn't available yet." });
+    if (!env.STRIPE_SECRET_KEY) return json(404, { error: "Plus isn't available yet." });
     const u = await currentUser(db, req);
     if (!u) return json(401, { error: "Sign in first." });
     const row = await subRow(db, u.id);

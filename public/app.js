@@ -1,11 +1,12 @@
-import "./shell.js?v=2";
+import "./shell.js?v=3";
 import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=1"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=6";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=2";
-import { addLocateButton, locateZip, locationAllowed } from "./locate.js?v=2";
+import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
+import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=1";
 import { getHome, setHome, setupHomeRow } from "./home.js?v=1";
 import "./embed-ui.js?v=1"; // "Embed" button next to Save and Compare
 
@@ -1087,6 +1088,8 @@ function toggleSave() {
   if (!climate) return;
   const list = loadSaved();
   const at = list.findIndex((p) => p.zip === climate.zip);
+  // Free keeps FREE_PLACES favorites once Plus can be bought (public/plus.js).
+  if (at < 0 && limited() && list.length >= FREE_PLACES) return upsell("places");
   if (at >= 0) list.splice(at, 1);
   else list.push(summary(climate));
   storeSaved(list);
@@ -1116,6 +1119,10 @@ function renderSaved() {
   $("placesCount").textContent = list.length;
   $("savedEmpty").hidden = list.length > 0;
   $("savedHint").hidden = list.length === 0;
+  // At the free limit: say so, with the way to more.
+  const full = limited() && list.length >= FREE_PLACES;
+  $("savedFull").hidden = !full;
+  if (full) $("savedFull").innerHTML = `${LOCK_ICON}<span>${list.length > FREE_PLACES ? `Free accounts save ${FREE_PLACES} places.` : `That's ${FREE_PLACES} of ${FREE_PLACES} free favorites.`} <button type="button" class="link" data-plus="places">Get Plus</button> for unlimited.</span>`;
   $("savedList").innerHTML = list.map((p, n) => {
     const name = p.city ? `${p.city}, ${p.state}` : `Zip ${p.zip}`;
     const current = climate && climate.zip === p.zip ? " current" : "";
@@ -1264,6 +1271,8 @@ function renderView() {
   document.querySelectorAll(".view-toggle button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
   if (!isLive || !climate) return;
   const zip = climate.zip;
+  // Live weather for other places takes Plus once it can be bought (public/plus.js).
+  if (!liveFree(zip)) return renderLiveLocked();
   const fresh = live && live.zip === zip && (live.loading || (live.at && Date.now() - live.at < LIVE_MS));
   if (fresh) renderLiveView();
   else loadLive(zip);
@@ -1288,6 +1297,36 @@ function renderLiveView() {
     score: (x) => scorer.score(x),
   });
 }
+
+// Live view for a place that isn't free: what Plus adds, and the free ways to see live weather.
+function renderLiveLocked() {
+  const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : `zip ${climate.zip}`;
+  const home = getHome();
+  const here = hereZip();
+  const ways = [];
+  if (here && here !== climate.zip) ways.push(`<a class="pill" href="?zip=${here}&view=live">Live where you are</a>`);
+  else if (!here && "geolocation" in navigator) ways.push(`<button type="button" class="pill" data-live-here>Use my location</button>`);
+  if (home && home.zip !== climate.zip && home.zip !== here) ways.push(`<a class="pill" href="?zip=${home.zip}&view=live">Live at Home</a>`);
+  $("live").innerHTML = `<div class="card live-locked">
+    <p class="plus-kicker">${LOCK_ICON}Fairweather Plus</p>
+    <h2>See live weather in ${esc(name)}</h2>
+    <p>Right now, the next 24 hours and the week ahead, against what's normal here. Free accounts get live weather where you are and at their Home; Plus shows it for every place.</p>
+    <div class="live-locked-actions"><button type="button" class="pill solid" data-plus="live">Get Plus</button>${ways.join("")}</div>
+  </div>`;
+}
+$("live").addEventListener("click", (e) => {
+  if (e.target.closest("[data-live-here]")) document.querySelector("#search .locate-btn")?.click();
+});
+// "Get Plus" buttons anywhere on the page (the locked live view, the full favorites note).
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-plus]");
+  if (b) upsell(b.dataset.plus);
+});
+// Plus status arrived or changed (signed in, subscribed, the owner's preview): redraw what it limits.
+addEventListener("pluschange", () => {
+  renderSaved();
+  if (view === "live") renderView();
+});
 
 // Keep the live view current while it's open.
 setInterval(() => {

@@ -8,6 +8,8 @@
 //   any old copy in a cached page is replaced.
 // The page's own script wires the sidebar up: app.js on the home page, map-places.js elsewhere.
 
+import "./plus.js?v=1"; // Fairweather Plus: the sidebar's Plus box, the limits and the "Get Plus" dialog
+
 const ICONS = {
   map: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>',
   detail: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M9.33 20V4M14.67 20v-7M20 20V7"/></svg>',
@@ -71,6 +73,7 @@ const DRAWER = `<aside id="drawer" class="drawer" aria-label="Favorites and sett
   <div id="homeRow" class="home-row"></div>
   <p id="savedHint" class="summary" hidden></p>
   <ol id="savedList" class="saved-list"></ol>
+  <p id="savedFull" class="note saved-full" hidden></p>
   <p id="savedEmpty" class="note">No saved places yet. Open a place and tap Save to add it here.</p>
   </div>
   <section class="drawer-settings" aria-label="Settings">

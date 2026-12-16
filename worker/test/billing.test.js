@@ -118,7 +118,22 @@ test("with a test key, only the site owner sees the offer", async () => {
   env.ADS_ENABLED = "true";
   env.ADSENSE_CLIENT = "ca-pub-1234567890123456";
   globalThis.fetch = async () => Response.json({ unit_amount: 300, currency: "usd", recurring: { interval: "month" } });
-  assert.equal((await call("GET", "/api/billing")).body.available, true, "live key + ads on: everyone");
+  const open = (await call("GET", "/api/billing")).body;
+  assert.equal(open.available, true, "live key + ads on: everyone");
+  assert.equal(open.limits, true, "where Plus can be bought, the free limits apply");
+  assert.equal(open.plus, false);
+  assert.equal(open.owner, false);
+});
+
+test("Plus: limits only where it can be bought, and the owner is told who they are", async () => {
+  // Signed out with a test key: nothing to buy, so no limits (the answer has no limits flag at all).
+  assert.equal((await call("GET", "/api/billing")).body.limits, undefined);
+  await call("POST", "/api/signup", { email: "fan@example.com", password: "longenough" });
+  const owner = (await call("GET", "/api/billing")).body;
+  assert.equal(owner.available, true);
+  assert.equal(owner.limits, true);
+  assert.equal(owner.plus, false);
+  assert.equal(owner.owner, true);
 });
 
 test("subscribe, become ad-free through the webhook, manage, and cancel", async () => {
