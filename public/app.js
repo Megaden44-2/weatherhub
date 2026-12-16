@@ -1302,6 +1302,7 @@ function showStatus(text, canRetry) {
 
 async function load(zip) {
   lastZip = zip;
+  localStorage.setItem("lastZip", zip); // the map's "Detailed view" button comes back here
   $("welcome").hidden = true;
   $("results").hidden = true;
   $("skeleton").hidden = false;
@@ -1896,8 +1897,16 @@ $("acctForm").addEventListener("submit", async (e) => {
 
 // Turn accounts on only when the API answers like ours does.
 api("GET", "/me").then((r) => {
-  if (r.status === 200 && r.data?.email) adopt(r.data);
-  else if (r.status === 200 && r.data && "email" in r.data) accountHeader();
+  if (r.status === 200 && r.data?.email) {
+    // A bug while applying the profile mustn't hide the account: you're still signed in.
+    try {
+      adopt(r.data);
+    } catch (e) {
+      console.error("applying your account's profile failed", e);
+      account = { email: r.data.email };
+      accountHeader();
+    }
+  } else if (r.status === 200 && r.data && "email" in r.data) accountHeader();
   else $("account").hidden = true;
 }).catch(() => { $("account").hidden = true; });
 

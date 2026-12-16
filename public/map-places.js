@@ -115,8 +115,12 @@ export function setupPlaces(opts) {
   });
   setupHomeRow($("homeRow"));
   // Your account, as on the home page: signing in and managing it happen there.
-  fetch("/api/me", { credentials: "same-origin" })
-    .then((r) => (r.ok ? r.json() : null))
+  // no-store: the browser must never answer this from its cache (Cloudflare's Browser Cache TTL can
+  // stretch API responses), or a page could show an old signed-out answer. Tried twice, as phones
+  // sometimes drop the first request on a reused connection.
+  const getMe = () => fetch("/api/me", { credentials: "same-origin", cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
+  getMe()
+    .catch(() => new Promise((ok) => setTimeout(ok, 400)).then(getMe))
     .then((me) => {
       if (!me || !("email" in me)) return;
       const signedIn = Boolean(me.email);

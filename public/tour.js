@@ -20,7 +20,7 @@
     text: "Type a zip code or a city, like Denver or Portland, ME, to see its whole year. Or tap the target button to use where you are.",
   };
   const MAP_STEP = { target: ".site-nav a[href='/map']", title: "Explore the map", text: "Compare the whole country at once: temperature, rain, snow, sunshine and the nice weather score, month by month." };
-  const RANKINGS_STEP = { target: ".site-nav a[href='/rankings']", title: "Rankings", text: "Big US cities ranked by great days, year-round weather, sunshine, humidity, snow and more." };
+  const RANKINGS_STEP = { target: ".site-nav a[href='/weather']", title: "City guides and rankings", text: "Month-by-month guides for big US cities, and rankings like the most great days, sunniest and least humid." };
   const TOURS = {
     intro: [
       welcome,
@@ -48,7 +48,7 @@
       { target: ".map-view", title: "Typical or Live", text: "Live shows the weather right now in about 150 big cities." },
       { target: "#map", title: "Tap anywhere", text: "Tap or click a spot on the map to see that place's numbers and open its full year.", spot: "center" },
       { target: "#search .locate-btn", title: "Where are you?", text: "Tap the target button to jump to your own spot on the map." },
-      RANKINGS_STEP,
+      { target: "#detailBtn", title: "Back to the details", text: "Detailed view takes you back to the full year for the place you were looking at." },
     ],
   };
 
