@@ -284,9 +284,18 @@ async function lookupPrecip(zip, env) {
 // (request.cf, from the IP address), so the home page can open on it. Answers { zip: null } outside
 // the US or when Cloudflare can't place the visitor. If the postal code isn't one we have (a PO box
 // zip, say), picks the nearest zip with the same first 3 digits. Never cached: it differs per visitor.
+// With ?lat=&lon= (the device's own location, which the visitor chose to share), answers the zip
+// nearest that point instead, or { zip: null } when no zip is within NEAR_KM. Not stored or logged.
 async function where(request, url, env) {
   const cf = request.cf || {};
   const noStore = { "Cache-Control": "private, no-store" };
+  if (url.searchParams.has("lat")) {
+    const lat = Number(url.searchParams.get("lat"));
+    const lon = Number(url.searchParams.get("lon"));
+    if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return json({ error: "Bad lat/lon" }, 400, noStore);
+    const zip = await nearestZip(lat, lon, url, env).catch(() => null);
+    return json({ zip }, 200, noStore);
+  }
   const postal = String(cf.postalCode || "").trim().slice(0, 5);
   if (cf.country !== "US" || !/^\d{5}$/.test(postal)) return json({ zip: null }, 200, noStore);
   const res = await env.ASSETS.fetch(new Request(`${url.origin}/data/zips/${postal.slice(0, 3)}.json`));
@@ -303,6 +312,30 @@ async function where(request, url, env) {
     if (d < bestD) [best, bestD] = [zip, d];
   }
   return json({ zip: best }, 200, noStore);
+}
+
+// Every zip's location (public/data/map/zips.json, also used by the map's pins), kept for the life
+// of the Worker instance: { zips: "0060100602…" (5 digits each), lat: [lat×1000…], lon: [lon×1000…] }.
+const NEAR_KM = 60; // farther than this from every zip (out at sea, outside the US): no answer
+let zipPoints = null;
+async function nearestZip(lat, lon, url, env) {
+  if (!zipPoints) {
+    zipPoints = env.ASSETS.fetch(new Request(`${url.origin}/data/map/zips.json`))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`zips.json ${r.status}`))));
+    zipPoints.catch(() => (zipPoints = null));
+  }
+  const z = await zipPoints;
+  const coslat = Math.cos((lat * Math.PI) / 180);
+  let best = -1;
+  let bestD = Infinity;
+  for (let i = 0; i < z.lat.length; i++) {
+    const dy = z.lat[i] / 1000 - lat;
+    const dx = (z.lon[i] / 1000 - lon) * coslat;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) [best, bestD] = [i, d];
+  }
+  if (best < 0 || Math.sqrt(bestD) * 111.2 > NEAR_KM) return null;
+  return z.zips.slice(best * 5, best * 5 + 5);
 }
 
 // Zip codes live in static files split by their first 3 digits (public/data/zips/981.json).

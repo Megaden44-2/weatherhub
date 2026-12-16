@@ -189,7 +189,7 @@ async function coverage(env, n) {
 
 function loading(url, title) {
   const body = `${crumbs(title)}<section class="hero"><h1>${esc(title)}</h1><p class="intro">The first cities are loading now. Check back in an hour.</p></section>`;
-  return html(page({ title: `${title} | Fairweather`, description: "", canonical: null, ld: [], body, noindex: true }), 600);
+  return html(page({ nav: "rankings", title: `${title} | Fairweather`, description: "", canonical: null, ld: [], body, noindex: true }), 600);
 }
 
 // ---------- one list ----------
@@ -224,7 +224,7 @@ ${crumbs(list.short)}
 </section>
 ${otherLists(slug)}
 ${howScore()}`;
-  return html(page({
+  return html(page({ nav: "rankings",
     title: `${list.title} (${new Date().getUTCFullYear()}) | Fairweather`,
     description: `${list.title}, ranked: ${top.slice(0, 5).map((c) => c.city).join(", ")} and more. ${list.intro}`,
     canonical: `${url.origin}${path}`,
@@ -262,7 +262,7 @@ ${crumbs(name)}
 </section>
 ${otherLists(null)}
 ${howScore()}`;
-  return html(page({
+  return html(page({ nav: "rankings",
     title: `${title} | Fairweather`,
     description: `${name} cities ranked by nice weather: ${ranked.slice(0, 5).map((c) => c.city).join(", ")}. Temperature, humidity, rain and great days for each.`,
     canonical: `${url.origin}${path}`,
@@ -295,7 +295,7 @@ ${crumbs(null)}
 ${monthsCard()}
 <section class="card links"><h2 class="label">Best weather cities by state</h2><ul>${states.map(([st, list]) =>
     `<li><a href="/rankings/${st.toLowerCase()}">${esc(STATES[st])}</a><span class="note">${list.length} ${list.length === 1 ? "city" : "cities"}</span></li>`).join("")}</ul></section>`;
-  return html(page({
+  return html(page({ nav: "rankings",
     title: "US City Weather Rankings: Most Great Days, Least Humid, Sunniest | Fairweather",
     description: "Rankings of the biggest US cities by weather: most great days, least humid summers, sunniest, driest, warmest winters, best for retirees and more.",
     canonical: `${url.origin}/rankings`,
@@ -390,7 +390,7 @@ ${monthNav}
 ${states.length ? `<section class="card links"><h2 class="label">${month} by state</h2><ul>${states.map(([s, list]) =>
     `<li><a href="/where-to-go/${monthSlug}/${s.toLowerCase()}">${esc(STATES[s])}</a><span class="note">${list.length} ${list.length === 1 ? "city" : "cities"}</span></li>`).join("")}</ul></section>` : ""}
 ${howScore()}`;
-  return html(page({
+  return html(page({ nav: "rankings",
     title: `${title} | Fairweather`,
     description: `The ${where ? `${where} ` : "US "}cities with the nicest weather in ${month}: ${top.slice(0, 5).map((x) => x.city).join(", ")}. Highs, lows, rain and humidity for each.`,
     canonical: `${url.origin}${path}`,

@@ -1,12 +1,12 @@
-// The Places drawer on the map page: your saved places and the Top 10, as on the home page.
+// The Favorites drawer on the map page and city guides: your Home and saved places, as on the home page.
 // Saved places come from this browser (the home page keeps them in step with your account).
 // Each row opens the place's year; the pin button shows it on the map.
 
 import { band, cToF, kmhToMph } from "./score.js?v=6";
+import { setupHomeRow } from "./home.js?v=1";
 
 const $ = (id) => document.getElementById(id);
 const SAVED_KEY = "savedPlaces";
-const TAB_KEY = "drawerTab";
 const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -29,8 +29,6 @@ export function loadSaved() {
 
 // opts: { scorer, personal, onShow(zip) }
 export function setupPlaces(opts) {
-  let tab = localStorage.getItem(TAB_KEY) === "top" ? "top" : "places";
-  let board = null;
   const loaded = new Map(); // zip -> climate, or null if it couldn't load
   let fetching = false;
 
@@ -92,60 +90,8 @@ export function setupPlaces(opts) {
     $("savedList").innerHTML = list.map((p, n) => row(p, n, `${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}`)).join("");
   }
 
-  function boardScore(p) {
-    if (!opts.personal) return p.avg;
-    const [feels, dew, wet, cloud, wind] = p.inputs;
-    const [aqi, pollen] = p.extras || [];
-    let sum = 0;
-    for (let k = 0; k < 52; k++) {
-      sum += opts.scorer.score({ feelsF: feels[k], dewF: dew[k], wetPct: wet[k], cloudPct: cloud[k], windMph: wind[k],
-        aqi: aqi?.[k] ?? null, pollen: pollen?.[k] ?? null });
-    }
-    return Math.round(sum / 52);
-  }
-  async function loadBoard() {
-    if (board) return renderTop();
-    board = "loading";
-    renderTop();
-    try {
-      const res = await fetch("/api/leaderboard");
-      board = res.ok ? await res.json() : { error: true };
-    } catch {
-      board = { error: true };
-    }
-    renderTop();
-  }
-  function renderTop() {
-    if (board === "loading" || !board) {
-      $("topHint").textContent = "Loading the leaderboard…";
-      $("topList").innerHTML = "";
-      return;
-    }
-    if (board.error) {
-      $("topHint").textContent = "Couldn't load the leaderboard. Try again in a minute.";
-      board = null;
-      return;
-    }
-    const ranked = board.places.map((p) => ({ ...p, score: boardScore(p) })).sort((a, b) => b.score - a.score || b.peak - a.peak);
-    $("topHint").textContent = board.total
-      ? `The nicest of ${board.total} places, ranked by ${opts.personal ? "your personalized" : "the"} year-round average score.`
-      : "The leaderboard is just getting started.";
-    $("topList").innerHTML = ranked.slice(0, 10)
-      .map((p, n) => row(p, n, `${p.zip}${p.great != null ? ` · ${p.great} great days a year` : ""}`, " top-row")).join("");
-  }
-
-  function setTab(next) {
-    tab = next;
-    localStorage.setItem(TAB_KEY, tab);
-    $("tabPlaces").setAttribute("aria-selected", String(tab === "places"));
-    $("tabTop").setAttribute("aria-selected", String(tab === "top"));
-    $("panelPlaces").hidden = tab !== "places";
-    $("panelTop").hidden = tab !== "top";
-    if (tab === "top") loadBoard();
-  }
   function setDrawer(open) {
     const drawer = $("drawer");
-    if (open) setTab(tab);
     drawer.classList.toggle("open", open);
     drawer.setAttribute("aria-hidden", String(!open));
     drawer.inert = !open;
@@ -156,21 +102,18 @@ export function setupPlaces(opts) {
   }
 
   $("placesBtn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open")));
-  $("tabPlaces").addEventListener("click", () => setTab("places"));
-  $("tabTop").addEventListener("click", () => setTab("top"));
   $("drawerClose").addEventListener("click", () => setDrawer(false));
   $("scrim").addEventListener("click", () => setDrawer(false));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && $("drawer").classList.contains("open")) setDrawer(false);
   });
-  for (const list of ["savedList", "topList"]) {
-    $(list).addEventListener("click", (e) => {
-      const show = e.target.closest("[data-show]");
-      if (!show) return;
-      if (innerWidth < 1100) setDrawer(false);
-      opts.onShow(show.dataset.show);
-    });
-  }
+  $("savedList").addEventListener("click", (e) => {
+    const show = e.target.closest("[data-show]");
+    if (!show) return;
+    if (innerWidth < 1100) setDrawer(false);
+    opts.onShow(show.dataset.show);
+  });
+  setupHomeRow($("homeRow"));
   // Your account, as on the home page: signing in and managing it happen there.
   fetch("/api/me", { credentials: "same-origin" })
     .then((r) => (r.ok ? r.json() : null))

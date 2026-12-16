@@ -102,6 +102,29 @@ a:hover { color: var(--muted); }
   background: var(--text); color: var(--inv-text); font: 600 15px Inter, sans-serif; cursor: pointer;
 }
 .search button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+/* "Use my location" (public/locate.js): a round outline button between the box and Search. */
+.search .locate-btn {
+  flex: none; width: 44px; padding: 0; justify-content: center; background: var(--field); color: var(--text);
+  border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint)));
+}
+.search .locate-btn svg { width: 20px; height: 20px; stroke-width: 2; }
+.search .locate-btn .dot { fill: currentColor; stroke: none; }
+.search .locate-btn.busy svg { animation: locate-pulse 1s ease-in-out infinite; }
+@keyframes locate-pulse { 50% { opacity: 0.3; } }
+/* The note under the header when the home page guessed the visitor's area from their IP. */
+.loc-hint {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0; padding: 10px 12px 10px 16px;
+  border-radius: 16px; background: var(--field); color: var(--text); font-size: 14px;
+}
+.loc-hint[hidden] { display: none; }
+.loc-hint span { flex: 1 1 240px; color: var(--muted); }
+.loc-hint-use {
+  height: 34px; padding: 0 14px; border-radius: 17px; border: none; background: var(--text); color: var(--inv-text);
+  font: 600 14px Inter, sans-serif; cursor: pointer;
+}
+.loc-hint-close {
+  width: 34px; height: 34px; border-radius: 17px; border: none; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer;
+}
 /* Zip-or-city suggestions under a search box (public/search.js). */
 .has-suggest { position: relative; }
 .suggest {
@@ -165,6 +188,7 @@ a:hover { color: var(--muted); }
 .save svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .save[aria-pressed="true"] { background: var(--text); color: var(--inv-text); }
 .save[aria-pressed="true"] svg { fill: currentColor; }
+.home-btn[aria-pressed="true"] svg { fill: none; }
 .hero-score { font-size: 88px; font-weight: 300; line-height: 1; }
 .hero-label { font-size: 15px; font-weight: 500; }
 .hero-best { font-size: 18px; font-weight: 500; }
@@ -212,6 +236,17 @@ a:hover { color: var(--muted); }
 [data-theme="light"] .month-bars > .current .pair .bar:not(.this-year):not(.snow) { background: var(--rain-bar); box-shadow: 0 0 0 2px var(--text); }
 [data-theme="light"] .month-bars > .current .bar.snow { background: var(--snow); box-shadow: 0 0 0 2px var(--text); }
 
+/* Home (public/home.js), above the saved places in Favorites. */
+.home-row svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.home-set {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) 44px; gap: 8px; align-items: center; min-height: 56px;
+  padding: 0 4px; border-radius: 14px; background: rgb(var(--fg) / calc(0.08 * var(--tint)));
+}
+.home-set > svg { justify-self: center; }
+.home-set .saved-name { padding: 8px 0; }
+.home-set .remove svg { width: 16px; height: 16px; }
+.home-empty { display: flex; gap: 10px; align-items: flex-start; margin: 0; }
+.home-empty svg { color: var(--muted); margin-top: 1px; }
 .saved-list { list-style: none; margin: 0; padding: 0; }
 .saved-row {
   display: grid; grid-template-columns: 24px minmax(0, 1fr) 40px 40px; gap: 8px; align-items: center;

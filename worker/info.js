@@ -41,9 +41,10 @@ export const INFO_PAGES = {
 
   <h2 class="label">What we collect</h2>
   <ul>
-    <li><strong>Searches.</strong> The zip codes and cities you look up are sent to our server to load their weather. Places that get looked up may appear on the public Top 10 list and city guides; this never includes who looked them up.</li>
+    <li><strong>Searches.</strong> The zip codes and cities you look up are sent to our server to load their weather. Places that get looked up may appear on the public leaderboard and city guides; this never includes who looked them up.</li>
     <li><strong>Your rough location.</strong> When you open the home page, our host (Cloudflare) tells us the zip code your internet connection appears to come from, so we can show your local weather. We don't store it.</li>
-    <li><strong>Accounts.</strong> If you create an account we store your email address, a securely hashed password (never the password itself), your saved places and your score settings.</li>
+    <li><strong>Your device's location, if you share it.</strong> If you press "Use my location" and allow it in your browser, the page sends your position, rounded to about 100 meters, to our server to find the nearest zip code. After you've allowed it once, the home page does this each time it opens, until you turn location off for this site in your browser. We don't store your position.</li>
+    <li><strong>Accounts.</strong> If you create an account we store your email address, a securely hashed password (never the password itself), your saved places, your Home place and your score settings.</li>
     <li><strong>Great-day alerts.</strong> If you turn on alerts, we store your browser's notification address (made by your browser's push service, such as Google or Apple), your saved places, score settings, units and time zone, so we can check tomorrow's forecast for you each evening. Turning alerts off deletes them.</li>
     <li><strong>Great-day emails.</strong> If you turn on emails, we use your account's email address, saved places, score settings and units, plus your time zone, to email you when tomorrow looks great, or each Sunday with the week ahead if you turn on the weekly email. We send them through Resend, our email provider. Every email has an unsubscribe link.</li>
     <li><strong>Feedback.</strong> If you send feedback we store your message, the email address if you add one, the page you were on, your screen size, theme and browser version.</li>

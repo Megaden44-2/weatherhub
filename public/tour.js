@@ -17,14 +17,17 @@
   const searchStep = {
     target: "#search",
     title: "Look up any place",
-    text: "Type a zip code or a city, like Denver or Portland, ME, to see its whole year.",
+    text: "Type a zip code or a city, like Denver or Portland, ME, to see its whole year. Or tap the target button to use where you are.",
   };
+  const MAP_STEP = { target: ".site-nav a[href='/map']", title: "Explore the map", text: "Compare the whole country at once: temperature, rain, snow, sunshine and the nice weather score, month by month." };
+  const RANKINGS_STEP = { target: ".site-nav a[href='/rankings']", title: "Rankings", text: "Big US cities ranked by great days, year-round weather, sunshine, humidity, snow and more." };
   const TOURS = {
     intro: [
       welcome,
       searchStep,
-      { target: ".site-nav a[href='/map']", title: "Explore the map", text: "Compare the whole country at once: temperature, rain, snow, sunshine and the nice weather score, month by month." },
-      { target: "#placesBtn", title: "Favorites and settings", text: "Places you save are ranked here, next to the 10 places with the nicest weather all year. Switch °F and °C, light and dark, or send us feedback here too." },
+      MAP_STEP,
+      RANKINGS_STEP,
+      { target: "#placesBtn", title: "Favorites and settings", text: "Your Home and the places you save live here. Switch °F and °C, light and dark, or send us feedback here too." },
       { title: "Try it now", text: "Search for a place you know. We'll point out a few more things once its year shows up.", then: () => $("#zip")?.focus() },
     ],
     results: [
@@ -33,8 +36,10 @@
       { target: "[data-open-prefs]", title: "Make it yours", text: "Like it hot, or hate humidity? Personalize the score, and add air quality and pollen if they matter to you." },
       { target: "#visitCard", title: "Tap a tile for more", text: "Each tile shows the key number. Tap it to open the full chart, and tap the arrow to close it.", only: "phone" },
       { target: ".view-toggle", title: "Typical year or Live", text: "Typical year shows the averages. Live shows the weather right now and the next 7 days next to what's normal." },
-      { target: "#saveBtn", title: "Save and compare", text: "Save a place to rank it in Favorites, or Compare it side by side with somewhere else.", pad: 6, also: "#vsBtn" },
-      { target: "#placesBtn", title: "Favorites", text: "Saved places, the Top 10 and your settings live here. Sign in to keep them on every device." },
+      { target: "#saveBtn", title: "Save, Home and compare", text: "Save a place to rank it in Favorites, make it Home so Fairweather opens on it, or Compare it side by side with somewhere else.", pad: 6, also: "#vsBtn" },
+      MAP_STEP,
+      RANKINGS_STEP,
+      { target: "#placesBtn", title: "Favorites", text: "Your Home, saved places and settings live here. Sign in to keep them on every device." },
     ],
     map: [
       { title: "The US weather map", text: "See what the weather is like across the whole country, any month of the year. Here's how it works." },
@@ -42,6 +47,8 @@
       { target: ".months", title: "Pick a month", text: "Tap a month, or press play to watch the year go by." },
       { target: ".map-view", title: "Typical or Live", text: "Live shows the weather right now in about 150 big cities." },
       { target: "#map", title: "Tap anywhere", text: "Tap or click a spot on the map to see that place's numbers and open its full year.", spot: "center" },
+      { target: "#search .locate-btn", title: "Where are you?", text: "Tap the target button to jump to your own spot on the map." },
+      RANKINGS_STEP,
     ],
   };
 
