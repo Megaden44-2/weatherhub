@@ -1,4 +1,5 @@
-import "./shell.js?v=1"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import "./shell.js?v=2";
+import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=1"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=6";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
@@ -1090,6 +1091,7 @@ function toggleSave() {
   else list.push(summary(climate));
   storeSaved(list);
   updateSaveButton();
+  if (at < 0 && list.length >= 2) nudgeSave("saved");
 }
 
 // Keep a saved place's numbers fresh whenever it's viewed.
@@ -1169,6 +1171,7 @@ function updateHomeButton() {
 $("homeBtn").addEventListener("click", () => {
   if (!climate) return;
   setHome(getHome()?.zip === climate.zip ? null : { zip: climate.zip, city: climate.place.city, state: climate.place.state });
+  if (getHome()) nudgeSave("home", climate.place.city);
 });
 addEventListener("homechange", () => {
   updateHomeButton();
@@ -1339,6 +1342,7 @@ async function load(zip) {
     refreshSaved(body);
     render();
     renderSaved();
+    placeShown(body);
     loadRecent(zip);
     loadForecast(zip);
     loadVs();
@@ -1700,11 +1704,14 @@ prefsDlg.addEventListener("close", () => {
   clearTimeout(prefsTimer);
   const next = readPrefs();
   if (JSON.stringify(next) !== JSON.stringify(prefs || {}) && !(isDefaultPrefs(next) && !prefs)) setPrefs(next);
+  if (personal) setTimeout(() => nudgeSave("prefs"), 300);
 });
 
 // ---------- Accounts (same approach as stackUp: email and password, profile saved in D1) ----------
 // The profile is your saved places, score settings and units. Signed out, they stay in this browser.
 let account = null; // { email } when signed in
+let googleOn = false; // Sign in with Google is set up on the server (/api/me says)
+let hasPassword = true; // false for an account made with Google, until it sets a password
 let acctMode = "login";
 let saveTimer = null;
 const acctDlg = $("acctDlg");
@@ -1749,7 +1756,10 @@ const profileNow = () => ({ places: loadSaved(), prefs: prefs || null, units, ho
 function accountHeader() {
   $("accountText").textContent = account
     ? `Signed in as ${account.email}. Your places and score settings save to your account.`
-    : "Sign in to keep your places and score settings on every device.";
+    : "A free account unlocks:";
+  $("account").classList.toggle("signed-in", Boolean(account));
+  $("acctGoogle").hidden = Boolean(account) || !googleOn;
+  if (!account && googleOn) $("acctGoogle").innerHTML = googleLink();
   $("accountBtn").textContent = account ? "Account" : "Sign in";
   $("account").hidden = false;
   $("signupBtn").hidden = Boolean(account);
@@ -1759,6 +1769,7 @@ function accountHeader() {
 // The account's copy wins when it has anything; otherwise it starts from this browser.
 function adopt(data) {
   account = { email: data.email };
+  hasPassword = data.hasPassword !== false;
   const p = data.profile;
   if (p && ((p.places && p.places.length) || p.prefs || p.home)) {
     localStorage.setItem(SAVED_KEY, JSON.stringify(p.places || []));
@@ -1777,6 +1788,29 @@ function adopt(data) {
     pushNow();
   }
   accountHeader();
+  afterSignIn();
+}
+
+// Signed up from the "great-day emails" banner (public/nudge.js): save that place, open Favorites and
+// turn great-day emails on (public/alerts.js), which sends the confirm email.
+function afterSignIn() {
+  const after = afterAuth();
+  if (!after?.alerts) return;
+  setDrawer(true);
+  let tries = 0, saved = false;
+  const turnOn = () => {
+    // The place may still be loading (back from Google, the page starts over).
+    if (!saved && climate?.zip === after.alerts) {
+      saved = true;
+      if (!loadSaved().some((p) => p.zip === after.alerts)) toggleSave();
+    }
+    const on = document.querySelector('#drawer [data-email="on"]');
+    if (on && !on.disabled && !on.closest("[hidden]")) {
+      if (on.getAttribute("aria-pressed") !== "true") on.click();
+      on.closest(".email-alerts")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    } else if (++tries < 20) setTimeout(turnOn, 300);
+  };
+  setTimeout(turnOn, 300);
 }
 
 function pushNow() {
@@ -1813,13 +1847,21 @@ const MODES = {
     lede: "This removes your account and its saved places and settings from our server for good.",
     sw: '<button type="button" class="link" data-m="manage">Back</button>' },
 };
-function showAcct(m) {
+function showAcct(m, lede) {
   acctMode = m;
   const c = MODES[m];
   $("acctTitle").textContent = c.title;
-  $("acctLede").textContent = m === "manage" ? `Signed in as ${account.email}. Your places and score settings save automatically.` : c.lede;
+  const noPw = !hasPassword && (m === "password" || m === "delete");
+  $("acctLede").textContent = m === "manage" ? `Signed in as ${account.email}. Your places and score settings save automatically.`
+    : m === "password" && noPw ? "You sign in with Google. Add a password to also sign in with your email."
+    : (lede ?? c.lede);
+  if (m === "password") $("acctTitle").textContent = noPw ? "Set a password" : c.title;
+  $("aSwitch").dataset.mode = m;
+  const g = googleOn && (m === "login" || m === "signup");
+  $("aGoogle").hidden = !g;
+  if (g) $("aGoogle").innerHTML = googleLink() + '<p class="or"><span>or use your email</span></p>';
   $("aEmail").hidden = $("aEmailLbl").hidden = !c.email;
-  $("aPw").hidden = $("aPwLbl").hidden = !c.pw;
+  $("aPw").hidden = $("aPwLbl").hidden = !c.pw || noPw;
   if (c.pw) {
     $("aPwLbl").textContent = c.pw;
     $("aPw").autocomplete = c.pwAuto;
@@ -1828,11 +1870,11 @@ function showAcct(m) {
   $("aGo").textContent = c.go;
   $("aGo").classList.toggle("danger", Boolean(c.danger));
   $("aGo").classList.toggle("solid", !c.danger);
-  $("aSwitch").innerHTML = c.sw;
+  $("aSwitch").innerHTML = m === "manage" && !hasPassword ? c.sw.replace("Change password", "Set a password") : c.sw;
   $("aErr").textContent = "";
   $("aPw").value = "";
   $("aNew").value = "";
-  const first = c.email ? $("aEmail") : c.pw ? $("aPw") : $("aGo");
+  const first = c.email ? $("aEmail") : c.pw && !noPw ? $("aPw") : $("aGo");
   setTimeout(() => first.focus(), 0);
 }
 $("aSwitch").addEventListener("click", (e) => {
@@ -1847,6 +1889,20 @@ $("signupBtn").addEventListener("click", () => {
   showAcct("signup");
   acctDlg.showModal();
 });
+$("account").addEventListener("click", (e) => {
+  if (!e.target.closest("[data-perk]")) return;
+  showAcct("signup");
+  acctDlg.showModal();
+});
+initNudges({
+  signedIn: () => Boolean(account),
+  accountsOn: () => !$("account").hidden,
+  google: () => googleOn,
+  openSignup: (lede) => {
+    showAcct("signup", lede);
+    acctDlg.showModal();
+  },
+});
 $("aCancel").addEventListener("click", () => acctDlg.close());
 
 $("acctForm").addEventListener("submit", async (e) => {
@@ -1856,7 +1912,7 @@ $("acctForm").addEventListener("submit", async (e) => {
   const err = $("aErr");
   err.textContent = "";
   if (MODES[acctMode].email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = "Enter a valid email address."; return; }
-  if (MODES[acctMode].pw && !pw) { err.textContent = "Enter your password."; return; }
+  if (MODES[acctMode].pw && !$("aPw").hidden && !pw) { err.textContent = "Enter your password."; return; }
   if ((acctMode === "signup" && pw.length < 8) || (acctMode === "password" && $("aNew").value.length < 8)) {
     err.textContent = "Use a password of at least 8 characters.";
     return;
@@ -1892,8 +1948,10 @@ $("acctForm").addEventListener("submit", async (e) => {
       }
       accountHeader();
     } else if (acctMode === "password") {
+      const added = !hasPassword;
+      hasPassword = true;
       showAcct("manage");
-      $("aErr").textContent = "Password changed.";
+      $("aErr").textContent = added ? "Password set. You can now sign in with Google or your email." : "Password changed.";
       return;
     }
     acctDlg.close();
@@ -1908,6 +1966,7 @@ $("acctForm").addEventListener("submit", async (e) => {
 
 // Turn accounts on only when the API answers like ours does.
 api("GET", "/me").then((r) => {
+  googleOn = Boolean(r.data?.google);
   if (r.status === 200 && r.data?.email) {
     // A bug while applying the profile mustn't hide the account: you're still signed in.
     try {
@@ -1926,6 +1985,13 @@ setUnits(units, { save: false });
 // /#signin, /#signup and /#account the account dialog. Read before fromUrl(), which can swap the
 // address for your Home's ?zip= (dropping the #) before this runs.
 const wantOnLoad = location.hash.slice(1);
+// Sign in with Google came back with a problem (worker/accounts.js): say it in the sign-in box.
+const googleError = new URLSearchParams(location.search).get("gerr");
+if (googleError) {
+  const u = new URL(location.href);
+  u.searchParams.delete("gerr");
+  history.replaceState(null, "", u.pathname + u.search + u.hash);
+}
 fromUrl();
 {
   const want = wantOnLoad;
@@ -1937,7 +2003,9 @@ fromUrl();
     // From the sidebar on other pages: open the drawer and the account dialog once we know who's signed in.
     setDrawer(true);
     api("GET", "/me").then((r) => {
+      googleOn = Boolean(r.data?.google);
       showAcct(r.data?.email ? "manage" : want === "signup" ? "signup" : "login");
+      if (googleError && !r.data?.email) $("aErr").textContent = googleError;
       acctDlg.showModal();
     }).catch(() => {});
   }

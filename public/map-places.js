@@ -2,6 +2,7 @@
 // Saved places come from this browser (the home page keeps them in step with your account).
 // Each row opens the place's year; the pin button shows it on the map.
 
+import { googleLink } from "./nudge.js?v=1";
 import { band, cToF, kmhToMph } from "./score.js?v=6";
 import { setupHomeRow } from "./home.js?v=1";
 
@@ -119,6 +120,7 @@ export function setupPlaces(opts) {
   let signedIn = false;
   $("accountBtn").addEventListener("click", () => { location.href = signedIn ? "/#account" : "/#signin"; });
   $("signupBtn").addEventListener("click", () => { location.href = "/#signup"; });
+  $("account").addEventListener("click", (e) => { if (e.target.closest("[data-perk]")) location.href = "/#signup"; });
   document.querySelector("#drawer [data-open-prefs]")?.addEventListener("click", () => { location.href = "/#personalize"; });
   // Your account, as on the home page.
   // no-store: the browser must never answer this from its cache (Cloudflare's Browser Cache TTL can
@@ -132,7 +134,10 @@ export function setupPlaces(opts) {
       signedIn = Boolean(me.email);
       $("accountText").textContent = signedIn
         ? `Signed in as ${me.email}. Your places and score settings save to your account.`
-        : "Sign in to keep your places and score settings on every device.";
+        : "A free account unlocks:";
+      $("account").classList.toggle("signed-in", signedIn);
+      $("acctGoogle").hidden = signedIn || !me.google;
+      if (!signedIn && me.google) $("acctGoogle").innerHTML = googleLink();
       $("accountBtn").textContent = signedIn ? "Account" : "Sign in";
       $("signupBtn").hidden = signedIn;
       $("account").hidden = false;

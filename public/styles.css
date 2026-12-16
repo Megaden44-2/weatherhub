@@ -819,3 +819,47 @@ a.pill { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }
 }
+
+/* sign-up nudges (public/nudge.js) and Sign in with Google */
+.google-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; padding: 0 16px;
+  border-radius: 20px; border: 1px solid #747775; background: #fff; color: #1f1f1f; text-decoration: none;
+  font: 500 14px Inter, sans-serif; cursor: pointer; white-space: nowrap;
+}
+.google-btn:hover { color: #1f1f1f; background: #f6f8fb; }
+:root[data-theme="dark"] .google-btn { background: #131314; border-color: #8e918f; color: #e3e3e3; }
+:root[data-theme="dark"] .google-btn:hover { background: #1f2023; color: #e3e3e3; }
+.g-logo { width: 18px; height: 18px; flex: none; }
+.acct-google { margin: 4px 0 10px; }
+.acct-google[hidden] { display: none; }
+.acct-google .google-btn { width: 100%; }
+.or { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; font-size: 13px; color: var(--muted); }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--card-line); }
+.perks { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.account.signed-in .perks { display: none; }
+.perks button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 12px; text-align: left;
+  border: 1px dashed rgb(var(--fg) / calc(0.3 * var(--tint))); background: none; color: var(--muted); font: 13px/1.35 Inter, sans-serif; cursor: pointer;
+}
+.perks button:hover { border-style: solid; color: var(--text); }
+.perks svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.perks span { flex: 1; }
+.perks b { flex: none; font-weight: 600; font-size: 12px; color: var(--text); padding: 3px 9px; border-radius: 10px; background: rgb(var(--fg) / calc(0.1 * var(--tint))); }
+.nudge-bar { margin-top: 10px; }
+.nudge-bar span { color: var(--text); }
+.nudge-card {
+  position: fixed; left: 50%; bottom: 16px; z-index: 60; width: min(440px, calc(100vw - 24px)); padding: 14px 16px 14px;
+  border-radius: 18px; background: var(--panel); color: var(--text); border: 1px solid var(--card-line);
+  box-shadow: 0 12px 40px rgb(var(--shade) / 0.25); font-size: 14px; line-height: 1.4;
+  transform: translate(-50%, 140%); transition: transform 0.25s ease;
+}
+.nudge-card.show { transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .nudge-card { transition: none; } }
+.nudge-card p { margin: 0 28px 12px 0; color: var(--muted); }
+.nudge-card p strong { display: block; color: var(--text); font-size: 15px; margin-bottom: 2px; }
+.nudge-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.nudge-actions > * { flex: 1 1 180px; min-height: 40px; }
+.nudge-x {
+  position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; border-radius: 17px; border: none; background: none;
+  color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer;
+}

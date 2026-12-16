@@ -185,7 +185,8 @@
 
   function showEmail(message) {
     const s = email;
-    if (!s || !s.enabled) { emailBox.hidden = true; return; }
+    // Signed out, the sidebar's account box lists the emails as locked, with a Sign up button.
+    if (!s || !s.enabled || !s.signedIn) { emailBox.hidden = true; return; }
     emailBox.hidden = false;
     for (const b of emailBtns) b.setAttribute("aria-pressed", String((b.dataset.email === "on") === s.greatDay));
     for (const b of weeklyBtns) b.setAttribute("aria-pressed", String((b.dataset.weekly === "on") === s.weekly));
@@ -235,6 +236,7 @@
     if (e.target.closest("[data-email-resend]")) setEmail({ resend: true });
   });
   refreshEmail();
+  addEventListener("accountchange", refreshEmail); // public/app.js signed in or out
   // Signing in or out happens in this same sidebar: check again whenever it opens.
   const drawer = document.getElementById("drawer");
   if (drawer) {
