@@ -173,7 +173,8 @@ let liveData = null; // { time, points: [{ zip, city, state, lat, lon, temp, fee
 let liveLoading = null;
 function loadLive(force = false) {
   if (liveData && !force) return Promise.resolve(liveData);
-  liveLoading ||= fetch("/api/live-map")
+  // no-cache: the browser checks back each time (the site's browser cache could keep an old copy for hours).
+  liveLoading ||= fetch("/api/live-map", { cache: "no-cache" })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`live map ${r.status}`))))
     .then((d) => {
       if (d.time !== liveData?.time) Object.keys(liveGrids).forEach((k) => delete liveGrids[k]);
@@ -196,6 +197,25 @@ function pointValue(p, l) {
   }
   const v = p[LIVE_LAYERS[l.id].key];
   return typeof v === "number" ? v : null;
+}
+
+// A zip's own current conditions, from the same source and cache as its live view (/api/now), so a
+// pin or saved place on the map shows the very numbers its page does. Kept 5 minutes.
+const zipLive = new Map();
+function liveAtZip(zip) {
+  const hit = zipLive.get(zip);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.p;
+  const p = fetch(`/api/now?zip=${zip}`, { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`now ${r.status}`))))
+    .then((d) => ({ ...d.current, aqi: d.aqi ?? null }));
+  p.catch(() => zipLive.delete(zip));
+  zipLive.set(zip, { at: Date.now(), p });
+  return p;
+}
+async function liveValueAtZip(l, zip) {
+  if (!zip || !LIVE_LAYERS[l.id]) return null;
+  const p = await liveAtZip(zip).catch(() => null);
+  return p ? pointValue(p, l) : null;
 }
 
 // Smooths the cities' values over a region (inverse distance weighting), on the land cells of the
@@ -561,7 +581,10 @@ async function updatePin() {
   const { lng, lat } = pin.lngLat;
   const ask = pin.lngLat;
   const m = cur();
-  const v = await valueAt(layer, m, lng, lat);
+  // Live: the nearest zip's own conditions (what its live page shows) once it's known; until
+  // then, or if they can't load, the map's estimate from nearby cities.
+  const exactLive = m === LIVE && pin.place ? await liveValueAtZip(layer, pin.place.zip) : null;
+  const v = exactLive ?? (await valueAt(layer, m, lng, lat));
   // The year-round score is the nearest zip's own (as on the page the card links to); until that's
   // known, the map's value here.
   const quick = (!personal && pin.place?.score) || (await valueAt(LAYERS[0], 0, lng, lat));
@@ -571,7 +594,7 @@ async function updatePin() {
     pin.popup.setHTML(popupHtml(scoreOnly ? [] : rows, yearScore));
   };
   const rows = [];
-  const when = m === LIVE ? `${layer.id === "score" ? "" : " now"}, estimated from nearby cities` : `, ${m === 0 ? "year" : MONTH_NAMES[m - 1]}`;
+  const when = m === LIVE ? `${layer.id === "score" ? "" : " now"}${exactLive != null ? "" : ", estimated from nearby cities"}` : `, ${m === 0 ? "year" : MONTH_NAMES[m - 1]}`;
   if (v != null) rows.push([`${labelOf(layer)}${when}`, layer.text(v, m === 0)]);
   else rows.push([layer.label, "No data here"]);
   // The year-round score is always shown, so the score layer's own year view needs no extra row.
@@ -617,7 +640,7 @@ async function renderStars() {
 async function updateStars() {
   const l = layer, m = cur();
   for (const st of stars) {
-    const v = await valueNear(l, m, st.at.lng, st.at.lat).catch(() => null);
+    const v = (m === LIVE ? await liveValueAtZip(l, st.zip) : null) ?? (await valueNear(l, m, st.at.lng, st.at.lat).catch(() => null));
     if (l !== layer || m !== cur()) return;
     const badge = st.el.querySelector(".star-v");
     badge.textContent = v == null ? "–" : shortValue(l, v, m === 0);
@@ -912,13 +935,13 @@ async function init() {
 
 // ---------- events ----------
 document.querySelectorAll(".map-view button").forEach((b) => b.addEventListener("click", () => setLive(b.dataset.view === "live")));
-// Live conditions refresh hourly on the server; check every 10 minutes while the page is open.
+// Live conditions refresh every 15 minutes on the server; check every 5 minutes while the page is open.
 setInterval(async () => {
   if (!live || document.hidden) return;
   const before = liveData?.time;
   await loadLive(true).catch(() => null);
   if (liveData?.time !== before) draw();
-}, 10 * 60 * 1000);
+}, 5 * 60 * 1000);
 $("layers").addEventListener("click", (e) => {
   const b = e.target.closest("[data-layer]");
   if (b) setLayer(b.dataset.layer);

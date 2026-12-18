@@ -1,7 +1,8 @@
-"""Adds each live-map city's 2 nearest airport weather stations (ICAO ids, like KSEA; the second
+"""Adds each live-map city's elevation (m, from public/data/noaa/zips, for the UV estimate, as a
+zip's live view uses) and its 2 nearest airport weather stations (ICAO ids, like KSEA; the second
 is a fallback for when the first isn't reporting) to
 public/data/live-cities.json, so the live map can read current conditions for all of them in one
-call to aviationweather.gov's METAR API.
+call to aviationweather.gov's METAR API. Row: [zip, city, state, lat, lon, [icao...], elevation].
 
 Usage: python3 scripts/add-metar-stations.py ISD_HISTORY_CSV
 (isd-history.csv, which stops in mid-2025, from https://noaa-isd-pds.s3.amazonaws.com/isd-history.csv)
@@ -14,6 +15,20 @@ import sys
 
 MAX_KM = 40
 PATH = "public/data/live-cities.json"
+
+
+_shards = {}
+
+
+def elevation(zip_):
+    shard = zip_[:3]
+    if shard not in _shards:
+        try:
+            _shards[shard] = json.load(open(f"public/data/noaa/zips/{shard}.json"))
+        except FileNotFoundError:
+            _shards[shard] = {}
+    row = _shards[shard].get(zip_)
+    return row[0] if row else 0
 
 
 def main(history):
@@ -39,7 +54,7 @@ def main(history):
             if d < MAX_KM and icao not in [i for _, i in near]:
                 near.append((d, icao))
         best = [i for _, i in sorted(near)[:2]]
-        out.append([zip_, city, st, lat, lon, best])
+        out.append([zip_, city, st, lat, lon, best, elevation(zip_)])
         if not best:
             print("no station near", city, st)
     with open(PATH, "w") as f:

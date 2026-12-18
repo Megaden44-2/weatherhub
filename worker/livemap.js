@@ -1,21 +1,18 @@
 // Live weather for the map: current conditions at the biggest US cities, from the latest reports
 // of each city's nearest airport weather station (aviationweather.gov's METAR API, NOAA, free, no
-// key: one call for all the cities). Refreshed hourly by the cron (and on demand when the stored
+// key: one call for all the cities). Refreshed every 15 minutes by the cron (and on demand when the stored
 // copy is stale), kept in KV so the whole site shares one copy. Air quality comes from AirNow
 // when a key is set (worker/airnow.js), every 3 hours.
 
 import { aqiAtPoints } from "./airnow.js";
-import { feelsLike, layersCloud, metarCode, sunAltitude, uvAt } from "./nws.js";
+import { METAR_API, metarNow } from "./nws.js";
 
 export const LIVE_MAP_CITIES = 150;
 const KV_KEY = "live-map:v2";
-const STALE_MS = 70 * 60 * 1000; // the cron refreshes hourly; refresh on demand past this
+const STALE_MS = 20 * 60 * 1000; // the cron refreshes every 15 minutes; refresh on demand past this
 const AIR_EVERY_MS = 3 * 3600 * 1000;
 const EDGE_SECONDS = 300;
-const METAR_API = "https://aviationweather.gov/api/data/metar";
 const HEADERS = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)" };
-const KNOT_KMH = 1.852;
-const MAX_AGE_S = 3 * 3600; // older reports are skipped (a station that's gone quiet)
 
 async function asset(env, path) {
   const res = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
@@ -27,28 +24,16 @@ async function asset(env, path) {
 // shard per city overran the subrequest limit.
 async function cityPoints(env) {
   const rows = ((await asset(env, "/data/live-cities.json")) || []).slice(0, LIVE_MAP_CITIES);
-  return rows.map(([zip, city, state, lat, lon, icao]) => ({ zip, city, state, lat, lon, icao: icao || [] }));
+  return rows.map(([zip, city, state, lat, lon, icao, elevation]) => ({ zip, city, state, lat, lon, icao: icao || [], elevation: elevation || 0 }));
 }
 
-// One METAR report -> the map's fields (metric), or null if it has no temperature.
+// One METAR report -> the map's fields (metric), or null if it has no temperature. The same
+// reading as a zip's live view (worker/nws.js metarNow), rounded the same way.
 export function fromMetar(m, p, now = Date.now()) {
-  if (m?.temp == null || now / 1000 - m.obsTime > MAX_AGE_S) return null;
-  const wind = typeof m.wspd === "number" ? m.wspd * KNOT_KMH : null;
-  let cloud = layersCloud(m.clouds);
-  if (cloud == null && /^(CLR|SKC|CAVOK|NSC|NCD)$/.test(m.cover || "")) cloud = 0;
-  const code = m.wxString || cloud != null ? metarCode(m.wxString, cloud) : null;
+  const w = metarNow(m, { lat: p.lat, lon: p.lon, elevation: p.elevation || 0, now });
+  if (!w) return null;
   const r = (v) => (v == null ? null : Math.round(v * 10) / 10);
-  return {
-    temp: r(m.temp),
-    feels: r(feelsLike(m.temp, m.dewp, wind)),
-    dew: r(m.dewp),
-    wind: r(wind),
-    cloud,
-    precip: r(typeof m.precip === "number" ? m.precip * 25.4 : 0),
-    code,
-    isDay: sunAltitude(now, p.lat, p.lon) > 0 ? 1 : 0,
-    uv: uvAt(now, p.lat, p.lon, 0, cloud),
-  };
+  return { temp: r(w.temp), feels: r(w.feels), dew: r(w.dew), wind: r(w.wind), cloud: w.cloud, precip: r(w.precip), code: w.code, isDay: w.isDay, uv: w.uv };
 }
 
 // Fetches fresh conditions and stores them. Keeps the last air quality when it isn't due.
@@ -77,9 +62,9 @@ export async function refreshLiveMap(env, prev = null) {
     time: now,
     airTime: air ? now : prev?.airTime ?? null,
     airStatus: air ? "AirNow" : airDue ? airError : prev?.airStatus ?? null, // why there's no AQI, if none
-    points: points.map(({ icao, ...p }, i) => {
+    points: points.map(({ icao, elevation, ...p }, i) => {
       let w = null;
-      for (const id of icao) if (!w) w = fromMetar(reports.get(id), p);
+      for (const id of icao) if (!w) w = fromMetar(reports.get(id), { ...p, elevation });
       return {
         ...p,
         ...(w || { temp: null, feels: null, dew: null, wind: null, cloud: null, precip: null, code: null, isDay: null, uv: null }),

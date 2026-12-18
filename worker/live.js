@@ -8,18 +8,28 @@ import { nwsLive, NwsError } from "./nws.js";
 
 export const LIVE_SECONDS = 600;
 
+async function asset(path, env) {
+  const res = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
+  return res.ok ? res.json() : null;
+}
+
 // The zip's elevation from the NOAA build (for the UV estimate), or 0.
 async function elevationOf(zip, env) {
-  const res = await env.ASSETS.fetch(new Request(`https://assets.local/data/noaa/zips/${zip.slice(0, 3)}.json`));
-  if (!res.ok) return 0;
-  return (await res.json())[zip]?.[0] ?? 0;
+  return (await asset(`/data/noaa/zips/${zip.slice(0, 3)}.json`, env))?.[zip]?.[0] ?? 0;
+}
+
+// A live-map city's airports, so its live view reads the very report the map shows; else none
+// (the nearest reporting airport).
+async function stationsOf(zip, env) {
+  const row = ((await asset("/data/live-cities.json", env)) || []).find((r) => r[0] === zip);
+  return row?.[5] || [];
 }
 
 // Returns { data: { tz, time, current, hours, days, aqi, aqiSource } } or { status } when NWS is down.
 export async function zipLive(zip, lat, lon, env, { air: withAir = true } = {}) {
   try {
     const [weather, air] = await Promise.all([
-      elevationOf(zip, env).then((elevation) => nwsLive(zip, lat, lon, elevation, env)),
+      Promise.all([elevationOf(zip, env), stationsOf(zip, env)]).then(([elevation, stations]) => nwsLive(zip, lat, lon, elevation, env, { stations })),
       withAir ? currentAqi(lat, lon, env) : null,
     ]);
     return { data: { ...weather, aqi: air?.aqi ?? null, aqiSource: air?.source } };

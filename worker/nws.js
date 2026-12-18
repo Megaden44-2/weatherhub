@@ -224,8 +224,8 @@ export function feelsLike(t, dew, wind) {
 
 const rh = (t, dew) => (t == null || dew == null ? null : Math.min(100, 100 * Math.exp((17.625 * dew) / (243.04 + dew) - (17.625 * t) / (243.04 + t))));
 
-// Peak UV for a local date, from sun angle and the day's cloud cover (same estimate as the
-// typical year, with shortwave from cloud cover the way worker/noaa.js does it).
+// Peak UV for a local date, from sun angle and the day's cloud cover (the typical year's estimate,
+// with shortwave from cloud cover as worker/noaa.js does it, but without its 0.81 scale).
 function peakUv(date, lat, elevation, cloud) {
   const i = dayIndex(date);
   if (i < 0) return null;
@@ -236,18 +236,21 @@ function peakUv(date, lat, elevation, cloud) {
   const ws = Math.acos(Math.max(-1, Math.min(1, -Math.tan(phi) * Math.tan(d))));
   const ra = ((24 * 60) / Math.PI) * 0.082 * dr * (ws * Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.sin(ws));
   const rso = (0.75 + 2e-5 * (elevation || 0)) * ra;
-  const sun = Math.max(0.1, Math.min(1, 0.81 * (1 - 0.75 * ((cloud ?? 50) / 100) ** 3.4)));
+  // Kasten & Czeplak. Unlike the typical year's (x0.81, scaled to match ERA5's average sunshine),
+  // a clear sky here gets the full clear-sky UV: these are real cloud reports and forecasts.
+  const sun = Math.max(0.1, Math.min(1, 1 - 0.75 * ((cloud ?? 50) / 100) ** 3.4));
   return uvEstimate(i, lat, elevation, rso * sun);
 }
 
-// UV right now: the day's peak scaled by how high the sun is compared with noon.
+// UV right now: the day's peak scaled by how high the sun is compared with noon, with the same
+// power of the sun's angle as the clear-sky noon estimate (UV ~ cos(zenith)^2.42, Madronich).
 function uvNow(ms, lat, lon, peak) {
   if (peak == null) return null;
   const alt = sunAltitude(ms, lat, lon);
   if (alt <= 0) return 0;
   const { decl } = sunAt(ms);
   const noonAlt = 90 - Math.abs(lat - decl / RAD);
-  return peak * Math.min(1, (Math.sin(alt * RAD) / Math.sin(Math.max(1, noonAlt) * RAD)) ** 1.4);
+  return peak * Math.min(1, (Math.sin(alt * RAD) / Math.sin(Math.max(1, noonAlt) * RAD)) ** 2.42);
 }
 
 // ---------- the answer ----------
@@ -260,7 +263,7 @@ const sum = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v
 
 // Builds the live answer from the grid forecast and the latest observation (null if none).
 // now: ms. Exported for tests.
-export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now() }) {
+export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now(), metar = null }) {
   const local = localFormatter(tz);
   const t0 = Date.parse(grid.validTimes?.split("/")[0]) || Math.floor(now / 3600000) * 3600000 - 12 * 3600000;
   const n = Math.max(48, Math.ceil((now - t0) / 3600000) + (DAYS + 1) * 24);
@@ -323,45 +326,131 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
     days.sunset.push(sun ? local(sun[1]) : `${date}T23:59`);
   }
 
-  // Current conditions: the station's latest report when it's recent, else the grid's hour.
+  // Current conditions: the nearest airport's latest report (metar, from metarNow, the same reading
+  // the live map uses), else the NWS station's latest observation when it's recent, else the grid's hour.
   const h = Math.min(nowH, n - 1);
-  const o = obs && now - Date.parse(obs.timestamp) < 2 * 3600000 ? obs : null;
-  const val = (k) => (o?.[k] && o[k].value != null ? o[k].value : null);
-  const cur = {
-    temp: val("temperature") ?? temp[h],
-    dew: val("dewpoint") ?? dew[h],
-    wind: val("windSpeed") ?? wind[h],
-    gust: val("windGust") ?? gust[h] ?? val("windSpeed") ?? wind[h],
-    dir: val("windDirection") ?? dir[h],
-    cloud: (o ? layersCloud(o.cloudLayers) : null) ?? sky[h],
-  };
-  if (cur.gust != null && cur.wind != null) cur.gust = Math.max(cur.gust, cur.wind);
-  cur.rh = val("relativeHumidity") ?? rh(cur.temp, cur.dew) ?? humid[h];
-  cur.feels = o ? feelsLike(cur.temp, cur.dew, cur.wind) : app[h] ?? cur.temp;
-  cur.precip = val("precipitationLastHour") ?? qpf[h] ?? 0;
-  cur.code = o && (o.presentWeather?.length || cur.cloud != null) ? metarCode(o.presentWeather, cur.cloud) : code[h];
+  let cur;
+  let obsTime = null;
+  if (metar) {
+    const { time, station, ...m } = metar;
+    obsTime = time;
+    cur = { ...m, cloud: m.cloud ?? sky[h] };
+    if (m.cloud == null) cur.uv = uvAt(now, lat, lon, elevation, cur.cloud);
+    cur.code ??= code[h];
+    cur.gust = Math.max(cur.gust ?? 0, cur.wind ?? 0);
+    cur.rh = rh(cur.temp, cur.dew) ?? humid[h];
+  } else {
+    const o = obs && now - Date.parse(obs.timestamp) < 2 * 3600000 ? obs : null;
+    if (o) obsTime = Date.parse(o.timestamp);
+    const val = (k) => (o?.[k] && o[k].value != null ? o[k].value : null);
+    cur = {
+      temp: val("temperature") ?? temp[h],
+      dew: val("dewpoint") ?? dew[h],
+      wind: val("windSpeed") ?? wind[h],
+      gust: val("windGust") ?? gust[h] ?? val("windSpeed") ?? wind[h],
+      dir: val("windDirection") ?? dir[h],
+      cloud: (o ? layersCloud(o.cloudLayers) : null) ?? sky[h],
+    };
+    if (cur.gust != null && cur.wind != null) cur.gust = Math.max(cur.gust, cur.wind);
+    cur.rh = val("relativeHumidity") ?? rh(cur.temp, cur.dew) ?? humid[h];
+    cur.feels = o ? feelsLike(cur.temp, cur.dew, cur.wind) : app[h] ?? cur.temp;
+    cur.precip = val("precipitationLastHour") ?? qpf[h] ?? 0;
+    cur.code = o && (o.presentWeather?.length || cur.cloud != null) ? metarCode(o.presentWeather, cur.cloud) : code[h];
+    if (!cur.wind) cur.dir = null; // calm: no direction
+    cur.isDay = sunAltitude(now, lat, lon) > 0 ? 1 : 0;
+    cur.uv = o ? uvAt(now, lat, lon, elevation, cur.cloud) : uvNow(now, lat, lon, days.uv[0]);
+  }
   // A report with rain in the last hour but no weather words: say rain, as the grid has it if it can.
   if (cur.code <= 3 && cur.precip >= 0.2) cur.code = code[h] > 3 ? code[h] : 61;
-  if (!cur.wind) cur.dir = null; // calm: no direction
-  cur.isDay = sunAltitude(now, lat, lon) > 0 ? 1 : 0;
-  cur.uv = uvNow(now, lat, lon, days.uv[0]);
   const current = Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, k === "code" || k === "isDay" ? v : round(v, k === "rh" || k === "dir" || k === "cloud" ? 0 : 1)]));
-  return { tz, time: local(o ? Date.parse(o.timestamp) : now), current, hours, days };
+  return { tz, time: local(obsTime ?? now), current, hours, days };
 }
 
 // Live weather at a zip: { tz, time, current, hours, days }. Throws NwsError when NWS is down.
-// observation: false skips the station's latest report (the forecast alone is enough for alerts).
-export async function nwsLive(zip, lat, lon, elevation, env, { observation = true } = {}) {
+// observation: false skips current conditions (the forecast alone is enough for alerts).
+// stations: preferred airports (ICAO ids, nearest first), as the live map uses for its cities.
+export async function nwsLive(zip, lat, lon, elevation, env, { observation = true, stations = [] } = {}) {
   const p = await point(zip, lat, lon, env);
-  const [grid, obs] = await Promise.all([
+  const [grid, metar] = await Promise.all([
     nwsJson(p.grid),
-    p.station && observation ? nwsJson(`${API}/stations/${p.station}/observations/latest`).then((r) => r.properties).catch(() => null) : null,
+    observation ? nearestMetar(lat, lon, elevation, stations).catch((err) => (console.error("metar", err.message), null)) : null,
   ]);
-  return buildLive(grid.properties, obs, { tz: p.tz, lat, lon, elevation });
+  // No airport report near: the NWS's own station, then the forecast grid.
+  const obs = !metar && p.station && observation
+    ? await nwsJson(`${API}/stations/${p.station}/observations/latest`).then((r) => r.properties).catch(() => null)
+    : null;
+  return buildLive(grid.properties, obs, { tz: p.tz, lat, lon, elevation, metar });
 }
 
-// Estimated UV index at a place right now, given the cloud cover (for the live map).
+// Estimated UV index at a place right now, given the cloud cover now.
 export function uvAt(ms, lat, lon, elevation, cloud) {
   const solarDate = new Date(ms + lon * 240000).toISOString().slice(0, 10);
   return round(uvNow(ms, lat, lon, peakUv(solarDate, lat, elevation, cloud)));
+}
+
+// ---------- airport reports (METAR) ----------
+// Current conditions come from aviationweather.gov's METAR API (NOAA, free, no key) for both the
+// live map and a zip's live view, read the same way (metarNow), so the two always agree.
+
+export const METAR_API = "https://aviationweather.gov/api/data/metar";
+const METAR_HEADERS = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)" };
+const KNOT_KMH = 1.852;
+const METAR_MAX_AGE_S = 2 * 3600; // older reports are skipped (a station that's gone quiet)
+
+// GET the METAR API (query: "ids=KSEA,KBFI" or "bbox=..."): the newest report per station, by id.
+export async function fetchMetars(query) {
+  const res = await fetch(`${METAR_API}?format=json&${query}`, { headers: METAR_HEADERS });
+  if (!res.ok) throw new NwsError(res.status);
+  const reports = new Map();
+  for (const m of (await res.json()) || []) {
+    const old = reports.get(m.icaoId);
+    if (!old || m.obsTime > old.obsTime) reports.set(m.icaoId, m);
+  }
+  return reports;
+}
+
+// One report -> current conditions (metric: °C, km/h, mm), or null if it has no temperature or is old.
+export function metarNow(m, { lat, lon, elevation = 0, now = Date.now() }) {
+  if (typeof m?.temp !== "number" || now / 1000 - m.obsTime > METAR_MAX_AGE_S) return null;
+  const knots = (v) => (typeof v === "number" ? v * KNOT_KMH : null);
+  const wind = knots(m.wspd);
+  let cloud = layersCloud(m.clouds);
+  if (cloud == null && /^(CLR|SKC|CAVOK|NSC|NCD)$/.test(m.cover || "")) cloud = 0;
+  return {
+    time: m.obsTime * 1000,
+    temp: m.temp,
+    feels: feelsLike(m.temp, m.dewp, wind),
+    dew: typeof m.dewp === "number" ? m.dewp : null,
+    wind,
+    gust: knots(m.wgst),
+    dir: typeof m.wdir === "number" && wind ? m.wdir : null,
+    cloud,
+    // An airport adds a precipitation group only when it has measured some.
+    precip: typeof m.precip === "number" ? m.precip * 25.4 : 0,
+    code: m.wxString || cloud != null ? metarCode(m.wxString, cloud) : null,
+    isDay: sunAltitude(now, lat, lon) > 0 ? 1 : 0,
+    uv: uvAt(now, lat, lon, elevation, cloud),
+  };
+}
+
+// The first of the preferred stations (ids, nearest first) with a usable report, else the nearest
+// reporting station within about 60 km. Returns metarNow's answer plus { station }, or null.
+export async function nearestMetar(lat, lon, elevation, ids = [], now = Date.now()) {
+  const d = 0.6;
+  const box = [lat - d, lon - d / Math.cos(lat * RAD), lat + d, lon + d / Math.cos(lat * RAD)].map((v) => v.toFixed(2)).join(",");
+  const reports = await fetchMetars(`bbox=${box}`);
+  const at = { lat, lon, elevation, now };
+  for (const id of ids) {
+    const w = metarNow(reports.get(id), at);
+    if (w) return { ...w, station: id };
+  }
+  let best = null;
+  for (const m of reports.values()) {
+    if (typeof m.lat !== "number" || typeof m.lon !== "number") continue;
+    const km = 111.2 * Math.hypot(m.lat - lat, (m.lon - lon) * Math.cos(lat * RAD));
+    if (km > 60 || (best && km >= best.km)) continue;
+    const w = metarNow(m, at);
+    if (w) best = { km, w: { ...w, station: m.icaoId } };
+  }
+  return best?.w ?? null;
 }
