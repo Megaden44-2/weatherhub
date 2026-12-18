@@ -90,10 +90,11 @@ async function scheduled(event, env, ctx) {
     (await emailAlertsTick(env, event.scheduledTime).catch((err) => (console.error("email alerts failed", err), false))) ||
     (await weeklyTick(env, event.scheduledTime).catch((err) => (console.error("weekly email failed", err), false)));
   if (!alerted) ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
-  if (new Date(event.scheduledTime).getUTCMinutes() === 15) {
-    ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
-    ctx.waitUntil(pruneVisits(env, event.scheduledTime).catch((err) => console.error("visit prune failed", err)));
-  }
+  const minute = new Date(event.scheduledTime).getUTCMinutes();
+  // Live map every 15 minutes: airports report just before the hour, plus extra reports when the
+  // weather changes, so a zip's live view (10-minute cache) and the map stay close.
+  if (minute % 15 === 0) ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));
+  if (minute === 15) ctx.waitUntil(pruneVisits(env, event.scheduledTime).catch((err) => console.error("visit prune failed", err)));
 }
 
 async function climate(request, url, env, ctx) {

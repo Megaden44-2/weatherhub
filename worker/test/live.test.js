@@ -4,7 +4,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../index.js";
-import { buildLive, metarCode } from "../nws.js";
+import { buildLive, metarCode, uvAt } from "../nws.js";
 import { parseGhcn, ghcnId } from "../noaa.js";
 import { fakeGrid, fakeOutside, json200 } from "./fakes.js";
 
@@ -59,14 +59,17 @@ test("/api/now answers live weather from the National Weather Service, and cache
   assert.match(body.days.sunrise[1], /T0[78]:\d\d$/, "Seattle sunrise is around 7 to 8 AM");
   assert.equal(body.aqi, null, "no AirNow key, no live AQI");
   assert.equal(body.aqiSource, "no key");
-  assert.ok(calls.every((u) => new URL(u).hostname === "api.weather.gov"));
+  assert.ok(calls.every((u) => ["api.weather.gov", "aviationweather.gov"].includes(new URL(u).hostname)));
   assert.ok(calls.some((u) => u.includes("/points/")));
+  assert.ok(calls.some((u) => u.includes("bbox=")), "current conditions from the nearest airport's report");
+  assert.ok(!calls.some((u) => u.includes("/observations/latest")), "the NWS station only when no airport reports");
+  assert.equal(body.current.precip, 0.5);
 
   await Promise.all(waits);
   const before = calls.length;
   await get("/api/now?zip=98121");
   assert.equal(calls.length, before, "second request comes from the cache");
-  // A new 10-minute slot: the grid point and station come from KV, so only grid + report are fetched.
+  // A new 10-minute slot: the grid point comes from KV, so only grid + airport reports are fetched.
   cached = new Map();
   await get("/api/now?zip=98121");
   assert.equal(calls.length - before, 2);
@@ -184,6 +187,26 @@ test("weather words and codes", () => {
   const recs = parseGhcn('"STATION","DATE","AWND","PRCP","TMAX","TMIN"\n"USW00024233","2026-01-01","2.1","0.0",,"1.5"\n');
   assert.equal(recs.USW00024233["2026-01-01"].AWND, 2.1);
   assert.ok(Number.isNaN(recs.USW00024233["2026-01-01"].TMAX));
+});
+
+test("a live-map city's live view reads the same airport report the map shows", async () => {
+  const map = await (await get("/api/live-map")).json();
+  const cities = JSON.parse(await readFile(new URL("data/live-cities.json", PUBLIC)));
+  const row = cities.find((r) => r[1] === "Chicago");
+  const point = map.points.find((p) => p.zip === row[0]);
+  const now = await (await get(`/api/now?zip=${row[0]}`)).json();
+  for (const k of ["temp", "feels", "dew", "wind", "cloud", "uv"]) assert.equal(now.current[k], point[k], k);
+});
+
+test("live UV follows the sun through the day and is zero at night", () => {
+  const at = (h) => uvAt(Date.UTC(2026, 6, 1, h), 33.45, -112.07, 340, 0); // Phoenix, clear July day
+  const noon = at(19); // about solar noon
+  assert.ok(noon > 9 && noon < 13, `noon ${noon}`);
+  assert.ok(at(15) < noon * 0.3, `8 AM ${at(15)} is far below noon`);
+  assert.ok(at(16) < noon * 0.6 && at(16) > noon * 0.2, `9 AM ${at(16)}`);
+  assert.equal(at(7), 0, "midnight");
+  assert.ok(uvAt(Date.UTC(2026, 6, 1, 19), 33.45, -112.07, 340, 100) < noon / 2, "overcast cuts it");
+  assert.ok(uvAt(Date.UTC(2026, 6, 1, 18), 39.74, -104.99, 1600, 0) > uvAt(Date.UTC(2026, 6, 1, 18), 39.74, -104.99, 0, 0), "higher up, more UV");
 });
 
 test("an old observation is ignored in favor of the forecast grid", () => {

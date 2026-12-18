@@ -63,11 +63,30 @@ export function fakeOutside(url) {
 
 // METAR reports for the ids asked (aviationweather.gov JSON). KJRB (New York's first station)
 // reports no temperature, like the real heliport, so the city falls back to its second.
+// A bbox query (a zip's live view) gets two airports near the box's middle: the nearer one with a
+// light-rain report, the other a little warmer.
 export function fakeMetars(url) {
-  const ids = new URL(url).searchParams.get("ids").split(",");
+  const q = new URL(url).searchParams;
   const now = Math.floor(Date.now() / 1000);
-  return ids.map((id, i) => ({
-    icaoId: id, obsTime: now - 600, temp: id === "KJRB" ? null : (i % 30) - 5, dewp: -8, wspd: 10, wxString: id === "KSEA" ? "-RA BR" : undefined,
+  if (q.get("bbox")) {
+    const [lat0, lon0, lat1, lon1] = q.get("bbox").split(",").map(Number);
+    const lat = (lat0 + lat1) / 2, lon = (lon0 + lon1) / 2;
+    return [
+      { icaoId: "KFAR", lat: lat + 0.3, lon, obsTime: now - 300, temp: 9, dewp: 4, wspd: 3, clouds: [{ cover: "SCT" }] },
+      // Chicago's airports (live-map city), at a farther distance than the box's own nearest.
+      { ...cityReport("KMDW", now), lat: lat + 0.2, lon },
+      { ...cityReport("KORD", now), lat: lat + 0.25, lon },
+      { icaoId: "KNEAR", lat: lat + 0.05, lon, obsTime: now - 1200, temp: 7.2, dewp: 5, wspd: 9 / 1.852, wdir: 200, wxString: "-RA", precip: 0.02, cover: "OVC", clouds: [{ cover: "OVC", base: 1500 }] },
+    ];
+  }
+  return q.get("ids").split(",").map((id) => cityReport(id, now));
+}
+
+// The live map's fake report for an airport: the same for the same id (and minute), whoever asks.
+function cityReport(id, now) {
+  const n = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
+  return {
+    icaoId: id, obsTime: now - 600, temp: id === "KJRB" ? null : (n % 30) - 5, dewp: -8, wspd: 10, wxString: id === "KSEA" ? "-RA BR" : undefined,
     cover: "BKN", clouds: [{ cover: "FEW", base: 2000 }, { cover: "BKN", base: 8000 }],
-  }));
+  };
 }
