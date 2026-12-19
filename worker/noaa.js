@@ -154,10 +154,42 @@ export function synthDaily(lat, info, stations, cloud, cal = CALENDAR) {
   return out;
 }
 
+// Daily peak gusts (GHCN-Daily WSF5, the fastest 5-second wind) come from the single nearest
+// station that records them (scripts/build-gust.py), not a blend: averaging several airports'
+// peaks would flatten exactly the spikes a gust is about. About half the hourly stations have them.
+export const GUST_KM = 150; // no gusts for a zip farther than this from a gust station
+
+// The nearest gust station to a point: { id, km } or null. index: public/data/noaa/gust.json.
+export function nearestGust(index, lat, lon) {
+  if (!index?.ids?.length || lat == null || lon == null) return null;
+  const cos = Math.cos((lat * Math.PI) / 180);
+  let best = null;
+  index.ids.forEach((id, k) => {
+    const km = 111.2 * Math.hypot(index.lat[k] - lat, (index.lon[k] - lon) * cos);
+    if (km <= GUST_KM && (!best || km < best.km)) best = { id, km: Math.round(km * 10) / 10 };
+  });
+  return best;
+}
+
+// A gust file: daily peak gust in km/h (NaN missing), 2016-2025.
+export function parseGust(buffer) {
+  return Float64Array.from(new Int16Array(buffer), (x) => (x === MISSING ? NaN : x / 10));
+}
+
+// Adds daily.wind_gusts_10m_max (km/h, as measured; never below the day's mean wind).
+function withGusts(daily, gust) {
+  daily.wind_gusts_10m_max = daily.time.map((_, i) => {
+    const g = gust ? gust[i] : NaN;
+    if (!(g === g)) return null;
+    return r1(Math.max(g, daily.wind_speed_10m_mean[i] ?? 0));
+  });
+  return daily;
+}
+
 // Loads what a zip needs from the static files (getAsset(path) -> ArrayBuffer or parsed JSON, or
 // null) and returns { elevation, daily, stations } or null when the zip has no data (no station
 // within 150 km, or outside the cloud data: Guam, American Samoa).
-export async function noaaDaily(zip, lat, getJson, getBytes) {
+export async function noaaDaily(zip, lat, getJson, getBytes, lon = null) {
   const shard = await getJson(`/data/noaa/zips/${zip.slice(0, 3)}.json`);
   const info = shard?.[zip];
   if (!info) return null;
@@ -169,10 +201,14 @@ export async function noaaDaily(zip, lat, getJson, getBytes) {
   ]);
   if (!cloudBytes || stationBytes.some((b) => !b)) return null;
   const stations = Object.fromEntries(ids.map((id, k) => [id, parseStation(stationBytes[k])]));
+  // Optional: without them the zip simply has no gusts.
+  const gustStation = nearestGust(await Promise.resolve(getJson("/data/noaa/gust.json")).catch(() => null), lat, lon);
+  const gustBytes = gustStation ? await Promise.resolve(getBytes(`/data/noaa/gust/${gustStation.id}.bin`)).catch(() => null) : null;
   return {
     elevation,
-    daily: synthDaily(lat, info, stations, parseCloud(cloudBytes, slot)),
+    daily: withGusts(synthDaily(lat, info, stations, parseCloud(cloudBytes, slot)), gustBytes ? parseGust(gustBytes) : null),
     stations: near.map(([id, km10]) => [id, km10 / 10]),
+    gustStation: gustBytes ? [gustStation.id, gustStation.km] : null,
   };
 }
 
@@ -192,13 +228,13 @@ export const ghcnId = (isd) => {
   return `${country}W000${wban}`;
 };
 
-// CSV from the data service -> { ghcnId: { date: { TMAX, TMIN, AWND, PRCP } } }
+// CSV from the data service -> { ghcnId: { date: { TMAX, TMIN, AWND, PRCP, WSF5 } } }
 export function parseGhcn(csv) {
   const lines = csv.trim().split("\n");
   const head = lines.shift()?.replace(/"/g, "").split(",") || [];
   const col = (k) => head.indexOf(k);
   const [S, D] = [col("STATION"), col("DATE")];
-  const keys = ["TMAX", "TMIN", "AWND", "PRCP"].map((k) => [k, col(k)]);
+  const keys = ["TMAX", "TMIN", "AWND", "PRCP", "WSF5"].map((k) => [k, col(k)]);
   const out = {};
   for (const line of lines) {
     const f = line.replace(/"/g, "").split(",");
@@ -255,7 +291,7 @@ const DAY0_2025 = 3288; // 2025-01-01 in the 2016-2025 daily files
 // empty. windFilled counts the days that took the typical wind. Returns { elevation, daily,
 // measured, windFilled, dewMeasured, cloudMeasured } or null when the zip has no stations; throws
 // when NOAA's daily service fails.
-export async function recentDaily(zip, lat, year, through, typical, getJson, getBytes, dayIndex) {
+export async function recentDaily(zip, lat, year, through, typical, getJson, getBytes, dayIndex, gustStation = null) {
   const shard = await getJson(`/data/noaa/zips/${zip.slice(0, 3)}.json`);
   const info = shard?.[zip];
   if (!info) return null;
@@ -263,9 +299,11 @@ export async function recentDaily(zip, lat, year, through, typical, getJson, get
   const ids = [...new Set([...near.map(([id]) => id), ...(rainId ? [rainId] : [])])];
   const wanted = ids.filter(ghcnId);
   if (!wanted.length) return null;
+  // The typical year's gust station (cell.gustStation), asked for too if it isn't one of these.
+  const gustId = gustStation?.[0] && ghcnId(gustStation[0]) ? ghcnId(gustStation[0]) : null;
   const q = new URLSearchParams({
-    dataset: "daily-summaries", stations: wanted.map(ghcnId).join(","), startDate: `${year}-01-01`, endDate: through,
-    dataTypes: "TMAX,TMIN,AWND,PRCP", format: "csv", units: "metric",
+    dataset: "daily-summaries", stations: [...new Set([...wanted.map(ghcnId), ...(gustId ? [gustId] : [])])].join(","),
+    startDate: `${year}-01-01`, endDate: through, dataTypes: "TMAX,TMIN,AWND,PRCP,WSF5", format: "csv", units: "metric",
   });
   const nearIds = near.map(([id]) => id);
   const headers = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)" };
@@ -311,6 +349,8 @@ export async function recentDaily(zip, lat, year, through, typical, getJson, get
   const measuredCloud = airportCloud(near, hourly, cal, c25, cloudBytes, slot);
   const cloud = Float64Array.from(idx, (i, t) => (measuredCloud[t] === measuredCloud[t] ? measuredCloud[t] : i >= 0 ? typical.cloud[i] : NaN));
   const daily = synthDaily(lat, info, stations, cloud, cal);
+  const gustRec = gustId ? records[gustId] || {} : null;
+  withGusts(daily, gustRec ? Float64Array.from(cal.time, (date) => (gustRec[date]?.WSF5 ?? NaN) * 3.6) : null);
   let measured = 0;
   let windFilled = 0;
   let dewMeasured = 0;
