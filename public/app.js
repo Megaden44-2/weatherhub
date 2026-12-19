@@ -135,6 +135,9 @@ function nightFeel(c) {
   return "hot and sticky";
 }
 
+// A day counts as gusty when its peak gust reaches 40 mph (worker/climate.js GUSTY_KMH).
+const GUSTY_KMH = 64.4;
+
 // Wind categories, in mph (converted for metric).
 // solid: the y-axis color strip; color: the faint shading across the chart.
 const WIND_BANDS = [
@@ -196,6 +199,7 @@ function monthTicks(h, k, short) {
 
 // A 365-day chart.
 // opts: values, min, max, height (CSS px), kind ("bars" | "line"), color(v,i), label,
+//       spread {lo, hi, mid?}: a light band (and dashed mid line) drawn behind the values,
 //       bands [{from, to, color?, label?}] in the chart's units: shaded and/or labeled y-axis categories.
 // The SVG is 730 units wide (2 per day) and scales to the card, so text and height are sized by k.
 // onHover(i) runs for the day under the pointer, and for today when the pointer leaves.
@@ -233,6 +237,14 @@ function dailyChart(el, opts, onHover) {
       `<polyline points="${pts.join(" ")}" fill="none" style="stroke:${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`
     ).join("");
   };
+  if (opts.spread) {
+    // A lighter band and dashed line under the main series (wind: the usual range of peak gusts).
+    const ok = (i) => opts.spread.lo[i] != null && opts.spread.hi[i] != null;
+    const top = opts.spread.hi.map((v, i) => (ok(i) ? `${i * 2 + 1},${y(v).toFixed(1)}` : null)).filter(Boolean);
+    const bottom = opts.spread.lo.map((v, i) => (ok(i) ? `${i * 2 + 1},${y(v).toFixed(1)}` : null)).filter(Boolean).reverse();
+    if (top.length) body += `<polygon points="${top.join(" ")} ${bottom.join(" ")}" fill="currentColor" fill-opacity="0.1"/>`;
+    if (opts.spread.mid) body += line(opts.spread.mid, "rgb(var(--fg) / 0.75)", 2).replaceAll("<polyline ", `<polyline stroke-dasharray="6 4" `);
+  }
   if (opts.range) {
     const top = opts.range.hi.map((v, i) => `${i * 2 + 1},${y(v).toFixed(1)}`);
     const bottom = opts.range.lo.map((v, i) => `${i * 2 + 1},${y(v).toFixed(1)}`).reverse();
@@ -465,23 +477,48 @@ function render() {
       yearText("dew", i, (v) => `${fmt.temp(v)}${fmt.deg()}`);
   });
 
-  // Wind, with category bands
+  // Wind, with category bands: the average wind, and behind it the day's peak gusts (typical
+  // peak, and the usual range: 10th to 90th percentile of actual days) where a gust station is near.
   const windy = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.wind - a.wind)[0];
-  $("windBig").innerHTML = `${fmt.wind(c.year.wind)} <small>${fmt.windUnit()} average</small>`;
-  $("windSummary").textContent = `Windiest in ${MONTHS[windy.i]}`;
+  const hasGust = c.year.gust != null && days.gust?.some((v) => v != null);
+  const gustiest = hasGust ? months.reduce((a, m, k) => ((m.gust ?? 0) > (months[a].gust ?? 0) ? k : a), 0) : null;
+  $("windBig").innerHTML = `${fmt.wind(c.year.wind)} <small>${fmt.windUnit()} average${hasGust ? `, gusts to ${fmt.wind(c.year.gust)}` : ""}</small>`;
+  $("windSummary").textContent = !hasGust ? `Windiest in ${MONTHS[windy.i]}`
+    : (gustiest === windy.i ? `Windiest and gustiest in ${MONTHS[windy.i]}` : `Windiest in ${MONTHS[windy.i]}, gustiest in ${MONTHS[gustiest]}`) +
+      (c.year.gustyDays != null ? ` · ${c.year.gustyDays} day${c.year.gustyDays === 1 ? "" : "s"} a year with gusts of ${fmt.wind(GUSTY_KMH)}+ ${fmt.windUnit()}` : "");
   const toWind = (mph) => (units === "us" ? mph : mph * 1.609344);
-  const windShown = days.wind.map((kmh) => (units === "us" ? kmhToMph(kmh) : kmh));
-  const yearWind = thisYear("wind", (kmh) => (units === "us" ? kmhToMph(kmh) : kmh));
-  const windTop = Math.max(toWind(13), ...windShown.map((v) => v * 1.15), ...(yearWind || []).filter((v) => v != null).map((v) => v * 1.05));
+  const wShown = (kmh) => (kmh == null ? null : units === "us" ? kmhToMph(kmh) : kmh);
+  const windShown = days.wind.map(wShown);
+  const yearWind = thisYear("wind", wShown);
+  const yearGust = hasGust ? thisYear("gust", wShown) : null;
+  const gustLo = hasGust ? days.gustLo.map(wShown) : null;
+  const gustHi = hasGust ? days.gustHi.map(wShown) : null;
+  const gustMid = hasGust ? days.gust.map(wShown) : null;
+  const windTop = Math.max(toWind(13), ...windShown.map((v) => v * 1.15), ...(yearWind || []).filter((v) => v != null).map((v) => v * 1.05),
+    ...(gustHi || []).filter((v) => v != null).map((v) => v * 1.05), ...(yearGust || []).filter((v) => v != null));
+  $("windKey").innerHTML = hasGust
+    ? `<span class="key"><i></i>Average wind</span><span class="key"><i class="dashed"></i>Typical peak gust</span><span class="key"><i class="band"></i>Usual gust range</span>` +
+      (yearWind || yearGust ? `<span class="key"><i class="this-year"></i>${THIS_YEAR}${yearGust ? ": average, and each day's peak gust" : ""}</span>` : "")
+    : "";
   dailyChart($("windChart"), {
-    label: "Average wind speed for each day of the year",
-    values: windShown, min: 0, max: windTop, height: 150, kind: "line",
-    bands: WIND_BANDS.map((b) => ({ ...b, from: toWind(b.from), to: toWind(b.to) })),
-    overlay: yearLines(yearWind),
+    label: hasGust ? "Average wind speed and peak wind gusts for each day of the year" : "Average wind speed for each day of the year",
+    values: windShown, min: 0, max: windTop, height: hasGust ? 200 : 150, kind: "line",
+    // The categories are for the average wind; with gusts shown, the top one keeps its axis strip
+    // and label but no fill, so the gust band reads on its own.
+    bands: WIND_BANDS.map((b, k) => {
+      const top = k === WIND_BANDS.length - 1;
+      return { ...b, from: toWind(b.from), to: top ? Math.max(toWind(b.to), windTop) : toWind(b.to), color: top && hasGust ? null : b.color };
+    }),
+    spread: hasGust ? { lo: gustLo, hi: gustHi, mid: gustMid } : null,
+    overlay: [...yearLines(yearWind), ...(yearGust ? [{ values: yearGust, color: YEAR_COLOR, width: 1.25 }] : [])],
   }, (i) => {
+    const gust = hasGust && days.gustLo[i] != null
+      ? ` · peak gusts usually ${fmt.wind(days.gustLo[i])} to ${fmt.wind(days.gustHi[i])} ${fmt.windUnit()}`
+      : "";
+    const yg = compare && recent?.days?.gust?.[i] != null ? `, gusts to ${fmt.wind(recent.days.gust[i])}` : "";
     $("windReadout").textContent =
-      `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${fmt.wind(days.wind[i])} ${fmt.windUnit()}, ${windFeel(days.wind[i])}` +
-      yearText("wind", i, (v) => `${fmt.wind(v)} ${fmt.windUnit()}`);
+      `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${fmt.wind(days.wind[i])} ${fmt.windUnit()}, ${windFeel(days.wind[i])}${gust}` +
+      yearText("wind", i, (v) => `${fmt.wind(v)} ${fmt.windUnit()}${yg}`);
   });
 
   // Clouds, with category bands
@@ -621,9 +658,11 @@ function renderMinis(days, months, best) {
   });
 
   const windy = months.reduce((a, m, k) => (m.wind > months[a].wind ? k : a), 0);
+  const gusts = c.year.gust != null && days.gust?.every((v) => v != null);
   setMini("windCard", {
     title: "Wind", value: `${fmt.wind(c.year.wind)} <small>${fmt.windUnit()} average</small>`,
-    sub: `Windiest in ${MONTHS[windy]}`, chart: spark({ values: days.wind, min: 0 }),
+    sub: gusts ? `Gusts to ${fmt.wind(c.year.gust)} ${fmt.windUnit()}${c.year.gustyDays != null ? ` · ${c.year.gustyDays} gusty day${c.year.gustyDays === 1 ? "" : "s"} a year` : ""}` : `Windiest in ${MONTHS[windy]}`,
+    chart: gusts ? spark({ values: days.gust, lo: days.wind, min: 0 }) : spark({ values: days.wind, min: 0 }),
   });
 
   const clear = months.reduce((a, m, k) => (m.cloud < months[a].cloud ? k : a), 0);
