@@ -112,6 +112,8 @@ function profile(entry, cell) {
     snow: (cell.year.snow || 0) / 2.54, // inches
     cloud: Math.round(mean(all, "cloud")),
     wind: cell.year.wind,
+    gust: cell.year.gust ?? null, // km/h; null before gusts were stored (2.4) or with no gust station near
+    gustyDays: cell.year.gustyDays ?? null,
     years: cell.years,
   };
 }
@@ -298,6 +300,12 @@ function headToHead(a, b) {
   row("Snow a year", `${Math.round(a.snow)}″`, `${Math.round(b.snow)}″`, more(a.snow, b.snow, "″", "more"));
   row("Cloud cover", `${a.cloud}%`, `${b.cloud}%`, more(b.cloud, a.cloud, " points", "less cloudy"));
   row("Average wind", `${mph(a.wind)} mph`, `${mph(b.wind)} mph`, more(mph(a.wind), mph(b.wind), " mph", "windier"));
+  if (a.gust != null && b.gust != null) {
+    row("Typical peak gust", `${mph(a.gust)} mph`, `${mph(b.gust)} mph`, more(mph(a.gust), mph(b.gust), " mph", "gustier"));
+  }
+  if (a.gustyDays != null && b.gustyDays != null) {
+    row("Days with 40+ mph gusts", a.gustyDays, b.gustyDays, more(a.gustyDays, b.gustyDays, "", "more"));
+  }
   row("Nicest time", esc(cap(stretchText(a.best))), esc(cap(stretchText(b.best))), "");
   return rows.join("\n");
 }

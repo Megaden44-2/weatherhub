@@ -76,6 +76,12 @@
    "step": 0.4,
    "sqrt": false,
    "units": ""
+  },
+  "gust": {
+   "min": 0.0,
+   "step": 0.3,
+   "sqrt": false,
+   "units": "km/h"
   }
  },
  "regions": {
