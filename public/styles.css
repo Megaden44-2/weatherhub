@@ -351,6 +351,7 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
 .key { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; white-space: nowrap; }
 .key i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; background: var(--text); }
 .key i.this-year { background: var(--this-year); }
+.key i.dashed { background: repeating-linear-gradient(90deg, var(--text) 0 5px, transparent 5px 8px); }
 .key i.band { height: 10px; background: rgb(var(--fg) / calc(0.25 * var(--tint))); }
 
 /* nice and poor day counts */
