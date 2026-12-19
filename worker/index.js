@@ -128,7 +128,7 @@ export async function getCell(env, ctx, { zip, lat, lon }, { withFactors = false
   const stored = env.CLIMATE ? await env.CLIMATE.get(kvKey, "json") : null;
   if (stored && (!withFactors || "precipFactors" in stored)) return { cell: stored, key, lastYear, fresh: false };
 
-  const built = await noaaDaily(zip, lat, (path) => asset(env, path), (path) => assetBytes(env, path));
+  const built = await noaaDaily(zip, lat, (path) => asset(env, path), (path) => assetBytes(env, path), lon);
   if (!built) return { error: json({ error: `There's no weather station near zip code ${zip} yet. Try a nearby zip.` }, 404) };
   const [normals, wetTargets] = (await lookupPrecip(zip, env)) || [];
   const factors = precipFactors(built.daily, normals);
@@ -140,6 +140,7 @@ export async function getCell(env, ctx, { zip, lat, lon }, { withFactors = false
     years: [NOAA_FIRST, NOAA_LAST],
     source: "noaa",
     stations: built.stations,
+    gustStation: built.gustStation,
     precipFactors: factors,
     snowFactors: snow,
     wetMm,
@@ -158,7 +159,7 @@ async function recent(request, url, env, ctx) {
   const zip = (url.searchParams.get("zip") || "").trim();
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
   const today = new Date().toISOString().slice(0, 10);
-  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa6`);
+  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa7`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
 
@@ -176,7 +177,7 @@ async function recent(request, url, env, ctx) {
     const cell = got.cell;
     let built;
     try {
-      built = await recentDaily(zip, lat, year, yesterday, cell.days, (path) => asset(env, path), (path) => assetBytes(env, path), dayIndex);
+      built = await recentDaily(zip, lat, year, yesterday, cell.days, (path) => asset(env, path), (path) => assetBytes(env, path), dayIndex, cell.gustStation);
     } catch (err) {
       console.error("recent", err);
       return json({ error: "NOAA's daily records didn't respond. Please try again in a few minutes." }, 503);

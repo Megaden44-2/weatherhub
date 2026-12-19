@@ -29,6 +29,10 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
      at Cloudflare's edge for 30 days.
   6. Also counts actual days in each score band (great and poor days a year), totals snowfall, and
      estimates the daily peak UV index from sun angle and cloud cover (the history has no UV).
+     Daily peak wind gusts (the fastest 5-second wind, GHCN-Daily WSF5) come from the nearest of
+     ~945 airports that record them, within 150 km (`public/data/noaa/gust/`, built by
+     `scripts/build-gust.py`): the typical peak, its usual range (10th to 90th percentile of the
+     days within 15 days of the date) and gusty days (peak 40 mph or more). Not part of the score.
   6. Adds air quality and pollen when answering (`worker/air.js`), so they aren't part of the
      stored cell: EPA's typical daily AQI by month, blended from the 3 nearest
      monitoring stations within 250 km (weighted by 1 / distance squared, `public/data/air.json`), and pollen estimated from the cell's average

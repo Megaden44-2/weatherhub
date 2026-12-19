@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { ghcnId, recentDaily } from "../noaa.js";
-import { dayIndex } from "../climate.js";
+import { ghcnId, recentDaily, noaaDaily, nearestGust } from "../noaa.js";
+import { dayIndex, buildClimate, buildRecent } from "../climate.js";
 
 const PUBLIC = new URL("../../public/", import.meta.url);
 const getJson = async (p) => JSON.parse(await readFile(new URL(p.slice(1), PUBLIC)));
@@ -92,4 +92,50 @@ test("this year's dew point, cloud and missing wind come from the airports' hour
   assert.ok(cloud.length === 1 && cloud[0] > 50 && cloud[0] <= 100, `75% cloud at O'Hare and Midway, shifted onto ERA5's scale: ${cloud}`);
   const wind = [...new Set(got.daily.wind_speed_10m_mean)];
   assert.ok(wind.length === 1 && Math.abs(wind[0] - 20 * 0.86) < 0.2, `wind ${wind}`);
+});
+
+test("daily peak gusts: Chicago's come from the nearest gust station and sit well above the mean wind", async () => {
+  const [lat, lon] = (await getJson("/data/zips/606.json"))["60601"];
+  const built = await noaaDaily("60601", lat, getJson, getBytes, lon);
+  assert.ok(built.gustStation, "has a gust station");
+  assert.ok(built.gustStation[1] < 30, `gust station ${built.gustStation[1]} km away`);
+  const g = built.daily.wind_gusts_10m_max;
+  assert.equal(g.length, built.daily.time.length);
+  assert.ok(g.filter((v) => v != null).length > 0.9 * g.length, "gusts on most days");
+  assert.ok(g.every((v, i) => v == null || v >= (built.daily.wind_speed_10m_mean[i] ?? 0)), "a gust is never below the mean wind");
+  const c = buildClimate(built.daily, lat, built.elevation);
+  assert.ok(c.year.gust > 2.5 * c.year.wind, `gust ${c.year.gust} vs wind ${c.year.wind}`);
+  assert.ok(c.year.gustyDays > 10 && c.year.gustyDays < 80, `${c.year.gustyDays} gusty days`);
+  assert.ok(c.months[3].gustyDays > c.months[7].gustyDays, "April gustier than August");
+  for (const i of [0, 104, 200]) assert.ok(c.days.gustLo[i] < c.days.gust[i] && c.days.gust[i] < c.days.gustHi[i], `range at day ${i}`);
+  // Without a gust station within reach, no gusts (and nothing breaks).
+  assert.equal(nearestGust(await getJson("/data/noaa/gust.json"), 13.48, 144.8), null);
+  const none = await noaaDaily("60601", lat, getJson, getBytes); // no longitude: gusts skipped
+  assert.equal(none.gustStation, null);
+  const c2 = buildClimate(none.daily, lat, none.elevation);
+  assert.equal(c2.year.gust, null);
+  assert.equal(c2.year.gustyDays, null);
+});
+
+test("this year's gusts come from the gust station's daily records, day by day", async () => {
+  const [lat, lon] = (await getJson("/data/zips/606.json"))["60601"];
+  const built = await noaaDaily("60601", lat, getJson, getBytes, lon);
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    assert.match(u.searchParams.get("dataTypes"), /WSF5/);
+    const rows = ['"STATION","DATE","TMAX","TMIN","AWND","PRCP","WSF5"'];
+    for (const id of u.searchParams.get("stations").split(",")) {
+      asked.push(id);
+      for (let d = 1; d <= 20; d++) rows.push(`"${id}","2026-01-${String(d).padStart(2, "0")}","10","2","3","0","${d === 10 ? 25 : 10}"`);
+    }
+    return new Response(rows.join("\n"));
+  };
+  const r = await recentDaily("60601", lat, 2026, "2026-01-20", typical, getJson, getBytes, dayIndex, built.gustStation);
+  assert.ok(asked.includes(ghcnId(built.gustStation[0])), "asks for the gust station");
+  const g = r.daily.wind_gusts_10m_max;
+  assert.equal(g[9], 90); // 25 m/s
+  assert.equal(g[0], 36);
+  const recent = buildRecent(r.daily, lat, 180);
+  assert.equal(recent.days.gust[9], 90, "not smoothed");
 });

@@ -10,11 +10,13 @@ export { SCORE_VERSION, bestStretch };
 // 3: rain, rainy days and snow matched to NOAA normals (precipFactors, wetCutoffs, snowFactors),
 //    temperatures shifted to the zip's elevation (adjustForElevation).
 // 4: built from NOAA station data instead of ERA5 via Open-Meteo (worker/noaa.js).
-export const DATA_VERSION = 4;
+// 5: daily peak wind gusts (days.gust, gustLo, gustHi; months.gust, gustyDays; year.gust, gustyDays).
+export const DATA_VERSION = 5;
 // Stored results the leaderboard and city pages may show. Older rows are rebuilt by the cron
 // (worker/board.js seedNext), one per run, and hidden until then.
-// 1.4 (before the overnight low counted) stays visible until the cron has rebuilt each place.
-export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "1.4"];
+// 1.4 (before the overnight low counted) and 2.4 (before gusts; same score) stay visible until the
+// cron has rebuilt each place.
+export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "2.4", "1.4"];
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
@@ -68,6 +70,7 @@ export const DAILY_VARS = [
   "cloud_cover_mean",
   "snowfall_sum",
   "shortwave_radiation_sum",
+  "wind_gusts_10m_max",
 ];
 
 const SNOW_DAY_CM = 1; // 1 cm (0.4 in) of new snow or more counts as a snow day
@@ -235,10 +238,11 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
     dew: "dew_point_2m_mean",
     rh: "relative_humidity_2m_mean",
     cloud: "cloud_cover_mean",
+    gust: "wind_gusts_10m_max",
   };
   const sums = {};
   const counts = {};
-  for (const key of [...Object.keys(fields), "wet", "snow", "snowfall", "uv"]) {
+  for (const key of [...Object.keys(fields), "wet", "snow", "snowfall", "uv", "gusty"]) {
     sums[key] = new Array(365).fill(0);
     counts[key] = new Array(365).fill(0);
   }
@@ -248,6 +252,7 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
     counts[key][i]++;
   };
 
+  const gustsByDay = Array.from({ length: 365 }, () => []);
   daily.time.forEach((date, t) => {
     const i = dayIndex(date);
     if (i < 0) return;
@@ -260,6 +265,11 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
       add("snow", i, sn >= SNOW_DAY_CM ? 100 : 0);
     }
     add("uv", i, uvEstimate(i, lat, elevation, daily.shortwave_radiation_sum?.[t]));
+    const g = daily.wind_gusts_10m_max?.[t];
+    if (g != null && !Number.isNaN(g)) {
+      add("gusty", i, g >= GUSTY_KMH ? 100 : 0);
+      gustsByDay[i].push(g);
+    }
   });
 
   const avg = (key) => sums[key].map((s, i) => (counts[key][i] ? s / counts[key][i] : null));
@@ -269,6 +279,12 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
     raw[key] = avg(key);
     days[key] = smooth(raw[key]);
   }
+
+  // The usual range of a day's peak gust: 10th to 90th percentile of the actual days within 15
+  // days of the date, over all the years (so most days' peaks fall inside it).
+  const [gustLo, gustHi] = gustRange(gustsByDay);
+  days.gustLo = gustLo;
+  days.gustHi = gustHi;
 
   days.score = days.hi.map((_, i) =>
     niceScore({
@@ -301,12 +317,14 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
       snow: round((mean(raw.snowfall) || 0) * len, 1), // average monthly snowfall, cm
       snowDays: round(((mean(raw.snow) || 0) / 100) * len, 1),
       uv: round(mean(raw.uv) || 0, 1),
+      gust: round(mean(raw.gust), 1),
+      gustyDays: raw.gusty.some((v) => v != null) ? round(((mean(raw.gusty) || 0) / 100) * len, 1) : null,
     };
   });
 
   const out = {};
   for (const [key, arr] of Object.entries(days)) {
-    const digits = ["score", "wet", "cloud", "rh", "snow"].includes(key) ? 0 : key === "snowfall" ? 2 : 1;
+    const digits = ["score", "wet", "cloud", "rh", "snow", "gusty"].includes(key) ? 0 : key === "snowfall" ? 2 : 1;
     out[key] = arr.map((v) => round(v, digits));
   }
 
@@ -319,9 +337,33 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
       wind: round(days.wind.reduce((a, b) => a + b, 0) / 365, 1),
       snow: round(months.reduce((a, m) => a + m.snow, 0), 1),
       snowDays: Math.round(months.reduce((a, m) => a + m.snowDays, 0)),
+      gust: days.gust.every((v) => v == null) ? null : round(days.gust.reduce((a, b) => a + (b ?? 0), 0) / days.gust.filter((v) => v != null).length, 1),
+      gustyDays: months.some((m) => m.gustyDays != null) ? Math.round(months.reduce((a, m) => a + (m.gustyDays || 0), 0)) : null,
     },
     best: bestStretch(out.score),
   };
+}
+
+// A day counts as gusty when its peak gust reaches 40 mph, the usual threshold of a wind advisory's
+// gusts (45 mph) less a little, and where loose things start to blow around.
+export const GUSTY_KMH = 64.4; // 40 mph
+const GUST_WINDOW = 15;
+
+// 10th and 90th percentile of the daily peaks within GUST_WINDOW days of each date, then smoothed
+// like the other lines. Nulls without gust data.
+function gustRange(byDay) {
+  const lo = new Array(365).fill(null);
+  const hi = new Array(365).fill(null);
+  for (let i = 0; i < 365; i++) {
+    const vals = [];
+    for (let k = -GUST_WINDOW; k <= GUST_WINDOW; k++) vals.push(...byDay[(i + k + 365) % 365]);
+    if (vals.length < 20) continue;
+    vals.sort((a, b) => a - b);
+    const q = (p) => vals[Math.min(vals.length - 1, Math.floor(p * vals.length))];
+    lo[i] = q(0.1);
+    hi[i] = q(0.9);
+  }
+  return [smooth(lo, 15), smooth(hi, 15)];
 }
 
 // One actual day's score, from its feels-like high and overnight low and the rest. A wet day (1 mm or more) counts as 100% chance of rain, a dry day as 0%.
@@ -374,6 +416,7 @@ export function buildRecent(daily, lat = 40, elevation = 0) {
     dew: "dew_point_2m_mean",
     cloud: "cloud_cover_mean",
     feels: "apparent_temperature_max",
+    gust: "wind_gusts_10m_max",
   };
   const raw = { score: new Array(365).fill(null), uv: new Array(365).fill(null), wet: new Array(365).fill(null) };
   for (const key of Object.keys(fields)) raw[key] = new Array(365).fill(null);
@@ -405,8 +448,11 @@ export function buildRecent(daily, lat = 40, elevation = 0) {
   const days = {};
   for (const [key, arr] of Object.entries(raw)) {
     const digits = key === "score" || key === "cloud" || key === "wet" ? 0 : 1; // uv keeps 1 decimal
-    days[key] = centered(arr.slice(0, last + 1), 7).map((v) => round(v, digits));
+    // Gusts stay day by day: the point of them is the spikes a 7-day average would flatten.
+    const shown = key === "gust" ? arr.slice(0, last + 1) : centered(arr.slice(0, last + 1), 7);
+    days[key] = shown.map((v) => round(v, digits));
   }
+  if (days.gust?.every((v) => v == null)) delete days.gust;
   return {
     through,
     days,
