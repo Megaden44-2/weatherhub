@@ -1428,6 +1428,8 @@ function renderVersus() {
     ["Snow a year", A.year.snow ?? null, B.year.snow ?? null, (v) => fmt.snow(v, 0), 0],
     ["Muggy weeks a year", muggy(A), muggy(B), (v) => v, -1],
     ["Average wind", A.year.wind, B.year.wind, (v) => `${fmt.wind(v)} ${fmt.windUnit()}`, -1],
+    ["Typical peak gust", A.year.gust ?? null, B.year.gust ?? null, (v) => `${fmt.wind(v)} ${fmt.windUnit()}`, -1],
+    [`Days with ${fmt.wind(GUSTY_KMH)}+ ${fmt.windUnit()} gusts`, A.year.gustyDays ?? null, B.year.gustyDays ?? null, (v) => v, -1],
     ["Sunniest month", sunniest(A), sunniest(B), (v) => v, 0],
     ["Peak UV (estimated)", A.days.uv ? Math.max(...A.days.uv) : null, B.days.uv ? Math.max(...B.days.uv) : null, (v) => Math.round(v), 0],
   ];

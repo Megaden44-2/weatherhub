@@ -37,6 +37,9 @@ N_DAYS = (datetime.date(LAST, 12, 31) - START).days + 1
 MISSING = -32768
 MIN_COVER = 0.75
 VI_WBAN = {"11624", "11640"}
+# Mountain-top observatories: their gusts (Mount Washington averages a 68 mph daily peak) say
+# nothing about the towns below, which would otherwise take them as their nearest gust station.
+EXCLUDE = {"72613014755"}  # Mt. Washington Observatory, NH
 
 
 def ghcn_id(isd):
@@ -86,7 +89,7 @@ def main():
     kept = []
     for gid, g in df.groupby("ID"):
         isd = by_ghcn[gid]
-        if len(g) < MIN_COVER * N_DAYS or isd not in coords:
+        if len(g) < MIN_COVER * N_DAYS or isd not in coords or isd in EXCLUDE:
             continue
         arr = np.full(N_DAYS, MISSING, np.int16)
         # tenths of m/s -> km/h x10

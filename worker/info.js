@@ -38,6 +38,8 @@ export const INFO_PAGES = {
 <section class="card prose">
   <h2 class="label">Temperature, humidity and wind</h2>
   <p>Averages of 10 years (2016 to 2025) of daily records from the nearest <a href="https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database">NOAA</a> airport weather stations, with temperatures adjusted to each zip code's own NOAA normals, then smoothed over 31 days so one odd week doesn't show up as a bump.</p>
+  <h2 class="label">Wind gusts</h2>
+  <p>Each day's peak gust is the fastest 5-second wind NOAA recorded that day (GHCN-Daily) at the nearest of about 940 airports that measure it, within 95 miles, 2016 to 2025. The chart shows the typical peak and its usual range (the middle 80% of days), and gusty days are days with a peak of 40 mph or more. Gusts are shown as measured and don't count toward the nice weather score. The map's gust layer blends the 4 nearest of those airports.</p>
   <h2 class="label">Rain and snow</h2>
   <p>Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals for each zip code.</p>
   <h2 class="label">Cloud cover</h2>

@@ -24,7 +24,7 @@ const VIEWS = {
   pr: [[-67.3, 17.9], [-65.2, 18.55]],
 };
 // Bump when the files in /data/map/ change, so browsers don't keep the old ones for hours.
-const DATA_V = 3;
+const DATA_V = 4;
 const PIN_MAX_KM = 60; // farther than this from any zip (open sea, wilderness): no zip page to offer
 
 let units = localStorage.getItem("units") === "metric" ? "metric" : "us";
@@ -114,6 +114,13 @@ const LAYERS = [
     toUS: (k) => k / 1.609344,
     text: (k) => `${Math.round(us() ? k / 1.609344 : k)} ${us() ? "mph" : "km/h"} · ${pick(WIND_BANDS, k / 1.609344)}`,
     unit: () => (us() ? " mph" : " km/h"), fromUS: (m) => m * 1.609344, note: "Average wind speed",
+  },
+  {
+    id: "gust", label: "Gusts", grid: "gust", year: "mean",
+    stops: [[16, "#7fe3a5"], [21, "#c6ec74"], [26, "#ffcf6e"], [31, "#ff6b6b"], [36, "#b8336a"]],
+    toUS: (k) => k / 1.609344,
+    text: (k) => `Gusts to ${Math.round(us() ? k / 1.609344 : k)} ${us() ? "mph" : "km/h"} on a typical day`,
+    unit: () => (us() ? " mph" : " km/h"), fromUS: (m) => m * 1.609344, note: "Typical daily peak gust (NOAA airports, 2016-2025)",
   },
   {
     id: "cloud", label: "Clouds", grid: "cloud", year: "mean",
@@ -669,7 +676,7 @@ function shortValue(l, v, year) {
   if (l.id === "precip") return us() ? `${inches(v / 25.4)}″` : `${Math.round(v)}mm`;
   if (l.id === "snow") return v < 0.25 ? "0" : us() ? `${inches(v / 2.54)}″` : `${Math.round(v)}cm`;
   if (l.id === "wet") return `${Math.round(v)}d`;
-  if (l.id === "wind") return `${Math.round(us() ? v / 1.609344 : v)}${us() ? "mph" : "km/h"}`;
+  if (l.id === "wind" || l.id === "gust") return `${Math.round(us() ? v / 1.609344 : v)}${us() ? "mph" : "km/h"}`;
   if (l.id === "cloud") return `${Math.round(v)}%`;
   if (l.id === "uv") return v.toFixed(v < 10 ? 1 : 0);
   return String(Math.round(v));

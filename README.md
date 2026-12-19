@@ -33,6 +33,8 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
      ~945 airports that record them, within 150 km (`public/data/noaa/gust/`, built by
      `scripts/build-gust.py`): the typical peak, its usual range (10th to 90th percentile of the
      days within 15 days of the date) and gusty days (peak 40 mph or more). Not part of the score.
+     The map's gust layer (`public/data/map/<region>/gust.png`) is built from the same files by
+     `scripts/build-gust-map.py` (4 nearest stations blended); run it after `build-gust.py`.
   6. Adds air quality and pollen when answering (`worker/air.js`), so they aren't part of the
      stored cell: EPA's typical daily AQI by month, blended from the 3 nearest
      monitoring stations within 250 km (weighted by 1 / distance squared, `public/data/air.json`), and pollen estimated from the cell's average
