@@ -1,9 +1,9 @@
-import "./shell.js?v=4";
-import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=2"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=6";
+import "./shell.js?v=5";
+import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=3"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import { band, yearBand, yearPercentile, SCORE_VERSION, cToF, kmhToMph } from "./score.js?v=7";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive } from "./live.js?v=1";
+import { renderLive } from "./live.js?v=2";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
 import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=2";
@@ -30,60 +30,8 @@ let recent = null; // this year so far, from /api/recent
 let compare = localStorage.getItem("compare") === "on";
 const THIS_YEAR = new Date().getFullYear();
 
-// ---------- personalized score ----------
-const PREFS_KEY = "prefs";
-function loadPrefs() {
-  try {
-    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
-    return p && typeof p === "object" ? p : null;
-  } catch {
-    return null;
-  }
-}
-let prefs = loadPrefs();
-let scorer = makeScorer(prefs);
-let personal = !isDefaultPrefs(prefs);
 const onProfileChange = []; // the accounts code listens here to save changes to the account
-
-function setPrefs(next, { save = true } = {}) {
-  prefs = next && !isDefaultPrefs(next) ? next : null;
-  if (prefs) localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-  else localStorage.removeItem(PREFS_KEY);
-  scorer = makeScorer(prefs);
-  personal = Boolean(prefs);
-  viewCache = new WeakMap();
-  render();
-  renderSaved();
-  if (save) onProfileChange.forEach((f) => f());
-  if ($("prefsDlg").open) $("prefsNote").textContent = personal ? `Saved ${account ? "to your account" : "in this browser"}.` : "These are the standard settings.";
-}
-
-// The scored view of a climate: the API's standard scores, or recomputed with your preferences.
-let viewCache = new WeakMap();
-const dayInputs = (d, i) => ({
-  feelsF: cToF(d.feels[i]),
-  lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]),
-  dewF: cToF(d.dew[i]),
-  wetPct: d.wet[i],
-  cloudPct: d.cloud[i],
-  windMph: kmhToMph(d.wind[i]),
-  aqi: d.aqi?.[i] ?? null,
-  pollen: d.pollen?.[i] ?? null,
-});
-function scoredView(c) {
-  if (!personal) return c;
-  let v = viewCache.get(c);
-  if (v) return v;
-  const score = c.days.score.map((_, i) => scorer.score(dayInputs(c.days, i)));
-  const months = c.months.map((m, k) => {
-    const from = MONTH_START[k];
-    const slice = score.slice(from, from + MONTH_DAYS[k]);
-    return { ...m, score: Math.round(slice.reduce((a, b) => a + b, 0) / slice.length) };
-  });
-  v = { ...c, days: { ...c.days, score }, months, best: bestStretch(score) };
-  viewCache.set(c, v);
-  return v;
-}
+localStorage.removeItem("prefs"); // score settings from before everyone shared one score
 
 // Today's position on the 365-day calendar the API uses (Feb 29 counts as Feb 28).
 const now = new Date();
@@ -115,22 +63,22 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-const average = (arr) => Math.round(arr.reduce((a, b) => a + b, 0) / arr.length);
+const exactAverage = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
+const average = (arr) => Math.round(exactAverage(arr));
 
 function dewFeel(c) {
   const f = fmt.tempF(c);
   return f < 55 ? "dry" : f < 60 ? "comfortable" : f < 65 ? "humid" : f < 70 ? "muggy" : "oppressive";
 }
 
-// How an overnight low feels, against your ideal low range (standard 55 to 68°F).
+// How an overnight low feels. Lows of 50 to 68°F cost no points (public/score.js).
 function nightFeel(c) {
   const f = fmt.tempF(c);
-  const { nightLoF, nightHiF } = normalizePrefs(prefs);
   if (f < 32) return "freezing";
-  if (f < nightLoF - 10) return "cold";
-  if (f < nightLoF) return "chilly";
-  if (f <= nightHiF) return "comfortable";
-  if (f <= nightHiF + 6) return "warm";
+  if (f < 42) return "cold";
+  if (f < 50) return "chilly";
+  if (f <= 68) return "comfortable";
+  if (f <= 74) return "warm";
   return "hot and sticky";
 }
 
@@ -336,18 +284,8 @@ const yearText = (key, i, show) => {
   return v == null ? "" : ` · ${THIS_YEAR}: ${show(v)}`;
 };
 
-// This year's daily scores: the API's, or recomputed from this year's 7-day averages with your preferences.
-function yearScores() {
-  const r = compare && recent?.days?.score?.length ? recent.days : null;
-  if (!r) return null;
-  if (!personal || !r.feels) return r.score;
-  // This year has no air, pollen, dew point or cloud readings (and some places no wind), so those
-  // use the normal values for the date, as the server does for the standard score.
-  const normal = climate.days;
-  const pick = (key) => (r[key]?.length ? r[key] : normal[key]);
-  const year = { feels: r.feels, wet: r.wet, dew: pick("dew"), cloud: pick("cloud"), wind: pick("wind"), aqi: normal.aqi, pollen: normal.pollen };
-  return r.score.map((s, i) => (s == null || r.feels[i] == null ? null : scorer.score(dayInputs(year, i))));
-}
+// This year's daily scores (7-day averages).
+const yearScores = () => (compare && recent?.days?.score?.length ? recent.days.score : null);
 
 // Normal count of days in each band from Jan 1 through day index `last`.
 function normalToDate(counts, last) {
@@ -367,7 +305,7 @@ const bestText = (best) => (best.start === best.end
 function render() {
   const c = climate;
   if (!c) return;
-  const { days, months, best } = scoredView(c);
+  const { days, months, best } = c;
   const { place } = c;
   const avg = average(days.score);
   renderCompare();
@@ -375,22 +313,20 @@ function render() {
 
   renderView();
   $("place").textContent = place.city ? `${place.city}, ${place.state}` : `Zip ${c.zip}`;
+  const standing = yearPercentile(exactAverage(days.score));
   $("heroScoreNum").textContent = avg;
-  $("heroScoreBand").textContent = band(avg);
-  $("heroScore").style.setProperty("--badge", BAND_COLORS[band(avg)]);
-  $("heroScore").setAttribute("aria-label", `Year-round nice weather score: ${avg} out of 100, ${band(avg)}`);
-  $("scoreLabel").textContent = personal ? "Your nice weather score" : "Nice weather score";
+  $("heroScoreBand").textContent = "average";
+  $("heroScore").style.setProperty("--badge", BAND_COLORS[yearBand(exactAverage(days.score))]);
+  $("heroScore").setAttribute("aria-label", `Year-round nice weather score: ${avg} out of 100, nicer than ${standing}% of US zip codes`);
   $("heroBest").textContent = bestText(best);
   updateSaveButton();
 
   // Nice weather score
   const ranked = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.score - a.score);
   const worst = ranked[ranked.length - 1];
-  // Great days are counted with the standard score, so a personalized page leaves them out.
   $("heroScoreLabel").innerHTML =
-    (c.counts && !personal ? `${c.counts.year.great} great days a year. ` : "") +
-    `Scores peak at ${best.score} around ${dayName(best.peak)}<span class="hero-wide"> and are lowest in ${MONTHS[worst.i]} (${worst.score})</span>.` +
-    (personal ? ` <span class="hero-tag">Personalized</span>` : "");
+    `<strong>Nicer than ${standing}% of US zip codes</strong>${c.counts ? `, with ${c.counts.year.great} great days a year` : ""}. ` +
+    `<span class="hero-wide">Scores peak at ${best.score} around ${dayName(best.peak)} and are lowest in ${MONTHS[worst.i]} (${worst.score}).</span>`;
   $("scoreSummary").textContent =
     `Nicest in ${MONTHS[ranked[0].i]} (${ranked[0].score}, ${band(ranked[0].score)}). ` +
     `Least nice in ${MONTHS[worst.i]} (${worst.score}, ${band(worst.score)}).`;
@@ -942,30 +878,39 @@ function renderAirPollen() {
   }
 }
 
-// Why a day scores what it does: each factor's points out of its weight.
+// Why a date scores what it does: every day starts at 100, and each factor takes points away
+// (days.lost, averaged over the actual days: worker/climate.js).
 function showBreakdown(i) {
-  const { days } = scoredView(climate);
-  const pts = scorer.points(dayInputs(days, i));
+  const { days } = climate;
+  const score = days.score[i];
   const rows = [
-    ["temperature", "Daytime high", `feels like ${fmt.temp(days.feels[i])}° at the warmest`],
+    ["temperature", "Daytime high", `${fmt.temp(days.hi[i])}°`],
     ["night", "Overnight low", `${fmt.temp(days.lo[i])}°, ${nightFeel(days.lo[i])}`],
     ["rain", "Rain", `${days.wet[i]}% chance of a wet day`],
     ["humidity", "Humidity", `dew point ${fmt.temp(days.dew[i])}°, ${dewFeel(days.dew[i])}`],
     ["clouds", "Clouds", `${days.cloud[i]}% cloud cover`],
     ["wind", "Wind", `${fmt.wind(days.wind[i])} ${fmt.windUnit()} average`],
-    ["air", "Air quality", days.aqi ? `AQI ${Math.round(days.aqi[i])}, ${aqiInfo(days.aqi[i]).label.toLowerCase()}` : "no monitor nearby"],
-    ["pollen", "Pollen", days.pollen ? `${pollenLevel(days.pollen[i]).toLowerCase()} (estimated)` : ""],
-  ].filter(([key]) => WEIGHTS[key] > 0 || scorer.weights[key] > 0);
-  $("whyTitle").textContent = `Why ${i === TODAY ? `today (${dayName(i)})` : dayName(i)} scores ${days.score[i]}`;
-  $("whyRows").innerHTML = rows.map(([key, name, value]) => {
-    const max = Math.round(scorer.weights[key] * 10);
-    const got = pts[key];
-    // Each bar takes the chart's color for how well that factor does (its share of its points).
-    const color = BAND_COLORS[band(max ? (got / max) * 100 : 0)];
+  ];
+  const pts = wholePoints(rows.map(([key]) => days.lost[key][i]), 100 - score);
+  $("whyTitle").textContent = `Why ${i === TODAY ? `today (${dayName(i)})` : dayName(i)} typically scores ${score}`;
+  $("whyRows").innerHTML = rows.map(([, name, value], k) => {
+    const lost = pts[k];
+    // Bars take the chart's colors, by how much the factor hurts the day.
+    const color = BAND_COLORS[lost < 5 ? "Great" : lost < 12 ? "Nice" : lost < 25 ? "Fair" : "Poor"];
     return `<div class="why-row"><span><strong>${name}</strong><span class="val">${esc(value)}</span></span>` +
-      `<div class="why-bar" role="img" aria-label="${Math.round(got)} of ${max} points"><div style="width:${max ? (got / max) * 100 : 0}%;background:${color}"></div></div>` +
-      `<span class="pts">${Math.round(got)} of ${max}</span></div>`;
+      `<div class="why-bar" role="img" aria-label="${lost ? `Takes away ${lost} point${lost === 1 ? "" : "s"}` : "Takes nothing away"}"><div style="width:${lost}%;background:${color}"></div></div>` +
+      `<span class="pts">${lost ? `−${lost}` : "0"}</span></div>`;
   }).join("");
+}
+
+// Rounds parts to whole numbers that still add up to total (the largest remainders round up).
+function wholePoints(parts, total) {
+  const out = parts.map(Math.floor);
+  let left = total - out.reduce((a, b) => a + b, 0);
+  const order = parts.map((v, k) => [v - Math.floor(v), k]).sort((a, b) => b[0] - a[0]);
+  for (let n = 0; left > 0; n++, left--) out[order[n % order.length][1]]++;
+  for (let n = order.length - 1; left < 0 && n >= 0; n--) if (out[order[n][1]] > 0) (out[order[n][1]]--, left++);
+  return out;
 }
 
 // ---------- saved places, ranked by average score (kept in this browser) ----------
@@ -984,7 +929,7 @@ function storeSaved(list) {
   onProfileChange.forEach((f) => f());
 }
 
-// Climates already loaded this visit, so saved places can be re-ranked with your preferences.
+// Climates already loaded this visit.
 const loaded = new Map();
 let fetching = false;
 async function fetchClimate(zip) {
@@ -995,34 +940,26 @@ async function fetchClimate(zip) {
   loaded.set(zip, c);
   return c;
 }
-// Fetch saved places this visit hasn't loaded yet, one at a time, then re-rank.
-async function fillSaved() {
-  if (fetching || !personal) return;
+// Places saved under an older score formula: fetch each once, one at a time, and store its new numbers.
+const outdated = (p) => p.sv !== SCORE_VERSION && loaded.get(p.zip) !== null;
+async function updateSaved() {
+  if (fetching) return;
   fetching = true;
+  let changed = false;
   try {
-    for (const p of loadSaved()) {
-      if (!personal) break;
-      if (loaded.has(p.zip)) continue;
+    for (const p of loadSaved().filter(outdated)) {
       try {
-        await fetchClimate(p.zip);
+        refreshSaved(await fetchClimate(p.zip));
+        changed = true;
       } catch {
-        loaded.set(p.zip, null);
+        loaded.set(p.zip, null); // couldn't load it: keep the old numbers for now
       }
       renderSaved();
     }
   } finally {
     fetching = false;
   }
-}
-
-// What a place shows in the list: its standard numbers, or yours once its climate is loaded.
-function shownPlace(p) {
-  if (!personal) return { ...p, score: p.avg };
-  const c = loaded.get(p.zip);
-  if (c === null) return { ...p, score: p.avg }; // couldn't load it: fall back to the standard score
-  if (!c) return { ...p, score: null };
-  const v = scoredView(c);
-  return { ...p, score: average(v.days.score), bestStart: v.best.start, bestEnd: v.best.end, peak: v.best.score };
+  if (changed) onProfileChange.forEach((f) => f());
 }
 
 function summary(c) {
@@ -1034,6 +971,7 @@ function summary(c) {
     peak: c.best.score,
     bestStart: c.best.start,
     bestEnd: c.best.end,
+    sv: SCORE_VERSION,
   };
 }
 
@@ -1070,13 +1008,10 @@ function refreshSaved(c) {
 }
 
 function renderSaved() {
-  const list = loadSaved().map(shownPlace)
+  const list = loadSaved().map((p) => ({ ...p, score: outdated(p) ? null : p.avg }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.peak - a.peak);
-  $("savedHint").textContent = personal
-    ? "Ranked by your personalized year-round average. Tap a place to open it."
-    : "Ranked by year-round average score. Tap a place to open it.";
-  $("prefsSummary").textContent = personal ? "Your score is personalized · Edit" : "Personalize your score";
-  if (personal && list.some((p) => p.score == null && !loaded.has(p.zip))) fillSaved();
+  $("savedHint").textContent = "Ranked by year-round average score. Tap a place to open it.";
+  if (list.some((p) => p.score == null)) updateSaved();
   $("placesCount").hidden = list.length === 0;
   $("placesCount").textContent = list.length;
   $("savedEmpty").hidden = list.length > 0;
@@ -1092,7 +1027,7 @@ function renderSaved() {
       `<span class="rank">${n + 1}</span>` +
       `<div class="saved-main"><a href="?zip=${p.zip}" data-zip="${p.zip}" class="saved-name"><strong>${esc(name)}</strong>` +
       `<span>${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}</span></a>` +
-      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score ?? 0}%;background:${BAND_COLORS[band(p.score ?? 0)]}"></span></span></div>` +
+      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score ?? 0}%;background:${BAND_COLORS[yearBand(p.score ?? 0)]}"></span></span></div>` +
       `<span class="saved-score" aria-label="Average score ${p.score ?? "loading"}">${p.score ?? "…"}</span>` +
       `<button type="button" class="remove" data-remove="${p.zip}" aria-label="Remove ${esc(name)}">` +
       `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
@@ -1129,14 +1064,14 @@ function setDrawer(open) {
 $("placesBtn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open")));
 
 // ---------- Best time to visit ----------
-// Uses the (possibly personalized) months. Links to the city guide when that city's page is ready,
+// Links to the city guide when that city's page is ready,
 // which is when the cron has put it on the leaderboard.
 let guides = null; // Set of "City|ST" with a guide page, or a promise while loading
 function renderVisit(months, best) {
   const c = climate;
   const name = c.place.city || `zip ${c.zip}`;
   const pick = bestMonths(months);
-  $("visitSummary").textContent = visitSummary(name, months, best) + (personal ? " Based on your personalized score." : "");
+  $("visitSummary").textContent = visitSummary(name, months, best);
   $("visitMonths").innerHTML = months.map((m, i) =>
     `<div class="${pick.best.includes(i) ? "best" : ""}" style="background:${BAND_COLORS[band(m.score)]}" title="${MONTHS[i]}: ${m.score} (${band(m.score)})">` +
     `<span>${MONTHS[i].slice(0, 3)}</span><b>${m.score}</b></div>`).join("");
@@ -1196,7 +1131,6 @@ $("shareBtn").addEventListener("click", async () => {
   const isLive = view === "live";
   const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : `Zip ${climate.zip}`;
   const url = `${location.origin}/${urlFor(climate.zip)}`;
-  // The standard score's dates: whoever opens the link sees those, not your personalized ones.
   const title = isLive ? `${name} weather right now` : `${name} weather all year: ${bestText(climate.best).replace("Best", "best")}`;
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try {
@@ -1227,7 +1161,19 @@ function setView(next) {
 }
 document.querySelectorAll(".view-toggle button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 
+// How big US cities score each day this week ({ days: { "2026-12-21": [sorted scores] } }), for the live
+// view's national comparison. The live view shows without it when it can't load.
+let national = null;
+async function loadNational() {
+  if (national && Date.now() - national.at < 30 * 60 * 1000) return;
+  const body = await fetch("/api/national", FRESH).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!body?.days) return;
+  national = { at: Date.now(), days: body.days };
+  if (live?.data) renderLiveView();
+}
+
 async function loadLive(zip) {
+  loadNational();
   live = { zip, loading: true };
   renderLiveView();
   try {
@@ -1273,11 +1219,11 @@ function renderLiveView() {
     $("liveRetry").addEventListener("click", () => loadLive(climate.zip));
     return;
   }
-  const { days } = scoredView(climate);
+  const { days } = climate;
   renderLive(el, live.data, {
-    fmt, days, dayIndexOf, esc, band, cToF, kmhToMph, personal, tempColor, aqiInfo, dewFeel, windFeel, cloudFeel, uvFeel,
+    fmt, days, dayIndexOf, esc, band, cToF, kmhToMph, tempColor, aqiInfo, dewFeel, windFeel, cloudFeel, uvFeel,
     bandColors: BAND_COLORS,
-    score: (x) => scorer.score(x),
+    scoreRange: climate.scoreRange, city: climate.place.city || `zip ${climate.zip}`, national,
   });
 }
 
@@ -1444,14 +1390,14 @@ function renderVersus() {
     box.innerHTML = `<p class="summary">${esc(vsClimate.error)}</p><div class="vs-actions"><button type="button" class="pill" data-vs-close>Stop comparing</button></div>`;
     return;
   }
-  const A = scoredView(climate);
-  const B = scoredView(vsClimate);
+  const A = climate;
+  const B = vsClimate;
   const nameOf = (c) => (c.place.city ? `${c.place.city}, ${c.place.state}` : `Zip ${c.zip}`);
   const avgOf = (c) => average(c.days.score);
   const stretch = (c) => (c.best.start === c.best.end ? `around ${dayName(c.best.peak)}` : `${dayName(c.best.start)} to ${dayName(c.best.end)}`);
   const head = (c, cls) =>
     `<div class="vs-place"><h3><span class="${cls}"></span>${esc(nameOf(c))}</h3>` +
-    `<div class="num">${avgOf(c)}</div><div class="sub">${band(avgOf(c))} · best ${stretch(c)}</div></div>`;
+    `<div class="num">${avgOf(c)}</div><div class="sub">Nicer than ${yearPercentile(exactAverage(c.days.score))}% of US zip codes · best ${stretch(c)}</div></div>`;
   const muggy = (c) => Math.round(c.days.dew.filter((d) => fmt.tempF(d) >= 65).length / 7);
   const sunniest = (c) => {
     let best = 0;
@@ -1656,87 +1602,8 @@ window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(render, 150);
 });
-// ---------- Personalize dialog ----------
-const FACTORS = [
-  ["temperature", "Daytime high"],
-  ["night", "Overnight low"],
-  ["rain", "Staying dry"],
-  ["humidity", "Low humidity"],
-  ["clouds", "Sunshine"],
-  ["wind", "Calm wind"],
-  ["air", "Clean air"],
-  ["pollen", "Low pollen"],
-];
-const prefsDlg = $("prefsDlg");
-// Slider values are the raw weights you set (0 to 10); the score uses them as shares of the total.
-// Weights saved before the overnight low existed show as their shares, with temperature already split.
-function rawWeights() {
-  if (prefs?.weights && prefs.weights.night == null && prefs.weights.temperature != null) return normalizePrefs(prefs).weights;
-  return { ...DEFAULT_PREFS.weights, ...(prefs?.weights || {}) };
-}
-function fillPrefs() {
-  const raw = rawWeights();
-  const { weights } = normalizePrefs(prefs);
-  $("prefsWeights").innerHTML = FACTORS.map(([key, name]) =>
-    `<label class="weight-row"><span>${name}</span>` +
-    `<input type="range" min="0" max="10" step="0.5" value="${raw[key]}" data-weight="${key}" aria-describedby="w-${key}">` +
-    `<output id="w-${key}">${Math.round(weights[key] * 10)}%</output></label>`
-  ).join("");
-  const p = normalizePrefs(prefs);
-  const toShown = (f) => Math.round(units === "us" ? f : ((f - 32) * 5) / 9);
-  $("idealLo").value = toShown(p.idealLoF);
-  $("idealHi").value = toShown(p.idealHiF);
-  $("nightLo").value = toShown(p.nightLoF);
-  $("nightHi").value = toShown(p.nightHiF);
-  $("idealUnit").textContent = fmt.deg();
-  $("nightUnit").textContent = fmt.deg();
-  $("prefsNote").textContent = personal ? `Saved ${account ? "to your account" : "in this browser"}.` : "These are the standard settings.";
-}
-function readPrefs() {
-  const weights = {};
-  prefsDlg.querySelectorAll("[data-weight]").forEach((el) => { weights[el.dataset.weight] = Number(el.value); });
-  const toF = (v) => (units === "us" ? v : (v * 9) / 5 + 32);
-  const next = { weights };
-  const range = (loId, hiId, loKey, hiKey) => {
-    let lo = Number($(loId).value);
-    let hi = Number($(hiId).value);
-    if (Number.isFinite(lo) && Number.isFinite(hi) && $(loId).value !== "" && $(hiId).value !== "") {
-      if (lo > hi) [lo, hi] = [hi, lo];
-      next[loKey] = Math.round(toF(lo));
-      next[hiKey] = Math.round(toF(hi));
-    }
-  };
-  range("idealLo", "idealHi", "idealLoF", "idealHiF");
-  range("nightLo", "nightHi", "nightLoF", "nightHiF");
-  return next;
-}
-let prefsTimer;
-prefsDlg.addEventListener("input", (e) => {
-  const next = readPrefs();
-  const { weights } = normalizePrefs(next);
-  prefsDlg.querySelectorAll("[data-weight]").forEach((el) => {
-    $(`w-${el.dataset.weight}`).textContent = `${Math.round(weights[el.dataset.weight] * 10)}%`;
-  });
-  clearTimeout(prefsTimer);
-  prefsTimer = setTimeout(() => setPrefs(next), e.target.type === "number" ? 400 : 120);
-});
-$("prefsReset").addEventListener("click", () => {
-  setPrefs(null);
-  fillPrefs();
-});
-document.querySelectorAll("[data-open-prefs]").forEach((b) => b.addEventListener("click", () => {
-  fillPrefs();
-  prefsDlg.showModal();
-}));
-prefsDlg.addEventListener("close", () => {
-  clearTimeout(prefsTimer);
-  const next = readPrefs();
-  if (JSON.stringify(next) !== JSON.stringify(prefs || {}) && !(isDefaultPrefs(next) && !prefs)) setPrefs(next);
-  if (personal) setTimeout(() => nudgeSave("prefs"), 300);
-});
-
 // ---------- Accounts (same approach as stackUp: email and password, profile saved in D1) ----------
-// The profile is your saved places, score settings and units. Signed out, they stay in this browser.
+// The profile is your saved places and units. Signed out, they stay in this browser.
 let account = null; // { email } when signed in
 let googleOn = false; // Sign in with Google is set up on the server (/api/me says)
 let hasPassword = true; // false for an account made with Google, until it sets a password
@@ -1779,11 +1646,11 @@ async function api(method, url, body) {
   return { status: r.status, data };
 }
 
-const profileNow = () => ({ places: loadSaved(), prefs: prefs || null, units });
+const profileNow = () => ({ places: loadSaved(), units });
 
 function accountHeader() {
   $("accountText").textContent = account
-    ? `Signed in as ${account.email}. Your places and score settings save to your account.`
+    ? `Signed in as ${account.email}. Your places save to your account.`
     : "A free account unlocks:";
   $("account").classList.toggle("signed-in", Boolean(account));
   $("acctGoogle").hidden = Boolean(account) || !googleOn;
@@ -1799,10 +1666,10 @@ function adopt(data) {
   account = { email: data.email };
   hasPassword = data.hasPassword !== false;
   const p = data.profile;
-  if (p && ((p.places && p.places.length) || p.prefs)) {
+  if (p?.places?.length) {
     localStorage.setItem(SAVED_KEY, JSON.stringify(p.places || []));
     if (p.units) setUnits(p.units, { save: false });
-    setPrefs(p.prefs || null, { save: false });
+    renderSaved();
     updateSaveButton();
   } else {
     pushNow();
@@ -1963,7 +1830,7 @@ $("acctForm").addEventListener("submit", async (e) => {
       clearTimeout(saveTimer);
       if (acctMode === "manage") {
         localStorage.removeItem(SAVED_KEY);
-        setPrefs(null, { save: false });
+        renderSaved();
         updateSaveButton();
       }
       accountHeader();
@@ -2001,7 +1868,7 @@ api("GET", "/me").then((r) => {
 }).catch(() => { $("account").hidden = true; });
 
 setUnits(units, { save: false });
-// Links from the other pages' sidebar: /#personalize opens the score settings, /#places the drawer,
+// Links from the other pages' sidebar: /#places opens the drawer,
 // /#signin, /#signup and /#account the account dialog. Read before fromUrl(), which can swap the
 // address for a place's ?zip= (dropping the #) before this runs.
 const wantOnLoad = location.hash.slice(1);
@@ -2015,10 +1882,7 @@ if (googleError) {
 fromUrl();
 {
   const want = wantOnLoad;
-  if (want === "personalize") {
-    fillPrefs();
-    prefsDlg.showModal();
-  } else if (want === "places" || want === "top") setDrawer(true);
+  if (want === "places" || want === "top") setDrawer(true);
   else if (want === "signin" || want === "signup" || want === "account") {
     // From the sidebar on other pages: open the drawer and the account dialog once we know who's signed in.
     setDrawer(true);

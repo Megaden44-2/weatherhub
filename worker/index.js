@@ -19,6 +19,7 @@ import {
 import { EXTRAS_VERSION, withExtras } from "./air.js";
 import { liveError, LIVE_SECONDS, zipLive } from "./live.js";
 import { cronLiveMap, liveMap } from "./livemap.js";
+import { national, nationalTick } from "./national.js";
 import { ads, withAdsMeta } from "./ads.js";
 import { billing } from "./billing.js";
 import { placeMeta, withPlaceMeta } from "./placemeta.js";
@@ -65,7 +66,7 @@ async function handle(request, env, ctx) {
   if (account) return account;
   const alerted = (await alerts(request, env)) || (await emailAlerts(request, env));
   if (alerted) return alerted;
-  const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap }[url.pathname];
+  const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap, "/api/national": national }[url.pathname];
   if (handler) {
     try {
       return await handler(request, url, env, ctx);
@@ -95,8 +96,10 @@ async function scheduled(event, env, ctx) {
   const alerted = (await alertsTick(env, event.scheduledTime).catch((err) => (console.error("alerts failed", err), false))) ||
     (await emailAlertsTick(env, event.scheduledTime).catch((err) => (console.error("email alerts failed", err), false))) ||
     (await weeklyTick(env, event.scheduledTime).catch((err) => (console.error("weekly email failed", err), false)));
-  if (!alerted) ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
   const minute = new Date(event.scheduledTime).getUTCMinutes();
+  // Runs without alerts take turns: loading a city, and (between live map runs) refreshing big cities' forecasts.
+  if (!alerted && minute % 15 === 5) ctx.waitUntil(nationalTick(env, event.scheduledTime).catch((err) => console.error("national failed", err)));
+  else if (!alerted) ctx.waitUntil(seedNext(env, ctx, getCell).catch((err) => console.error("seed failed", err)));
   // Live map every 15 minutes: airports report just before the hour, plus extra reports when the
   // weather changes, so a zip's live view (10-minute cache) and the map stay close.
   if (minute % 15 === 0) ctx.waitUntil(cronLiveMap(env).catch((err) => console.error("live map failed", err)));

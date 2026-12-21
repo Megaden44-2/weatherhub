@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Fairweather">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=29">
+<link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body>
 <div class="page">
@@ -155,9 +155,6 @@
               <button type="button" id="compareBtn" class="pill compare" aria-pressed="false">
                 <span class="swatch" aria-hidden="true"></span><span id="compareText">Compare with this year</span>
               </button>
-              <button type="button" class="pill" data-open-prefs>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Personalize
-              </button>
             </div>
           </div>
           <p id="compareStatus" class="compare-status" role="status" aria-live="polite"></p>
@@ -172,6 +169,7 @@
           </ul>
           <div class="breakdown">
             <h3 id="whyTitle" class="why-title"></h3>
+            <p class="why-note">Every day starts at 100. Points taken off, on average:</p>
             <div id="whyRows"></div>
           </div>
         </section>
@@ -282,31 +280,6 @@
     <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
-<dialog id="prefsDlg" class="dlg" aria-labelledby="prefsTitle">
-  <form method="dialog" class="dlg-body">
-    <h2 id="prefsTitle">Personalize your score</h2>
-    <p class="summary">How much does each one matter to you? Scores, rankings and the leaderboard update as you go.</p>
-    <div id="prefsWeights" class="prefs-weights"></div>
-    <fieldset class="ideal">
-      <legend>Your ideal daytime high, feels-like at the warmest part of the day</legend>
-      <label>From <input id="idealLo" type="number" inputmode="numeric" step="1"></label>
-      <label>to <input id="idealHi" type="number" inputmode="numeric" step="1"></label>
-      <span id="idealUnit"></span>
-    </fieldset>
-    <fieldset class="ideal">
-      <legend>Your ideal overnight low</legend>
-      <label>From <input id="nightLo" type="number" inputmode="numeric" step="1"></label>
-      <label>to <input id="nightHi" type="number" inputmode="numeric" step="1"></label>
-      <span id="nightUnit"></span>
-    </fieldset>
-    <p id="prefsNote" class="note"></p>
-    <div class="dlg-actions">
-      <button type="button" id="prefsReset" class="pill">Reset to standard</button>
-      <button type="submit" class="pill solid">Done</button>
-    </div>
-  </form>
-</dialog>
-
 <dialog id="acctDlg" class="dlg" aria-labelledby="acctTitle">
   <form id="acctForm" class="dlg-body" novalidate>
     <h2 id="acctTitle">Sign in</h2>
@@ -329,12 +302,12 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=33"></script>
+<script type="module" src="app.js?v=34"></script>
 <script src="theme.js?v=5" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
-<script src="alerts.js?v=4" defer></script>
-<script src="tour.js?v=6" defer></script>
+<script src="alerts.js?v=5" defer></script>
+<script src="tour.js?v=7" defer></script>
 <script src="ads.js?v=1" defer></script>
 </body>
 </html>

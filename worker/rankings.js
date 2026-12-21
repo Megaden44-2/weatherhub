@@ -5,6 +5,7 @@
 // a small month summary (worker/board.js summarize), so no page reads KV or calls Open-Meteo. Lists
 // only rank cities the cron has loaded, and grow as it loads more.
 
+import { BANDS_TEXT, SCORE_TEXT } from "./scoretext.js";
 import { MONTHS, band, cityPath } from "../public/visit.js";
 import { BAND_COLORS, STATES, asset, esc, html, loadedCities, page } from "./pages.js";
 
@@ -310,7 +311,7 @@ function otherLists(current) {
 }
 
 function howScore() {
-  return `<section class="card how"><h2 class="label">How the score works</h2><p>The nice weather score rates each day from 0 to 100 on feels-like daytime high (25%), overnight low (10%), chance of rain (25%), humidity (15%), cloud cover (15%) and wind (10%). 80 or more is great, 60 to 79 nice, 40 to 59 fair, and under 40 poor. Figures are averages of daily data for the last 10 years.</p></section>`;
+  return `<section class="card how"><h2 class="label">How the score works</h2><p>${SCORE_TEXT} ${BANDS_TEXT} Figures are averages of daily data for the last 10 years.</p></section>`;
 }
 
 // The rankings card on a city guide.

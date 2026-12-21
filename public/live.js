@@ -1,5 +1,6 @@
 // Live view for a zip: current conditions, the next 24 hours and the next 7 days, each set against
 // what's typical for the date. Data comes from /api/now (National Weather Service, metric units).
+import { band, canScore, forecastInputs, niceScore } from "./score.js?v=7";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -86,8 +87,50 @@ function dateParts(iso) {
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 
-// ctx: { fmt, days (typical year, already scored), dayIndexOf, score(inputs), band, bandColors, tempColor,
-//        aqiInfo, dewFeel, windFeel, cloudFeel, uvFeel, esc, cToF, kmhToMph, personal }
+// The share (%) of sorted values below v, counting half of any ties.
+export function percentBelow(sorted, v) {
+  const below = sorted.filter((x) => x < v).length;
+  const same = sorted.filter((x) => x === v).length;
+  return Math.round(((below + same / 2) / sorted.length) * 100);
+}
+// "84%", staying off 0 and 100, which would claim too much.
+const share = (p) => `${Math.max(1, Math.min(99, p))}%`;
+const season = (m, d) => `${d <= 10 ? "early" : d <= 20 ? "mid" : "late"}${d > 10 && d <= 20 ? "-" : " "}${MONTH_LONG[m]}`;
+const MONTH_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// Today's score against a typical day here (the bar) and against US cities today and the same time of
+// year here (the two boxes). range: 21 scores, every 5th percentile of this time of year.
+function compareHtml({ score, typical, range, cities, date, city, note, bandColors, esc }) {
+  const gap = score - typical;
+  const usual = gap >= 5 ? "better than usual" : gap <= -5 ? "worse than usual" : "about usual";
+  const word = band(score);
+  const joiner = (score >= 60) === (gap >= 5) || Math.abs(gap) < 5 ? "" : "but ";
+  const at = (v) => Math.max(0, Math.min(100, v));
+  const lo = range ? range[2] : null; // 10th to 90th percentile
+  const hi = range ? range[18] : null;
+  const label = (cls, v, text) => `<span class="cmp-lab ${cls}" style="left:clamp(34px, ${at(v)}%, calc(100% - 34px))">${text}</span>`;
+  const boxes = [];
+  if (cities?.length >= 40) {
+    boxes.push(`<div><span>Nicer than</span><b>${share(percentBelow(cities, score))}</b><span>of big US cities today</span></div>`);
+  }
+  if (range) {
+    boxes.push(`<div><span>Nicer than</span><b>${share(percentBelow(range, score))}</b><span>of ${season(date.m, date.d)} days in ${esc(city)}</span></div>`);
+  }
+  return `<div class="cmp">
+    <div class="cmp-top"><div class="cmp-num" style="background:${bandColors[word]}">${score}</div>
+      <div><strong>${word} today, ${joiner}${usual}</strong><span>${Math.abs(gap) < 1 ? "The same as" : `${Math.abs(gap)} point${Math.abs(gap) === 1 ? "" : "s"} ${gap > 0 ? "above" : "below"}`} a typical ${MONTH_SHORT[date.m]} ${date.d} here</span><span>${note}</span></div></div>
+    <div class="cmp-track" role="img" aria-label="Today scores ${score}. A typical ${MONTH_SHORT[date.m]} ${date.d} scores ${typical}${range ? `, and most days this time of year score ${lo} to ${hi}` : ""}.">
+      ${range ? `<i class="cmp-fade" style="left:0;width:${lo}%"></i><i class="cmp-fade" style="left:${hi}%;right:0"></i>` : ""}
+      <i class="cmp-tick" style="left:${at(typical)}%"></i><i class="cmp-dot" style="left:${at(score)}%;background:${bandColors[word]}"></i>
+      ${label("top", score, `<b>Today ${score}</b>`)}${label("bottom", typical, `Typical ${typical}`)}
+    </div>
+    ${range ? `<p class="cmp-usual">Full color: most days this time of year, ${lo} to ${hi}</p>` : ""}
+    ${boxes.length ? `<div class="cmp-stats">${boxes.join("")}</div>` : ""}
+  </div>`;
+}
+
+// ctx: { fmt, days (typical year), dayIndexOf, scoreRange (worker/climate.js), city, national (/api/national), band,
+//        bandColors, tempColor, aqiInfo, dewFeel, windFeel, cloudFeel, uvFeel, esc, cToF, kmhToMph }
 export function renderLive(el, live, ctx) {
   const { fmt, days, esc } = ctx;
   const deg = (c) => `${fmt.temp(c)}°`;
@@ -105,20 +148,14 @@ export function renderLive(el, live, ctx) {
     ? "about normal"
     : `${Math.abs(diff)}° ${diff > 0 ? "warmer" : "cooler"} than normal`;
 
-  const dayScore = (i) => ctx.score({
-    feelsF: ctx.cToF(D.feels[i]),
-    lowF: D.lo?.[i] == null ? null : ctx.cToF(D.lo[i]),
-    dewF: ctx.cToF(D.dew[i]),
-    wetPct: D.pop[i] ?? (D.precip[i] >= 1 ? 100 : 0),
-    cloudPct: D.cloud[i],
-    windMph: ctx.kmhToMph(D.wind[i]),
-    aqi: i === 0 ? live.aqi : null,
-    pollen: null,
-  });
+  const dayScore = (i) => (canScore(D, i) ? niceScore(forecastInputs(D, i)) : null);
   const pill = (s, title) =>
-    `<span class="score-pill" style="background:${ctx.bandColors[ctx.band(s)]}" title="${esc(title)}">${s}</span>`;
+    (s == null ? `<span></span>` : `<span class="score-pill" style="background:${ctx.bandColors[ctx.band(s)]}" title="${esc(title)}">${s}</span>`);
   const todayScore = dayScore(0);
   const typicalToday = days.score[todayIdx];
+
+  const vsText = vsNormal[0].toUpperCase() + vsNormal.slice(1);
+  const normText = `Normal high ${deg(normHi)}, low ${deg(normLo)}`;
 
   // ----- now -----
   const nowCard = `
@@ -131,14 +168,11 @@ export function renderLive(el, live, ctx) {
           <div class="now-hl">H ${deg(D.hi[0])} · L ${deg(D.lo[0])} · Feels like ${deg(cur.feels)}</div>
         </div>
         <div class="now-side">
-          <div class="now-score">
-            ${pill(todayScore, `${ctx.band(todayScore)}`)}
-            <div><strong>${ctx.band(todayScore)} today</strong><span>Typical ${MONTH_SHORT[today.m]} ${today.d}: ${typicalToday}, ${ctx.band(typicalToday).toLowerCase()}</span></div>
-          </div>
-          <div class="now-normal">
-            <strong>${esc(vsNormal[0].toUpperCase() + vsNormal.slice(1))}</strong>
-            <span>Normal high ${deg(normHi)}, low ${deg(normLo)}</span>
-          </div>
+          ${todayScore == null ? `<div class="now-normal"><strong>${esc(vsText)}</strong><span>${normText}</span></div>` : compareHtml({
+            score: todayScore, typical: typicalToday, range: ctx.scoreRange?.[Math.min(51, Math.floor(todayIdx / 7))],
+            cities: ctx.national?.days[D.date[0]], date: today, city: ctx.city, note: `High ${vsNormal} (${deg(normHi)})`,
+            bandColors: ctx.bandColors, esc,
+          })}
         </div>
       </div>
     </section>`;
@@ -173,6 +207,7 @@ export function renderLive(el, live, ctx) {
     const k = normals[i];
     const s = dayScore(i);
     const pop = D.pop?.[i];
+    const nat = ctx.national?.days[date];
     return `<li>
       <span class="d-name">${i === 0 ? "Today" : WEEKDAYS[p.wd]}</span>
       <span class="d-icon" title="${esc(w.label)}">${icon(w.kind, 1)}<small>${pop >= 20 ? `${pop}%` : ""}</small></span>
@@ -182,14 +217,14 @@ export function renderLive(el, live, ctx) {
         <i class="d-range" style="left:${pct(D.lo[i])}%;right:${(100 - pct(D.hi[i])).toFixed(1)}%;background:linear-gradient(90deg,${ctx.tempColor(D.lo[i])},${ctx.tempColor(D.hi[i])})"></i>
       </span>
       <span class="d-hi">${deg(D.hi[i])}</span>
-      ${pill(s, `Nice weather score ${s} (${ctx.band(s)}). Typical for ${MONTH_SHORT[p.m]} ${p.d}: ${days.score[k]}`)}
+      ${pill(s, `Nice weather score ${s} (${ctx.band(s ?? 0)}). Typical for ${MONTH_SHORT[p.m]} ${p.d}: ${days.score[k]}${nat?.length >= 40 ? `. Nicer than ${share(percentBelow(nat, s))} of big US cities that day` : ""}`)}
     </li>`;
   }).join("");
   const weekCard = `
     <section class="card live-week" aria-labelledby="liveWeekTitle">
       <h2 class="label" id="liveWeekTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>7-day forecast</h2>
       <ol class="week">${rows}</ol>
-      <p class="note"><span class="d-key"></span> Typical range for the date · score is the day's nice weather score${ctx.personal ? " (yours)" : ""}</p>
+      <p class="note"><span class="d-key"></span> Typical range for the date · score is the day's nice weather score</p>
     </section>`;
 
   // ----- details -----

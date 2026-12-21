@@ -2,8 +2,8 @@
 // Saved places come from this browser (the home page keeps them in step with your account).
 // Each row opens the place's year; the pin button shows it on the map.
 
-import { googleLink } from "./nudge.js?v=2";
-import { band, cToF, kmhToMph } from "./score.js?v=6";
+import { googleLink } from "./nudge.js?v=3";
+import { SCORE_VERSION, yearBand } from "./score.js?v=7";
 
 const $ = (id) => document.getElementById(id);
 const SAVED_KEY = "savedPlaces";
@@ -27,66 +27,48 @@ export function loadSaved() {
   }
 }
 
-// opts: { scorer, personal, onShow(zip) }
+// opts: { onShow(zip) }
 export function setupPlaces(opts) {
-  const loaded = new Map(); // zip -> climate, or null if it couldn't load
-  let fetching = false;
-
-  // Your personalized year-round average for a saved place needs its full climate.
-  async function fill() {
-    if (fetching) return;
-    fetching = true;
+  // Places saved under an older score formula: fetch each once and store its new numbers.
+  const failed = new Set();
+  let updating = false;
+  const outdated = (p) => p.sv !== SCORE_VERSION && !failed.has(p.zip);
+  async function updateSaved() {
+    if (updating) return;
+    updating = true;
     try {
-      for (const p of loadSaved()) {
-        if (loaded.has(p.zip)) continue;
-        try {
-          const res = await fetch(`/api/climate?zip=${p.zip}`);
-          loaded.set(p.zip, res.ok ? await res.json() : null);
-        } catch {
-          loaded.set(p.zip, null);
-        }
+      for (const { zip } of loadSaved().filter(outdated)) {
+        const c = await fetch(`/api/climate?zip=${zip}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        if (c) {
+          const avg = Math.round(c.days.score.reduce((a, b) => a + b, 0) / c.days.score.length);
+          const next = { avg, peak: c.best.score, bestStart: c.best.start, bestEnd: c.best.end, sv: SCORE_VERSION };
+          localStorage.setItem(SAVED_KEY, JSON.stringify(loadSaved().map((p) => (p.zip === zip ? { ...p, ...next } : p))));
+        } else failed.add(zip); // keep the old numbers for now
         renderSaved();
       }
     } finally {
-      fetching = false;
+      updating = false;
     }
-  }
-  function personalAvg(c) {
-    const d = c.days;
-    let sum = 0;
-    for (let i = 0; i < 365; i++) {
-      sum += opts.scorer.score({
-        feelsF: cToF(d.feels[i]), lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]), dewF: cToF(d.dew[i]), wetPct: d.wet[i], cloudPct: d.cloud[i], windMph: kmhToMph(d.wind[i]),
-        aqi: d.aqi?.[i] ?? null, pollen: d.pollen?.[i] ?? null,
-      });
-    }
-    return Math.round(sum / 365);
-  }
-  function shown(p) {
-    if (!opts.personal) return { ...p, score: p.avg };
-    const c = loaded.get(p.zip);
-    if (c === null) return { ...p, score: p.avg };
-    return { ...p, score: c ? personalAvg(c) : null };
   }
 
   const row = (p, n, sub, extra = "") => {
     const name = p.city ? `${p.city}, ${p.state}` : `Zip ${p.zip}`;
     return `<li class="saved-row map-row${extra}"><span class="rank">${n + 1}</span>` +
       `<div class="saved-main"><a href="/?zip=${p.zip}" class="saved-name"><strong>${esc(name)}</strong><span>${sub}</span></a>` +
-      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score ?? 0}%;background:${BAND_COLORS[band(p.score ?? 0)]}"></span></span></div>` +
+      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score ?? 0}%;background:${BAND_COLORS[yearBand(p.score ?? 0)]}"></span></span></div>` +
       `<span class="saved-score" aria-label="Average score ${p.score ?? "loading"}">${p.score ?? "…"}</span>` +
       (opts.onShow ? `<button type="button" class="remove" data-show="${p.zip}" aria-label="Show ${esc(name)} on the map" title="Show on the map">` +
       `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-10.5a6 6 0 0 1 12 0C18 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></button>` : "") + `</li>`;
   };
 
   function renderSaved() {
-    const list = loadSaved().map(shown).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.peak - a.peak);
-    if (opts.personal && list.some((p) => p.score == null)) fill();
+    const list = loadSaved().map((p) => ({ ...p, score: outdated(p) ? null : p.avg })).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.peak - a.peak);
+    if (list.some((p) => p.score == null)) updateSaved();
     $("placesCount").hidden = list.length === 0;
     $("placesCount").textContent = list.length;
     $("savedEmpty").hidden = list.length > 0;
     $("savedHint").hidden = list.length === 0;
-    $("savedHint").textContent = `Ranked by ${opts.personal ? "your personalized" : "the"} year-round average score.${opts.onShow ? " Starred on the map." : " Tap a place to open it."}`;
+    $("savedHint").textContent = `Ranked by year-round average score.${opts.onShow ? " Starred on the map." : " Tap a place to open it."}`;
     $("savedList").innerHTML = list.map((p, n) => row(p, n, `${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}`)).join("");
   }
 
@@ -113,13 +95,11 @@ export function setupPlaces(opts) {
     if (innerWidth < 1100) setDrawer(false);
     opts.onShow(show.dataset.show);
   });
-  // Account and score settings, as on the home page: signing in, managing your account and personalizing
-  // happen there, so these buttons go to it.
+  // Your account, as on the home page: signing in and managing your account happen there, so these buttons go to it.
   let signedIn = false;
   $("accountBtn").addEventListener("click", () => { location.href = signedIn ? "/#account" : "/#signin"; });
   $("signupBtn").addEventListener("click", () => { location.href = "/#signup"; });
   $("account").addEventListener("click", (e) => { if (e.target.closest("[data-perk]")) location.href = "/#signup"; });
-  document.querySelector("#drawer [data-open-prefs]")?.addEventListener("click", () => { location.href = "/#personalize"; });
   // Your account, as on the home page.
   // no-store: the browser must never answer this from its cache (Cloudflare's Browser Cache TTL can
   // stretch API responses), or a page could show an old signed-out answer. Tried twice, as phones
@@ -131,7 +111,7 @@ export function setupPlaces(opts) {
       if (!me || !("email" in me)) return;
       signedIn = Boolean(me.email);
       $("accountText").textContent = signedIn
-        ? `Signed in as ${me.email}. Your places and score settings save to your account.`
+        ? `Signed in as ${me.email}. Your places save to your account.`
         : "A free account unlocks:";
       $("account").classList.toggle("signed-in", signedIn);
       $("acctGoogle").hidden = signedIn || !me.google;
@@ -141,7 +121,6 @@ export function setupPlaces(opts) {
       $("account").hidden = false;
     })
     .catch(() => {});
-  $("prefsSummary").textContent = opts.personal ? "Your score is personalized · Edit" : "Personalize your score";
   renderSaved();
   // Another tab (the home page) saving or removing a place updates this list and the stars.
   window.addEventListener("storage", (e) => {

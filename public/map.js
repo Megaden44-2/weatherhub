@@ -2,11 +2,11 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
-import "./shell.js?v=4"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { band, isDefaultPrefs, makeScorer } from "./score.js?v=6";
+import "./shell.js?v=5"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import { band, niceScore, nowInputs, yearPercentile } from "./score.js?v=7";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
-import { loadSaved, setupPlaces } from "./map-places.js?v=8";
+import { loadSaved, setupPlaces } from "./map-places.js?v=9";
 import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=2";
 
 const maplibregl = window.maplibregl;
@@ -28,18 +28,6 @@ const DATA_V = 4;
 const PIN_MAX_KM = 60; // farther than this from any zip (open sea, wilderness): no zip page to offer
 
 let units = localStorage.getItem("units") === "metric" ? "metric" : "us";
-// Your score settings from the home page (Personalize), if any: the score layer uses them too.
-const prefs = (() => {
-  try {
-    const p = JSON.parse(localStorage.getItem("prefs") || "null");
-    return p && typeof p === "object" && !isDefaultPrefs(p) ? p : null;
-  } catch {
-    return null;
-  }
-})();
-const personal = Boolean(prefs);
-const scorer = makeScorer(prefs);
-const standard = makeScorer(null);
 const us = () => units === "us";
 
 // ---------- formatting ----------
@@ -196,11 +184,8 @@ function loadLive(force = false) {
 // it's raining or snowing now.
 function pointValue(p, l) {
   if (l.id === "score") {
-    if ([p.feels, p.dew, p.cloud, p.wind].some((v) => v == null)) return null;
-    return scorer.score({
-      feelsF: cToF(p.feels), dewF: cToF(p.dew), wetPct: p.precip >= 0.1 ? 100 : 0, cloudPct: p.cloud, windMph: p.wind / 1.609344,
-      aqi: p.aqi ?? null, pollen: null,
-    });
+    if ([p.temp, p.dew, p.cloud, p.wind].some((v) => v == null)) return null;
+    return niceScore(nowInputs(p));
   }
   const v = p[LIVE_LAYERS[l.id].key];
   return typeof v === "number" ? v : null;
@@ -306,32 +291,8 @@ function loadGrid(region, name) {
   return grids[key];
 }
 
-// Your personalized score, from the month's typical feels-like high, low, dew point, rainy days, clouds,
-// wind and air quality (pollen isn't on the map, so its share goes to the rest). The score layer is
-// shifted onto the zip pages' numbers (scripts/match-map-scores.py), so the same shift (the layer
-// minus the standard score of these inputs) is added here too.
-async function personalScore(region) {
-  const [feels, lo, dew, wet, cloud, wind, aqi, base] = await Promise.all(["feels", "lo", "dew", "wet", "cloud", "wind", "aqi", "score"].map((g) => loadGrid(region, g)));
-  return feels.map((f, m) => {
-    const out = new Float32Array(f.length);
-    for (let i = 0; i < f.length; i++) {
-      if (Number.isNaN(f[i])) {
-        out[i] = NaN;
-        continue;
-      }
-      const x = {
-        feelsF: cToF(f[i]), lowF: Number.isNaN(lo[m][i]) ? null : cToF(lo[m][i]), dewF: cToF(dew[m][i]), wetPct: wet[m][i], cloudPct: cloud[m][i], windMph: wind[m][i] / 1.609344,
-        aqi: Number.isNaN(aqi[m][i]) ? null : aqi[m][i], pollen: null,
-      };
-      const shift = Number.isNaN(base[m][i]) ? 0 : base[m][i] - standard.score(x);
-      out[i] = Math.max(0, Math.min(100, scorer.score(x) + shift));
-    }
-    return out;
-  });
-}
-
 // A zip's year-round score exactly as its page shows it: worked out from the same /api/climate
-// answer the page uses (public/app.js render and scoredView), so the two can't disagree. Until it
+// answer the page uses (public/app.js render), so the two can't disagree. Until it
 // arrives the pin shows the score stored with the zips (zips.json), which the API matches unless
 // the zip's year was stored by older code. null when it can't be had.
 const pageScores = {};
@@ -342,16 +303,7 @@ function pageScore(place) {
     .then((c) => {
       const d = c?.days;
       if (!d?.score?.length) return null;
-      let sum = 0;
-      for (let i = 0; i < d.score.length; i++) {
-        sum += personal
-          ? scorer.score({
-            feelsF: cToF(d.feels[i]), lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]), dewF: cToF(d.dew[i]), wetPct: d.wet[i], cloudPct: d.cloud[i], windMph: d.wind[i] / 1.609344,
-            aqi: d.aqi?.[i] ?? null, pollen: d.pollen?.[i] ?? null,
-          })
-          : d.score[i];
-      }
-      return Math.round(sum / d.score.length);
+      return Math.round(d.score.reduce((a, b) => a + b, 0) / d.score.length);
     })
     .catch(() => null);
   return pageScores[place.zip];
@@ -360,7 +312,7 @@ function pageScore(place) {
 // A layer's values for one region in the chosen month (1-12) or the whole year (0), in grid units.
 async function values(region, l, m) {
   if (m === LIVE) return liveValues(region, l);
-  const months = l.id === "score" && personal ? await (grids[`${region}/mine`] ||= personalScore(region)) : await loadGrid(region, l.grid);
+  const months = await loadGrid(region, l.grid);
   const daysOf = (k, v) => (l.year === "days" ? (v * MONTH_DAYS[k]) / 100 : v);
   if (m > 0) {
     if (l.year !== "days") return months[m - 1];
@@ -577,7 +529,7 @@ function popupHtml(rows = [], score = null) {
     `<div class="pop-title">${title}</div>` +
     (sub ? `<div class="pop-sub">${sub}</div>` : "") +
     (rows.length ? `<dl class="pop-rows">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "") +
-    (score != null ? `<div class="pop-score" style="--c:${scoreColor(score)}"><span>${Math.round(score)}</span> ${band(Math.round(score))} year-round${personal ? " (yours)" : ""}</div>` : "") +
+    (score != null ? `<div class="pop-score" style="--c:${scoreColor(score)}"><span>${Math.round(score)}</span> average, nicer than ${yearPercentile(score)}% of US zip codes</div>` : "") +
     (p ? `<a class="pop-go" href="/?zip=${p.zip}${live ? "&view=live" : ""}">${live ? "See live weather →" : "See the whole year →"}</a>` : "")
   );
 }
@@ -594,7 +546,7 @@ async function updatePin() {
   const v = exactLive ?? (await valueAt(layer, m, lng, lat));
   // The year-round score is the nearest zip's own (as on the page the card links to); until that's
   // known, the map's value here.
-  const quick = (!personal && pin.place?.score) || (await valueAt(LAYERS[0], 0, lng, lat));
+  const quick = pin.place?.score || (await valueAt(LAYERS[0], 0, lng, lat));
   if (!pin || pin.lngLat !== ask) return;
   const show = (yearScore) => {
     const scoreOnly = layer.id === "score" && m === 0 && yearScore != null;
@@ -755,10 +707,9 @@ function renderLegend() {
     .join("");
   const unitNote = l.temp ? (us() ? "°F" : "°C") : "";
   $("legend").innerHTML =
-    `<div class="map-legend-head"><strong>${esc(l.id === "score" && personal ? (live ? "Your nice weather now" : "Your nice weather") : labelOf(l))}</strong> <span>${m === LIVE ? liveWhen() : whenText(m)}${unitNote ? `, ${unitNote}` : ""}</span></div>` +
+    `<div class="map-legend-head"><strong>${esc(labelOf(l))}</strong> <span>${m === LIVE ? liveWhen() : whenText(m)}${unitNote ? `, ${unitNote}` : ""}</span></div>` +
     `<div class="map-legend-bar" style="background:linear-gradient(90deg, ${gradient})"></div>` +
     `<div class="map-legend-ticks${l.ticks ? " words" : ""}">${ticks}</div>` +
-    (l.id === "score" && personal ? `<div class="map-legend-note">Using your score settings · <a href="/#personalize">Edit</a></div>` : "") +
     (m === LIVE
       ? `<div class="map-legend-note">Live weather blended from the ${liveData?.points.length || ""} biggest cities</div>`
       : l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
@@ -1004,7 +955,7 @@ addLocateButton($("search"), async () => {
   }
 });
 
-setupPlaces({ scorer, personal, onShow: (zip) => map && showZip(zip), onSavedChange: () => map && renderStars() });
+setupPlaces({ onShow: (zip) => map && showZip(zip), onSavedChange: () => map && renderStars() });
 
 init().catch((err) => {
   console.error(err);

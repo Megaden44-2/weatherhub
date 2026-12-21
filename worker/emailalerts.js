@@ -1,5 +1,5 @@
 // Great-day emails and the weekly email. Great-day emails use the same evening check as the push alerts (worker/alerts.js), sent by email
-// (worker/email.js) to signed-in people who turn it on. Places, score weights and units come from
+// (worker/email.js) to signed-in people who turn it on. Places and units come from
 // the account's saved profile, so they always match what the person sees on the site.
 //
 // An address gets nothing until its owner confirms it from the email we send. Every email has a
@@ -17,7 +17,7 @@ import {
 } from "./alerts.js";
 import { b64u } from "./webpush.js";
 import { emailEnabled, esc, layout, sendEmail, SITE } from "./email.js";
-import { band, cToF, kmhToMph, makeScorer } from "../public/score.js";
+import { band, canScore, cToF, forecastInputs, niceScore } from "../public/score.js";
 
 export const WEEKLY_HOUR = 7; // Sunday, local time
 const WEEKLY_PLACES = 8;
@@ -86,7 +86,7 @@ function confirmEmail(email, token) {
 
 function footerFor(token, what = "great-day emails") {
   const off = linkFor("/email/unsubscribe", token);
-  return `You're getting this because you turned on ${what} at Fairweather. Change your places or score settings on the site.<br>
+  return `You're getting this because you turned on ${what} at Fairweather. Change your places on the site.<br>
 <a href="${off}" style="color:#5d6b7a">Unsubscribe</a> · <a href="${SITE}" style="color:#5d6b7a">fairweather.megaden.cc</a>`;
 }
 
@@ -262,7 +262,7 @@ export async function emailAlertsTick(env, now = Date.now()) {
     }
     if (later) continue;
     const tomorrow = localDate(row.next_at + 86400000, row.tz);
-    const great = greatPlaces(places, forecasts, tomorrow, profile.prefs || null);
+    const great = greatPlaces(places, forecasts, tomorrow);
     if (!great.length) {
       await reschedule(null);
       continue;
@@ -282,9 +282,8 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 const weekdayOf = (date) => { const [y, m, d] = date.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); };
 const BAND_BG = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
-// Each place's next 7 days from `from` (a local date), scored with the person's weights.
-export function weekAhead(places, forecasts, from, prefs) {
-  const { score } = makeScorer(prefs);
+// Each place's next 7 days from `from` (a local date).
+export function weekAhead(places, forecasts, from) {
   const out = [];
   for (const p of places) {
     const f = forecasts.get(p.zip);
@@ -292,13 +291,10 @@ export function weekAhead(places, forecasts, from, prefs) {
     const d = f.days;
     const days = [];
     d.date.forEach((date, i) => {
-      if (date < from || days.length >= 7) return;
+      if (date < from || days.length >= 7 || !canScore(d, i)) return;
       days.push({
         date, hi: d.hi[i], lo: d.lo[i], pop: d.pop[i] ?? 0,
-        score: score({
-          feelsF: cToF(d.feels[i]), lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]), dewF: cToF(d.dew[i]), wetPct: d.pop[i] ?? (d.precip[i] >= 1 ? 100 : 0),
-          cloudPct: d.cloud[i], windMph: kmhToMph(d.wind[i]), aqi: null, pollen: null,
-        }),
+        score: niceScore(forecastInputs(d, i)),
       });
     });
     if (days.length) out.push({ ...p, days });
@@ -326,7 +322,7 @@ export function weeklyEmail(week, { email, token, units }) {
   <span style="color:#5d6b7a;font-size:13px"> · ${p.days.filter((d) => d.score >= 80).length} great</span></td></tr>
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${p.days.map(cell).join("")}</tr></table></td></tr>`).join("");
   const off = linkFor("/email/unsubscribe", token);
-  const intro = `Your saved places this week, scored with your nice weather score. ${great ? `${great} great ${great === 1 ? "day" : "days"} (80+) in all.` : "No great days (80+) this week."}`;
+  const intro = `Your saved places this week, with their nice weather scores. ${great ? `${great} great ${great === 1 ? "day" : "days"} (80+) in all.` : "No great days (80+) this week."}`;
   return {
     to: email,
     subject,
@@ -372,7 +368,7 @@ export async function weeklyTick(env, now = Date.now()) {
       else if (f) forecasts.set(p.zip, f);
     }
     if (later) continue;
-    const week = weekAhead(places, forecasts, localDate(row.weekly_next, row.tz), profile.prefs || null);
+    const week = weekAhead(places, forecasts, localDate(row.weekly_next, row.tz));
     if (!week.length) {
       await reschedule(nextWeek);
       continue;

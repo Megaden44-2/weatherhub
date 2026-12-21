@@ -1,6 +1,6 @@
 // Runs the zip page's own pipeline (getCell in worker/index.js: worker/noaa.js + worker/climate.js)
 // for every zip with NOAA data, and writes what the map needs to match the zip pages:
-// one line per zip: [zip, lat, lon, year-round score as the page shows it, 12 monthly scores]. Usage: node scripts/zip-scores.mjs [shard-start] [shard-end] > out.jsonl
+// one line per zip: [zip, lat, lon, year-round score as the page shows it, 12 monthly scores, the unrounded year-round score]. Usage: node scripts/zip-scores.mjs [shard-start] [shard-end] > out.jsonl
 import fs from "node:fs";
 import path from "node:path";
 import { noaaDaily } from "../worker/noaa.js";
@@ -42,8 +42,8 @@ for (const s of shards.filter((s) => s >= a && s <= b)) {
     const wetMm = wetCutoffs(scaled, wetTargets);
     const c = buildClimate(withWetCutoffs(scaled, wetMm), snap(lat), built.elevation);
     // The page shows the average of the days' (rounded) scores, rounded (public/app.js average).
-    const year = Math.round(c.days.score.reduce((x, y) => x + y, 0) / c.days.score.length);
-    console.log(JSON.stringify([zip, lat, lon, year, c.months.map((m) => m.score)]));
+    const exact = c.days.score.reduce((x, y) => x + y, 0) / c.days.score.length;
+    console.log(JSON.stringify([zip, lat, lon, Math.round(exact), c.months.map((m) => m.score), Math.round(exact * 100) / 100]));
   }
   jsonCache.clear();
 }

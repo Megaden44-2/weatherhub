@@ -1,7 +1,7 @@
 // "Great-day alerts", "Great-day emails" and "Weekly email" in the Favorites sidebar settings: a push notification around 6 PM when
-// tomorrow's forecast scores 80+ (with your own score weights) at one of your saved places.
+// tomorrow's forecast scores 80+ at one of your saved places.
 // Turning it on subscribes this browser through the service worker (sw.js shows the notification)
-// and sends the saved places, score settings, units and time zone to /api/alerts (worker/alerts.js).
+// and sends the saved places, units and time zone to /api/alerts (worker/alerts.js).
 // While it's on, those are sent again whenever they change, so alerts follow your favorites.
 (() => {
   const settings = document.querySelector(".drawer-settings");
@@ -52,10 +52,6 @@
       return [];
     }
   }
-  function prefs() {
-    try { return JSON.parse(localStorage.getItem("prefs") || "null"); } catch { return null; }
-  }
-
   function show(state, message) {
     const on = state === "on";
     for (const b of btns) b.setAttribute("aria-pressed", String((b.dataset.alerts === "on") === on));
@@ -100,11 +96,10 @@
     const payload = {
       subscription: sub.toJSON(),
       places: savedPlaces(),
-      prefs: prefs(),
       units: localStorage.getItem("units") === "metric" ? "metric" : "us",
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
     };
-    const stamp = JSON.stringify([payload.subscription.endpoint, payload.places, payload.prefs, payload.units, payload.tz]);
+    const stamp = JSON.stringify([payload.subscription.endpoint, payload.places, payload.units, payload.tz]);
     if (!force && stamp === localStorage.getItem(SENT_KEY)) return;
     await api("PUT", "/api/alerts", payload);
     localStorage.setItem(SENT_KEY, stamp);
@@ -251,7 +246,7 @@
     return;
   }
   show(isOn() ? "on" : "off");
-  // Keep the server in step with saved places, weights and units as they change.
+  // Keep the server in step with saved places and units as they change.
   const quietSync = () => sync().catch(() => {});
   setTimeout(quietSync, 1500);
   setInterval(quietSync, 20000);

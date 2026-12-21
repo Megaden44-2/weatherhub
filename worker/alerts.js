@@ -1,17 +1,17 @@
 // Great-day alerts: a push notification around 6 PM when tomorrow's forecast scores 80 or more
-// (a "great" day, with the person's own score weights) at one of their saved places.
+// (a "great" day) at one of their saved places.
 //
 // Alerts belong to a browser, not an account: the Favorites drawer (public/alerts.js) sends the
-// push subscription with the saved places, score settings, units and time zone, and sends them
+// push subscription with the saved places, units and time zone, and sends them
 // again whenever they change. Signed in or not, it works the same.
 //
 // Routes: GET /api/alerts/key, PUT /api/alerts, DELETE /api/alerts, POST /api/alerts/test.
 // Cron (worker/index.js): alertsTick checks a few browsers whose 6 PM has come, using forecasts
 // from the National Weather Service kept in D1 for a few hours, so a zip is fetched once for everyone.
 
-import { cleanPrefs, limited } from "./accounts.js";
+import { limited } from "./accounts.js";
 import { nwsLive } from "./nws.js";
-import { cToF, kmhToMph, makeScorer } from "../public/score.js";
+import { canScore, cToF, forecastInputs, niceScore } from "../public/score.js";
 import { sendPush, validEndpoint, vapidKeys } from "./webpush.js";
 
 export const ALERT_HOUR = 18; // local time the evening check runs
@@ -129,17 +129,16 @@ const routes = {
     if (!sub) return json(400, { error: "This browser's push subscription isn't valid." });
     const places = cleanPlaces(b.places);
     if (!places) return json(400, { error: "Places are not valid." });
-    const prefs = b.prefs ? cleanPrefs(b.prefs) : null;
     const units = b.units === "metric" ? "metric" : "us";
     const tz = validTz(b.tz) ? b.tz : "America/New_York";
     const t = Date.now();
     const old = await env.DB.prepare("SELECT tz, next_at FROM push_subs WHERE endpoint = ?").bind(sub.endpoint).first();
     const next = old && old.tz === tz ? old.next_at : nextAt(tz, ALERT_HOUR, t);
-    await env.DB.prepare(`INSERT INTO push_subs (endpoint, p256dh, auth, places, prefs, units, tz, next_at, created, updated)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    await env.DB.prepare(`INSERT INTO push_subs (endpoint, p256dh, auth, places, units, tz, next_at, created, updated)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, places = excluded.places,
-          prefs = excluded.prefs, units = excluded.units, tz = excluded.tz, next_at = excluded.next_at, updated = excluded.updated`)
-      .bind(sub.endpoint, sub.p256dh, sub.auth, JSON.stringify(places), prefs ? JSON.stringify(prefs) : null, units, tz, next, t, t)
+          prefs = NULL, units = excluded.units, tz = excluded.tz, next_at = excluded.next_at, updated = excluded.updated`)
+      .bind(sub.endpoint, sub.p256dh, sub.auth, JSON.stringify(places), units, tz, next, t, t)
       .run();
     return json(200, { ok: true, places: places.length, nextCheck: next });
   },
@@ -214,24 +213,14 @@ export async function forecastFor(env, zip, budget, now) {
 }
 
 // Scores of `date` at each place that has a forecast for it, best first.
-export function greatPlaces(places, forecasts, date, prefs) {
-  const { score } = makeScorer(prefs);
+export function greatPlaces(places, forecasts, date) {
   const out = [];
   for (const p of places) {
     const f = forecasts.get(p.zip);
     const i = f ? f.days.date.indexOf(date) : -1;
-    if (i < 0) continue;
+    if (i < 0 || !canScore(f.days, i)) continue;
     const d = f.days;
-    const s = score({
-      feelsF: cToF(d.feels[i]),
-      lowF: d.lo?.[i] == null ? null : cToF(d.lo[i]),
-      dewF: cToF(d.dew[i]),
-      wetPct: d.pop[i] ?? (d.precip[i] >= 1 ? 100 : 0),
-      cloudPct: d.cloud[i],
-      windMph: kmhToMph(d.wind[i]),
-      aqi: null,
-      pollen: null,
-    });
+    const s = niceScore(forecastInputs(d, i));
     if (s >= GREAT) out.push({ ...p, score: s, hi: d.hi[i], lo: d.lo[i], pop: d.pop[i] ?? 0 });
   }
   return out.sort((a, b) => b.score - a.score);
@@ -289,7 +278,7 @@ export async function alertsTick(env, now = Date.now()) {
 
     // "Tomorrow" in this browser's time zone, as of its 6 PM check.
     const tomorrow = localDate(sub.next_at + 86400000, sub.tz);
-    const great = greatPlaces(places, forecasts, tomorrow, sub.prefs ? JSON.parse(sub.prefs) : null);
+    const great = greatPlaces(places, forecasts, tomorrow);
     if (!great.length) {
       await reschedule(null);
       continue;

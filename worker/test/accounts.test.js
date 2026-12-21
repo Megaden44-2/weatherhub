@@ -49,7 +49,7 @@ async function call(method, url, body, headers = {}) {
 
 const seattle = { zip: "98101", city: "Seattle", state: "WA", avg: 58, peak: 94, bestStart: 182, bestEnd: 243 };
 
-test("account flow: sign up, save places and score settings, sign in elsewhere, delete", async () => {
+test("account flow: sign up, save places, sign in elsewhere, delete", async () => {
   assert.equal((await call("GET", "/me")).body.email, null);
   assert.equal((await call("POST", "/signup", { email: "bad", password: "longenough" })).status, 400);
   assert.equal((await call("POST", "/signup", { email: "a@b.co", password: "short" })).status, 400);
@@ -59,11 +59,10 @@ test("account flow: sign up, save places and score settings, sign in elsewhere, 
   assert.deepEqual(r.body.profile, { places: [seattle], units: "us" }, "unknown keys are dropped");
   assert.equal((await call("POST", "/signup", { email: "a@B.co", password: "longenough" })).status, 409);
 
-  const prefs = { weights: { temperature: 5, humidity: 1, rain: 2, clouds: 1, wind: 1, air: 3, pollen: 2.5 }, idealLoF: 65, idealHiF: 78 };
-  r = await call("PUT", "/profile", { profile: { places: [seattle, { zip: "bad" }], prefs, units: "metric" } });
+  r = await call("PUT", "/profile", { profile: { places: [seattle, { zip: "bad" }], prefs: { weights: { rain: 9 } }, units: "metric" } });
   assert.equal(r.status, 200);
   assert.equal((await call("PUT", "/profile", { profile: { places: "nope" } })).status, 400);
-  assert.deepEqual((await call("GET", "/me")).body.profile, { places: [seattle], prefs, units: "metric" });
+  assert.deepEqual((await call("GET", "/me")).body.profile, { places: [seattle], units: "metric" }, "old score settings are dropped");
 
   // Cross-site and non-JSON writes are refused.
   assert.equal((await call("PUT", "/profile", { profile: {} }, { Origin: "https://evil.example" })).status, 403);
