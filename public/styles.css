@@ -184,15 +184,14 @@ a:hover { color: var(--muted); }
    so nothing jumps when the place arrives. Fades in after a moment, so a fast load never blinks it. */
 #skeleton { animation: sk-in 0.25s 0.12s both; }
 @keyframes sk-in { from { opacity: 0; } }
-.sk-hero { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 0 26px; min-height: 353px; box-sizing: border-box; }
+.sk-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 4px 0 20px; min-height: 136px; box-sizing: border-box; }
 .sk-bar { display: block; border-radius: 12px; background: rgb(var(--fg) / calc(0.1 * var(--tint))); }
-.sk-title { width: min(300px, 70%); height: 40px; }
-.sk-pills { width: min(380px, 92%); height: 36px; border-radius: 18px; }
-.sk-toggle { width: 170px; height: 38px; border-radius: 19px; margin: 6px 0 4px; }
-.sk-num { width: 110px; height: 84px; border-radius: 20px; margin: 4px 0; }
-.sk-line { width: min(300px, 80%); height: 16px; border-radius: 8px; }
-.sk-long { width: min(360px, 90%); height: 20px; }
-.sk-short { width: min(220px, 60%); }
+.sk-badge { width: 112px; height: 112px; border-radius: 26px; }
+.sk-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.sk-title { width: min(360px, 95%); height: 32px; }
+.sk-pills { width: 300px; height: 40px; border-radius: 20px; }
+.sk-line { width: min(420px, 85%); height: 14px; border-radius: 8px; }
+.sk-short { width: min(120px, 40%); }
 .sk-score { height: 733px; }
 .sk-side, .sk-tile { height: 505px; }
 @media (min-width: 1280px) {
@@ -214,7 +213,6 @@ a:hover { color: var(--muted); }
 
 .hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0 8px; }
 .hero h1 { font-size: 34px; font-weight: 500; margin: 0; }
-.hero-title { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
 .save {
   display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px;
   border: 1px solid rgb(var(--fg) / calc(0.4 * var(--tint))); background: none; color: var(--text); font: 600 14px Inter, sans-serif; cursor: pointer;
@@ -222,10 +220,62 @@ a:hover { color: var(--muted); }
 .save svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .save[aria-pressed="true"] { background: var(--text); color: var(--inv-text); }
 .save[aria-pressed="true"] svg { fill: currentColor; }
-.home-btn[aria-pressed="true"] svg { fill: none; }
+/* City guides (worker/pages.js) use the plain centered top. */
 .hero-score { font-size: 88px; font-weight: 300; line-height: 1; }
 .hero-label { font-size: 15px; font-weight: 500; }
 .hero-best { font-size: 18px; font-weight: 500; }
+
+/* The top of a place's page: score badge, when it's nicest, then the view toggle and buttons. */
+#results .hero { flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 14px 28px; padding: 4px 0 20px; text-align: left; }
+.hero-main { display: flex; align-items: center; gap: 24px; flex: 1 1 420px; min-width: 0; }
+.hero-badge {
+  position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 112px; height: 112px; color: #14171f;
+}
+.hero-badge::before { content: ""; position: absolute; inset: 0; border-radius: 26px; background: var(--badge, var(--card)); filter: var(--viz); }
+.hero-badge > * { position: relative; line-height: 1; }
+.hero-badge b { font-size: 56px; font-weight: 500; letter-spacing: -0.02em; }
+.hero-badge span { font-size: 14px; font-weight: 600; }
+.hero-text { min-width: 0; }
+.hero-text p { margin: 0; }
+#results .hero h1 { font-size: 18px; font-weight: 500; color: var(--muted); }
+#results .hero-best { font-size: 36px; font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; margin: 2px 0 6px; text-wrap: balance; }
+#results .hero-label { font-weight: 400; color: var(--muted); }
+.hero-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.hero-actions .view-toggle { margin: 0; }
+.hero-btns { display: flex; gap: 8px; margin-left: auto; }
+.hero .vs-form { flex: 1 1 100%; justify-content: flex-end; margin-top: 0; }
+
+.more { position: relative; }
+#moreBtn { width: 36px; padding: 0; justify-content: center; }
+#moreBtn svg { width: 18px; height: 18px; fill: currentColor; }
+.more-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 6; width: max-content; max-width: calc(100vw - 28px); padding: 6px;
+  border: 1px solid var(--card-line); border-radius: 18px; background: var(--panel); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
+}
+.more-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px 0 12px; border: none; border-radius: 12px;
+  background: none; color: var(--text); font: 500 15px Inter, sans-serif; text-align: left; cursor: pointer;
+}
+.more-menu button:hover { background: rgb(var(--fg) / calc(0.1 * var(--tint))); }
+.more-menu svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+/* Wide screens have room for every button, so the menu opens out into the row. */
+@media (min-width: 761px) {
+  #moreBtn, .more-menu .more-vs, .more-long { display: none; }
+  .more-menu, .more-menu[hidden] { display: contents !important; }
+  .more-menu .embed-btn {
+    width: auto; min-height: 36px; gap: 6px; padding: 0 14px; border: 1px solid rgb(var(--fg) / calc(0.4 * var(--tint))); border-radius: 18px;
+    font: 600 14px Inter, sans-serif;
+  }
+  .more-menu .embed-btn svg { width: 16px; height: 16px; }
+}
+
+.toast {
+  position: fixed; left: 50%; top: max(20px, env(safe-area-inset-top)); z-index: 60; transform: translateX(-50%); margin: 0;
+  width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 12px 20px; border-radius: 22px; background: var(--text); color: var(--inv-text);
+  font-size: 14px; font-weight: 600; overflow-wrap: anywhere; user-select: all;
+}
+.toast:empty { visibility: hidden; padding: 0; }
 
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .span2 { grid-column: span 2; }
@@ -250,6 +300,7 @@ a:hover { color: var(--muted); }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart text { fill: rgb(var(--fg) / 0.82); font-family: Inter, sans-serif; }
 .chart text.ylabel { fill: rgb(var(--fg) / 0.9); paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+.chart .ylabel-back { fill: var(--card); fill-opacity: 0.86; }
 .chart text.today { fill: var(--text); }
 
 
@@ -265,17 +316,7 @@ a:hover { color: var(--muted); }
 [data-theme="light"] .month-bars > .current .pair .bar:not(.this-year):not(.snow) { background: var(--rain-bar); box-shadow: 0 0 0 2px var(--text); }
 [data-theme="light"] .month-bars > .current .bar.snow { background: var(--snow); box-shadow: 0 0 0 2px var(--text); }
 
-/* Home (public/home.js), above the saved places in Favorites. */
-.home-row svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.home-set {
-  display: grid; grid-template-columns: 24px minmax(0, 1fr) 44px; gap: 8px; align-items: center; min-height: 56px;
-  padding: 0 4px; border-radius: 14px; background: rgb(var(--fg) / calc(0.08 * var(--tint)));
-}
-.home-set > svg { justify-self: center; }
-.home-set .saved-name { padding: 8px 0; }
-.home-set .remove svg { width: 16px; height: 16px; }
-.home-empty { display: flex; gap: 10px; align-items: flex-start; margin: 0; }
-.home-empty svg { color: var(--muted); margin-top: 1px; }
+/* Saved places in Favorites. */
 .saved-list { list-style: none; margin: 0; padding: 0; }
 .saved-row {
   display: grid; grid-template-columns: 24px minmax(0, 1fr) 40px 40px; gap: 8px; align-items: center;
@@ -339,15 +380,11 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
 .adfree .note { margin: 10px 0 0; min-height: 0; font-size: 13px; }
 
 /* compare with this year */
-.compare {
-  margin-top: 10px; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px;
-  border-radius: 19px; border: 1px solid rgb(var(--fg) / calc(0.4 * var(--tint))); background: none; color: var(--text);
-  font: 600 14px Inter, sans-serif; cursor: pointer;
-}
 .compare .swatch { width: 18px; height: 3px; border-radius: 2px; background: var(--this-year); }
 .compare[aria-pressed="true"] { background: var(--text); color: var(--inv-text); }
 .compare[aria-pressed="true"] .swatch { background: #d63fb0; }
-.compare-status { margin: 4px 0 0; font-size: 13px; color: var(--muted); min-height: 1.3em; }
+.compare-status { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.compare-status:empty { margin: 0; }
 .key { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; white-space: nowrap; }
 .key i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; background: var(--text); }
 .key i.this-year { background: var(--this-year); }
@@ -369,6 +406,7 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
 .legend span { width: 10px; height: 10px; border-radius: 5px; }
 
 .temp-rows { margin-top: 8px; }
+.temp-daily { margin-top: 14px; padding-top: 8px; border-top: 1px solid rgb(var(--fg) / calc(0.14 * var(--tint))); }
 .temp-row {
   display: grid; grid-template-columns: 44px 40px minmax(0, 1fr) 40px; align-items: center; gap: 10px;
   height: 31px; border-top: 1px solid rgb(var(--fg) / calc(0.12 * var(--tint))); font-size: 15px;
@@ -427,7 +465,8 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
 .month-bars > .current .bar.snow { background: var(--text); box-shadow: 0 0 0 2px rgb(var(--fg) / calc(0.5 * var(--tint))); }
 
 /* buttons, dialogs, accounts, personalization */
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; }
+.card-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px;
   border-radius: 18px; border: 1px solid rgb(var(--fg) / calc(0.4 * var(--tint))); background: none; color: var(--text);
@@ -519,7 +558,7 @@ a.pill { text-decoration: none; }
 .vs-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
 .vs-form label { font-size: 14px; color: var(--muted); }
 .vs-form input {
-  width: 120px; height: 38px; border-radius: 19px; border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint)));
+  width: 180px; height: 38px; border-radius: 19px; border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint)));
   background: var(--field); color: var(--text); padding: 0 14px; font: 500 15px Inter, sans-serif;
 }
 .versus { margin-bottom: 16px; }
@@ -560,18 +599,19 @@ a.pill { text-decoration: none; }
 }
 
 /* air quality and pollen */
+#airCard, #pollenCard { container-type: inline-size; }
 .seasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 14px; }
 .season {
-  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 12px;
   background: rgb(var(--fg) / calc(0.1 * var(--tint))); font-size: 12px; min-width: 0;
 }
 .season > span { color: var(--muted); }
-.season strong { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.season strong { display: flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .season strong i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .season small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .month-bars > .current .bar.air { box-shadow: 0 0 0 2px var(--text); }
 .keys { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-@media (max-width: 520px) {
+@container (max-width: 399px) {
   .seasons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -590,8 +630,22 @@ a.pill { text-decoration: none; }
 @media (max-width: 760px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 12px; }
   .span2, .span4 { grid-column: span 1; }
-  .grid > .card:not(.tile), .grid > .tile.open { grid-column: 1 / -1; }
-  .sk-hero { min-height: 385px; }
+  .grid > .card:not(.tile), .grid > .tile.open, #visitCard { grid-column: 1 / -1; }
+  .sk-hero { min-height: 194px; }
+  .sk-badge { width: 84px; height: 84px; }
+  .sk-pills { width: 100%; margin: 0; }
+  #results .hero { gap: 14px; padding: 0 0 14px; }
+  .hero-main { flex-basis: 100%; gap: 16px; }
+  .hero-badge { width: 84px; height: 84px; }
+  .hero-badge::before { border-radius: 22px; }
+  .hero-badge b { font-size: 42px; }
+  .hero-badge span { font-size: 13px; }
+  #results .hero h1 { font-size: 16px; }
+  #results .hero-best { font-size: 25px; }
+  .hero-wide { display: none; }
+  .hero-actions { flex: 1 1 100%; flex-flow: row wrap; align-items: center; justify-content: space-between; }
+  .hero .vs-form { justify-content: flex-start; }
+  #vsBtn { display: none; }
   .sk-score { height: 804px; }
   .skeleton .grid > .sk-side, .skeleton .grid > .sk-tile { height: 160px; grid-column: span 1; }
   .tile:not(.open) { padding: 0; }
@@ -602,6 +656,24 @@ a.pill { text-decoration: none; }
 }
 @media (min-width: 521px) and (max-width: 760px) {
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #visitCard:not(.open) { grid-column: span 2; }
+}
+/* Two across: temperature takes a full row, months beside the daily chart, and so does pollen, so no row has a hole. */
+@media (min-width: 761px) and (max-width: 1279px) {
+  #tempCard, #pollenCard { grid-column: 1 / -1; }
+  #tempCard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 36px; align-items: center; }
+  #tempCard > .label { grid-column: 1 / -1; }
+  .temp-daily { margin: 0; padding: 0; border-top: none; }
+}
+@media (max-width: 360px) {
+  .hero-actions { gap: 6px; }
+  .hero-actions .view-toggle button { padding: 0 9px; gap: 6px; }
+  .hero-btns { gap: 4px; }
+}
+/* Phones: Save and Share keep their icons and drop their words, so the row fits beside the toggle. */
+@media (max-width: 520px) {
+  #saveBtn, #shareBtn { width: 36px; padding: 0; justify-content: center; }
+  #saveBtn span, #shareBtn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 .mini {
@@ -641,8 +713,9 @@ a.pill { text-decoration: none; }
 
 .live { display: none; }
 #results.live-mode .live { display: block; }
-#results.live-mode .grid, #results.live-mode #versus, #results.live-mode .hero-score, #results.live-mode .hero-label,
-#results.live-mode .hero-best, #results.live-mode .compare, #results.live-mode .compare-status { display: none !important; }
+#results.live-mode .grid, #results.live-mode #versus, #results.live-mode .hero-badge, #results.live-mode .hero-label,
+#results.live-mode .hero-best { display: none !important; }
+#results.live-mode .hero h1 { font-size: 34px; color: var(--text); }
 
 .live-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .live-now, .live-hours { grid-column: 1 / -1; }

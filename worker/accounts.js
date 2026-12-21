@@ -129,7 +129,7 @@ export async function limited(db, key, max, windowMs) {
   return row.results[0].n > max;
 }
 
-// The saved profile: places, score preferences, units and Home. Anything else is refused.
+// The saved profile: places, score preferences and units. Anything else is refused.
 const PLACE_KEYS = { zip: 's', city: 's', state: 's', avg: 'n', peak: 'n', bestStart: 'n', bestEnd: 'n' };
 function cleanPlace(p) {
   if (!p || typeof p !== 'object' || !/^\d{5}$/.test(p.zip)) return null;
@@ -168,10 +168,6 @@ function cleanProfile(p) {
   }
   if (p.prefs != null) out.prefs = cleanPrefs(p.prefs);
   if (p.units === 'us' || p.units === 'metric') out.units = p.units;
-  if (p.home != null) {
-    const h = cleanPlace(p.home);
-    if (h) out.home = { zip: h.zip, city: h.city || '', state: h.state || '' };
-  }
   const json = JSON.stringify(out);
   return json.length <= 16384 ? json : null;
 }

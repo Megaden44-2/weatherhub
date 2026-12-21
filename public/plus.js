@@ -1,8 +1,8 @@
 // Fairweather Plus: one paid plan (no ads, plus the perks below), on every page. Imported by shell.js.
 //
 // Free vs Plus, once Plus can be bought (GET /api/billing says `limits`; until then nothing is limited):
-// - Live view on the zip page: free where you are (the device's location, public/locate.js) and at your
-//   Home; any other place takes Plus.
+// - Live view on the zip page: free where you are (the device's location, public/locate.js) and for your
+//   first favorite; any other place takes Plus.
 // - Favorites: free keeps FREE_PLACES saved places. Places saved before the limit stay.
 // - Live map: Temperature and the nice weather score are free; the other live layers take Plus.
 // The limits are a nudge in the page, not a lock on the data: /api/now and /api/live-map stay open.
@@ -49,7 +49,7 @@ export function liveFree(zip) {
   if (!limited()) return true;
   if (zip && zip === hereZip()) return true;
   try {
-    return JSON.parse(localStorage.getItem("home") || "null")?.zip === zip;
+    return JSON.parse(localStorage.getItem("savedPlaces") || "[]")[0]?.zip === zip;
   } catch {
     return false;
   }
@@ -179,7 +179,7 @@ function renderBox(note = "") {
 
 // ---------- the "Get Plus" dialog ----------
 const WHY = {
-  live: ["Live weather anywhere", "Free accounts get live weather where you are and at your Home. Plus shows it for every place."],
+  live: ["Live weather anywhere", "Free accounts get live weather where you are and for your first favorite. Plus shows it for every place."],
   places: ["Save more places", `Free keeps ${FREE_PLACES} favorites. Plus saves as many as you like.`],
   layers: ["Every live map layer", "Temperature and the nice weather score are free. Plus adds feels like, humidity, wind, clouds, UV and air quality."],
 };

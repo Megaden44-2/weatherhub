@@ -27,7 +27,7 @@
       searchStep,
       MAP_STEP,
       RANKINGS_STEP,
-      { target: "#placesBtn", title: "Favorites and settings", text: "Your Home and the places you save live here. Switch °F and °C, light and dark, or send us feedback here too." },
+      { target: "#placesBtn", title: "Favorites and settings", text: "The places you save live here. Switch °F and °C, light and dark, or send us feedback here too." },
       { title: "Try it now", text: "Search for a place you know. We'll point out a few more things once its year shows up.", then: () => $("#zip")?.focus() },
     ],
     results: [
@@ -36,10 +36,10 @@
       { target: "[data-open-prefs]", title: "Make it yours", text: "Like it hot, or hate humidity? Personalize the score, and add air quality and pollen if they matter to you." },
       { target: "#visitCard", title: "Tap a tile for more", text: "Each tile shows the key number. Tap it to open the full chart, and tap the arrow to close it.", only: "phone" },
       { target: ".view-toggle", title: "Typical year or Live", text: "Typical year shows the averages. Live shows the weather right now and the next 7 days next to what's normal." },
-      { target: "#saveBtn", title: "Save, Home and compare", text: "Save a place to rank it in Favorites, make it Home so Fairweather opens on it, or Compare it side by side with somewhere else.", pad: 6, also: "#vsBtn" },
+      { target: "#saveBtn", title: "Save and share", text: "Save a place to rank it in Favorites, or Share a link to it. Fairweather opens on the last place you looked at.", pad: 6, also: "#shareBtn" },
       MAP_STEP,
       RANKINGS_STEP,
-      { target: "#placesBtn", title: "Favorites", text: "Your Home, saved places and settings live here. Sign in to keep them on every device." },
+      { target: "#placesBtn", title: "Favorites", text: "Your saved places and settings live here. Sign in to keep them on every device." },
     ],
     map: [
       { title: "The US weather map", text: "See what the weather is like across the whole country, any month of the year. Here's how it works." },

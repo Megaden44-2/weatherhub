@@ -1,6 +1,6 @@
 // Gentle sign-up nudges on the home page. None of them ever blocks the page, each shows once (kept
 // in localStorage), and none shows to someone signed in:
-// - a small card at the bottom after you save a 2nd favorite, set Home or personalize your score:
+// - a small card at the bottom after you save a 2nd favorite or personalize your score:
 //   those live only in this browser until you make an account;
 // - a one-time banner on your 3rd visit, when you keep coming back to the same place, offering
 //   great-day emails for it.
@@ -38,13 +38,12 @@ const ready = () => page && page.accountsOn() && !page.signedIn() && !document.q
 // ---- the "save to an account" card ----
 const SAVE_TEXT = {
   saved: "Your favorites are only in this browser. Make a free account to have them on your phone and computer.",
-  home: (place) => `${place} is your Home in this browser. Make a free account to open on it from any device.`,
   prefs: "Your score settings are only in this browser. Make a free account to keep them on every device.",
 };
-export function nudgeSave(reason, place = "") {
+export function nudgeSave(reason) {
   if (store.get("nudge:save") || !ready()) return;
   store.set("nudge:save", String(Date.now()));
-  const text = typeof SAVE_TEXT[reason] === "function" ? SAVE_TEXT[reason](place || "This place") : SAVE_TEXT[reason];
+  const text = SAVE_TEXT[reason];
   const card = document.createElement("div");
   card.className = "nudge-card";
   card.setAttribute("role", "status");

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../index.js";
 import { DATA_VERSION, SCORE_VERSION } from "../climate.js";
+import { placeMeta } from "../placemeta.js";
 import { fakeOutside } from "./fakes.js";
 
 const PUBLIC = new URL("../../public/", import.meta.url);
@@ -188,4 +189,14 @@ test("the old weather.megaden.cc address redirects to fairweather.megaden.cc, pa
   assert.equal(res.headers.get("Location"), "https://fairweather.megaden.cc/weather/wa/seattle?x=1");
   const api = await worker.fetch(new Request("https://weather.megaden.cc/api/climate?zip=98101"), env, ctx);
   assert.equal(api.status, 301);
+});
+
+test("a shared place link names the place, and a live link opens and previews as live", () => {
+  const denver = { zip: "80202", city: "Denver", state: "CO" };
+  const year = placeMeta("https://fairweather.megaden.cc", denver, false);
+  assert.equal(year.url, "https://fairweather.megaden.cc/?zip=80202");
+  assert.match(year.title, /^Denver, CO weather all year$/);
+  const live = placeMeta("https://fairweather.megaden.cc", denver, true);
+  assert.equal(live.url, "https://fairweather.megaden.cc/?zip=80202&view=live");
+  assert.match(live.title, /^Denver, CO weather right now$/);
 });

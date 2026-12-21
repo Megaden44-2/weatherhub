@@ -1,13 +1,12 @@
-import "./shell.js?v=3";
-import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=1"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import "./shell.js?v=4";
+import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=2"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=6";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
-import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=1";
-import { getHome, setHome, setupHomeRow } from "./home.js?v=1";
+import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=2";
 import "./embed-ui.js?v=1"; // "Embed" button next to Save and Compare
 
 // Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
@@ -211,6 +210,23 @@ function dailyChart(el, opts, onHover) {
   let body = "";
   let labels = "";
   const strip = 8 * k; // width of the colored y-axis strip
+  // Band labels sit where no line crosses them: the first clear spot from the left, or, when a line
+  // runs along the whole band, on a small backing of the card's color.
+  const lines = [opts.values, opts.spread?.mid, ...(opts.overlay || []).map((o) => o.values)].filter(Boolean);
+  const labelSpot = (from, cy, width) => {
+    const hits = (x) => lines.some((l) => {
+      for (let i = Math.max(0, Math.floor((x - 4 * k) / 2)); i <= Math.min(364, (x + width + 4 * k) / 2); i++) {
+        if (l[i] != null && Math.abs(y(l[i]) - cy) < 9 * k) return true;
+      }
+      return false;
+    });
+    const todayX = TODAY * 2 + 1;
+    for (let x = from; x + width < W; x += 6 * k) {
+      const nearToday = x < todayX + 44 * k && x + width > todayX - 44 * k;
+      if (!hits(x) && (x === from || !nearToday)) return { x, clear: true };
+    }
+    return { x: from, clear: false };
+  };
   for (const b of opts.bands || []) {
     if (b.from >= opts.max || b.to <= opts.min) continue;
     const top = y(Math.min(b.to, opts.max));
@@ -219,8 +235,11 @@ function dailyChart(el, opts, onHover) {
     if (b.to < opts.max) body += `<line x1="0" x2="${W}" y1="${top}" y2="${top}" stroke="currentColor" stroke-opacity="0.16" stroke-dasharray="${4 * k} ${4 * k}"/>`;
     if (b.solid) labels += `<rect x="0" width="${strip}" y="${top}" height="${Math.max(0, bottom - top)}" fill="${b.solid}"/>`;
     if (b.label && bottom - top >= 13 * k) {
-      const x = b.solid ? strip + 6 * k : 6 * k;
-      labels += `<text x="${x}" y="${(top + bottom) / 2}" dominant-baseline="middle" font-size="${11 * k}" font-weight="600" class="ylabel">${b.label}</text>`;
+      const cy = (top + bottom) / 2;
+      const width = b.label.length * 6.4 * k;
+      const { x, clear } = labelSpot(b.solid ? strip + 6 * k : 6 * k, cy, width);
+      if (!clear) labels += `<rect x="${x - 3 * k}" y="${cy - 7.5 * k}" width="${width + 6 * k}" height="${15 * k}" rx="${4 * k}" class="ylabel-back"/>`;
+      labels += `<text x="${x}" y="${cy}" dominant-baseline="middle" font-size="${11 * k}" font-weight="600" class="ylabel">${b.label}</text>`;
     }
   }
   const line = (values, color, width) => {
@@ -340,6 +359,10 @@ function normalToDate(counts, last) {
   return out;
 }
 
+const bestText = (best) => (best.start === best.end
+  ? `Best around ${dayName(best.peak)}`
+  : `Best from ${dayName(best.start)} to ${dayName(best.end)}`);
+
 // ---------- render ----------
 function render() {
   const c = climate;
@@ -352,18 +375,22 @@ function render() {
 
   renderView();
   $("place").textContent = place.city ? `${place.city}, ${place.state}` : `Zip ${c.zip}`;
-  $("heroScore").textContent = avg;
-  $("heroScoreLabel").innerHTML = `Year-round average nice weather score · ${band(avg)}` +
-    (personal ? ` <span class="hero-tag">Personalized</span>` : "");
+  $("heroScoreNum").textContent = avg;
+  $("heroScoreBand").textContent = band(avg);
+  $("heroScore").style.setProperty("--badge", BAND_COLORS[band(avg)]);
+  $("heroScore").setAttribute("aria-label", `Year-round nice weather score: ${avg} out of 100, ${band(avg)}`);
   $("scoreLabel").textContent = personal ? "Your nice weather score" : "Nice weather score";
-  $("heroBest").textContent = best.start === best.end
-    ? `Best around ${dayName(best.peak)}, peaking at ${best.score}`
-    : `Best from ${dayName(best.start)} to ${dayName(best.end)}, peaking at ${best.score}`;
+  $("heroBest").textContent = bestText(best);
   updateSaveButton();
 
   // Nice weather score
   const ranked = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.score - a.score);
   const worst = ranked[ranked.length - 1];
+  // Great days are counted with the standard score, so a personalized page leaves them out.
+  $("heroScoreLabel").innerHTML =
+    (c.counts && !personal ? `${c.counts.year.great} great days a year. ` : "") +
+    `Scores peak at ${best.score} around ${dayName(best.peak)}<span class="hero-wide"> and are lowest in ${MONTHS[worst.i]} (${worst.score})</span>.` +
+    (personal ? ` <span class="hero-tag">Personalized</span>` : "");
   $("scoreSummary").textContent =
     `Nicest in ${MONTHS[ranked[0].i]} (${ranked[0].score}, ${band(ranked[0].score)}). ` +
     `Least nice in ${MONTHS[worst.i]} (${worst.score}, ${band(worst.score)}).`;
@@ -619,7 +646,6 @@ function renderMinis(days, months, best) {
     chart: spark({ values: months.map(() => 1), min: 0, max: 1, colors: bandColors }),
   });
 
-  const i = TODAY;
   const coldest = Math.min(...months.map((m) => m.lo));
   const warmest = Math.max(...months.map((m) => m.hi));
   const hotM = months.findIndex((m) => m.hi === warmest);
@@ -635,12 +661,6 @@ function renderMinis(days, months, best) {
       chart: spark({ values: c.counts.months.map((m) => m.great), min: 0, max: 31, colors: c.counts.months.map(() => BAND_COLORS.Great) }),
     });
   }
-
-  setMini("dailyCard", {
-    title: "Highs and lows", value: `${fmt.temp(days.hi[i])}° <small>/ ${fmt.temp(days.lo[i])}°</small>`,
-    sub: "Normal for today",
-    chart: spark({ values: days.hi.map(tC), lo: days.lo.map(tC) }),
-  });
 
   const wettest = months.reduce((a, m, k) => (m.precip > months[a].precip ? k : a), 0);
   setMini("precipCard", {
@@ -742,7 +762,7 @@ function dayIndexOf(iso) {
 function renderCompare() {
   const btn = $("compareBtn");
   btn.setAttribute("aria-pressed", String(compare));
-  $("compareText").textContent = compare ? `Showing ${THIS_YEAR} on the charts` : `Compare with ${THIS_YEAR}`;
+  $("compareText").textContent = compare ? `Showing ${THIS_YEAR}` : `Compare with ${THIS_YEAR}`;
   let status = "";
   if (compare) {
     if (recent === "loading") status = `Loading ${THIS_YEAR} so far…`;
@@ -1020,7 +1040,6 @@ function summary(c) {
 const isSaved = (zip) => loadSaved().some((p) => p.zip === zip);
 
 function updateSaveButton() {
-  updateHomeButton();
   const saved = Boolean(climate && isSaved(climate.zip));
   const btn = $("saveBtn");
   btn.setAttribute("aria-pressed", String(saved));
@@ -1109,35 +1128,6 @@ function setDrawer(open) {
 }
 $("placesBtn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open")));
 
-// ---------- Home ----------
-// Your Home place (public/home.js): the bare home page opens on it. Set it with the Home button next
-// to Save; it shows at the top of Favorites and, signed in, saves to your account.
-function updateHomeButton() {
-  const isHome = Boolean(climate && getHome()?.zip === climate.zip);
-  const btn = $("homeBtn");
-  btn.setAttribute("aria-pressed", String(isHome));
-  btn.title = isHome ? "This is your home. Tap to clear it." : "Make this your home: Fairweather opens here";
-}
-$("homeBtn").addEventListener("click", () => {
-  if (!climate) return;
-  setHome(getHome()?.zip === climate.zip ? null : { zip: climate.zip, city: climate.place.city, state: climate.place.state });
-  if (getHome()) nudgeSave("home", climate.place.city);
-});
-addEventListener("homechange", () => {
-  updateHomeButton();
-  onProfileChange.forEach((f) => f());
-});
-addEventListener("storage", (e) => { if (e.key === "home") updateHomeButton(); });
-setupHomeRow($("homeRow"), { href: (zip) => `?zip=${zip}` });
-$("homeRow").addEventListener("click", (e) => {
-  const link = e.target.closest("[data-zip]");
-  if (link && !e.metaKey && !e.ctrlKey) {
-    e.preventDefault();
-    if (window.innerWidth < 1400) setDrawer(false);
-    go(link.dataset.zip);
-  }
-});
-
 // ---------- Best time to visit ----------
 // Uses the (possibly personalized) months. Links to the city guide when that city's page is ready,
 // which is when the cron has put it on the leaderboard.
@@ -1177,6 +1167,52 @@ document.addEventListener("keydown", (e) => {
 });
 $("saveBtn").addEventListener("click", toggleSave);
 
+// ---------- More menu and Share, at the top of a place ----------
+function setMore(open) {
+  $("moreMenu").hidden = !open;
+  $("moreBtn").setAttribute("aria-expanded", String(open));
+}
+$("moreBtn").addEventListener("click", () => setMore($("moreMenu").hidden));
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".more") || e.target.closest("#embedBtn")) setMore(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || $("moreMenu").hidden) return;
+  setMore(false);
+  $("moreBtn").focus();
+});
+
+let toastTimer;
+function toast(text, ms = 2600) {
+  $("toast").textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").textContent = ""; }, ms);
+}
+
+// Shares the view that's open: a Typical year link opens on the typical year, a Live link on live
+// weather. Phones and tablets get their own share sheet; computers copy the link.
+$("shareBtn").addEventListener("click", async () => {
+  if (!climate) return;
+  const isLive = view === "live";
+  const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : `Zip ${climate.zip}`;
+  const url = `${location.origin}/${urlFor(climate.zip)}`;
+  // The standard score's dates: whoever opens the link sees those, not your personalized ones.
+  const title = isLive ? `${name} weather right now` : `${name} weather all year: ${bestText(climate.best).replace("Best", "best")}`;
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    try {
+      return await navigator.share({ title, url });
+    } catch (err) {
+      if (err.name === "AbortError") return; // closed the share sheet
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast(isLive ? "Live weather link copied" : "Typical year link copied");
+  } catch {
+    toast(url, 12000); // copying isn't allowed here: show the link to copy by hand
+  }
+});
+
 // ---------- Live view: current conditions and forecast ----------
 let view = new URLSearchParams(location.search).get("view") === "live" ? "live" : "year";
 let live = null; // { zip, at, data } once loaded, { zip, loading: true }, or { zip, error }
@@ -1211,6 +1247,10 @@ async function loadLive(zip) {
 function renderView() {
   const isLive = view === "live";
   $("results").classList.toggle("live-mode", isLive);
+  if (climate) {
+    const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : climate.zip;
+    document.title = `${name} weather ${isLive ? "right now" : "all year"} · Fairweather`;
+  }
   document.querySelectorAll(".view-toggle button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
   if (!isLive || !climate) return;
   const zip = climate.zip;
@@ -1244,16 +1284,16 @@ function renderLiveView() {
 // Live view for a place that isn't free: what Plus adds, and the free ways to see live weather.
 function renderLiveLocked() {
   const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : `zip ${climate.zip}`;
-  const home = getHome();
+  const fav = loadSaved()[0]; // free too: see liveFree() in public/plus.js
   const here = hereZip();
   const ways = [];
   if (here && here !== climate.zip) ways.push(`<a class="pill" href="?zip=${here}&view=live">Live where you are</a>`);
   else if (!here && "geolocation" in navigator) ways.push(`<button type="button" class="pill" data-live-here>Use my location</button>`);
-  if (home && home.zip !== climate.zip && home.zip !== here) ways.push(`<a class="pill" href="?zip=${home.zip}&view=live">Live at Home</a>`);
+  if (fav && fav.zip !== climate.zip && fav.zip !== here) ways.push(`<a class="pill" href="?zip=${fav.zip}&view=live">Live in ${esc(fav.city || fav.zip)}</a>`);
   $("live").innerHTML = `<div class="card live-locked">
     <p class="plus-kicker">${LOCK_ICON}Fairweather Plus</p>
     <h2>See live weather in ${esc(name)}</h2>
-    <p>Right now, the next 24 hours and the week ahead, against what's normal here. Free accounts get live weather where you are and at their Home; Plus shows it for every place.</p>
+    <p>Right now, the next 24 hours and the week ahead, against what's normal here. Free accounts get live weather where you are and for their first favorite; Plus shows it for every place.</p>
     <div class="live-locked-actions"><button type="button" class="pill solid" data-plus="live">Get Plus</button>${ways.join("")}</div>
   </div>`;
 }
@@ -1290,6 +1330,9 @@ let slowTimer;
 async function load(zip) {
   lastZip = zip;
   localStorage.setItem("lastZip", zip); // the map's "Detailed view" button comes back here
+  // Where the bare home page opens next time. A guess from the internet connection doesn't count until
+  // the visitor has looked at somewhere else, so it's made fresh each visit.
+  if (zip !== localStorage.getItem("guessedZip") || localStorage.getItem("lastViewed")) localStorage.setItem("lastViewed", zip);
   $("welcome").hidden = true;
   $("results").hidden = true;
   $("skeleton").hidden = false;
@@ -1318,7 +1361,6 @@ async function load(zip) {
     $("status").hidden = true;
     $("skeleton").hidden = true;
     $("results").hidden = false;
-    document.title = `${body.place.city ? `${body.place.city}, ${body.place.state}` : zip} weather all year · Fairweather`;
     if (recent && recent !== "loading" && recent.zip !== zip) recent = null;
     if (recent === "loading") recent = null;
     refreshSaved(body);
@@ -1340,7 +1382,6 @@ async function load(zip) {
 $("retry").addEventListener("click", () => load(lastZip));
 
 function go(zip, vs = null) {
-  autoLanded = false;
   $("zip").value = zip;
   $("locHint").hidden = true;
   vsZip = vs && vs !== zip ? vs : null;
@@ -1388,6 +1429,7 @@ function renderVersus() {
   const box = $("versus");
   $("vsBtn").querySelector("span").textContent = vsZip ? "Comparing" : "Compare";
   $("vsBtn").setAttribute("aria-pressed", String(Boolean(vsZip)));
+  $("vsMenuBtn").querySelector("span").textContent = vsZip ? "Stop comparing" : "Compare with another place";
   if (!vsZip || !climate) {
     box.hidden = true;
     box.innerHTML = "";
@@ -1489,6 +1531,10 @@ $("vsBtn").addEventListener("click", () => {
   $("vsBtn").setAttribute("aria-expanded", String(!form.hidden));
   if (!form.hidden) $("vsZip").focus();
 });
+$("vsMenuBtn").addEventListener("click", () => {
+  setMore(false);
+  $("vsBtn").click();
+});
 attachSearch($("vsForm"), $("vsZip"), {
   onPick: ({ zip }) => {
     if (!climate) return;
@@ -1532,14 +1578,14 @@ document.querySelectorAll(".units button").forEach((b) => b.addEventListener("cl
 // already let this site use it ("Use my location"), otherwise from their IP (via /api/where).
 // Only on the first page load: going back to the bare home page later shows the welcome.
 let askedWhere = false;
-let autoLanded = false; // opened on the device's location or the IP guess, not a place the visitor chose
 async function openOnLocalZip() {
   askedWhere = true;
   $("welcome").hidden = true;
   $("skeleton").hidden = false;
-  let zip = getHome()?.zip || null;
+  let zip = null;
   let fromIp = false;
-  if (!zip && await locationAllowed()) zip = (await locateZip({ timeout: 6000 }).catch(() => null))?.zip || null;
+  if (await locationAllowed()) zip = (await locateZip({ timeout: 6000 }).catch(() => null))?.zip || null;
+  if (!zip) zip = localStorage.getItem("lastViewed");
   if (!zip) try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);
@@ -1550,9 +1596,8 @@ async function openOnLocalZip() {
   } catch {}
   // Leave it alone if the visitor already searched or navigated meanwhile.
   if (location.search || lastZip) return;
-  if (getHome()) [zip, fromIp] = [getHome().zip, false]; // the account's Home arrived meanwhile
   if (zip && /^\d{5}$/.test(zip)) {
-    autoLanded = getHome()?.zip !== zip;
+    if (fromIp) localStorage.setItem("guessedZip", zip);
     // A guess from the internet connection can be a town or two off: offer the device's location.
     $("locHint").hidden = !fromIp || !("geolocation" in navigator) || localStorage.getItem("locHintOff") === "1";
     history.replaceState(null, "", `?zip=${zip}`);
@@ -1734,7 +1779,7 @@ async function api(method, url, body) {
   return { status: r.status, data };
 }
 
-const profileNow = () => ({ places: loadSaved(), prefs: prefs || null, units, home: getHome() });
+const profileNow = () => ({ places: loadSaved(), prefs: prefs || null, units });
 
 function accountHeader() {
   $("accountText").textContent = account
@@ -1754,16 +1799,8 @@ function adopt(data) {
   account = { email: data.email };
   hasPassword = data.hasPassword !== false;
   const p = data.profile;
-  if (p && ((p.places && p.places.length) || p.prefs || p.home)) {
+  if (p && ((p.places && p.places.length) || p.prefs)) {
     localStorage.setItem(SAVED_KEY, JSON.stringify(p.places || []));
-    if (p.home) {
-      setHome(p.home);
-      // Signed in on a new device: the page may have opened on a guess before the account answered.
-      if (autoLanded && p.home.zip !== lastZip) {
-        history.replaceState(null, "", `?zip=${p.home.zip}`);
-        fromUrl();
-      }
-    } else if (getHome()) pushSoon(); // a home set before signing in joins the account
     if (p.units) setUnits(p.units, { save: false });
     setPrefs(p.prefs || null, { save: false });
     updateSaveButton();
@@ -1966,7 +2003,7 @@ api("GET", "/me").then((r) => {
 setUnits(units, { save: false });
 // Links from the other pages' sidebar: /#personalize opens the score settings, /#places the drawer,
 // /#signin, /#signup and /#account the account dialog. Read before fromUrl(), which can swap the
-// address for your Home's ?zip= (dropping the #) before this runs.
+// address for a place's ?zip= (dropping the #) before this runs.
 const wantOnLoad = location.hash.slice(1);
 // Sign in with Google came back with a problem (worker/accounts.js): say it in the sign-in box.
 const googleError = new URLSearchParams(location.search).get("gerr");
