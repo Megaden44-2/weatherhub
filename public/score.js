@@ -112,11 +112,12 @@ export function band(score) {
 // scripts/year-percentiles.mjs (the lowest is set to 40, where nearly none fall below).
 export const YEAR_PERCENTILES = [40, 43.5, 44.9, 46, 46.7, 47.3, 47.8, 48.4, 48.9, 49.3, 49.8, 50.2, 50.6, 51, 51.6, 52.3, 53.4, 54.5, 55.9, 60.1, 88.7];
 
-// The share of US zip codes (1 to 99%) whose year-round average is below this one.
+// The share of US zip codes (1 to 99%) whose year-round average is below this one. Rounds first, so every
+// page says the same about the same score.
 export function yearPercentile(avg) {
   const q = YEAR_PERCENTILES;
   const pts = q.map((v, i) => [v, i * 5]);
-  return Math.max(1, Math.min(99, Math.round(curve(pts, avg))));
+  return Math.max(1, Math.min(99, Math.round(curve(pts, Math.round(avg)))));
 }
 
 // The band whose color a year-round average takes, by where it stands in the country.

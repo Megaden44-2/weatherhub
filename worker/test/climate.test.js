@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayIndex, smooth, buildClimate, bestStretch, countDays, buildRecent, uvEstimate, precipFactors, applyPrecipFactors, wetCutoffs, withWetCutoffs, snowTargets, snowFactors, adjustForElevation } from "../climate.js";
+import { dayIndex, smooth, buildClimate, bestStretch, countDays, buildRecent, uvEstimate, fillRain, precipFactors, applyPrecipFactors, wetCutoffs, withWetCutoffs, snowTargets, snowFactors, adjustForElevation } from "../climate.js";
 import { niceScore, band, canScore, cToF, factors, forecastInputs, pointsLost, yearBand, yearPercentile } from "../../public/score.js";
 
 test("dayIndex maps dates onto a 365-day year and skips Feb 29", () => {
@@ -267,4 +267,15 @@ test("adjustForElevation cools a zip above its grid point by the lapse rate", ()
   assert.equal(up.temperature_2m_min[0], -3.25);
   assert.equal(up.dew_point_2m_mean[0], -3);
   assert.equal(adjustForElevation(daily, 100, null), daily);
+});
+
+test("a zip with no rain gauge gets days that match its normals, and without normals still gets a score", () => {
+  const daily = { ...syntheticDaily() };
+  assert.equal(fillRain(daily, [], []), daily, "real rain records are left alone");
+  daily.precipitation_sum = daily.time.map(() => null);
+  const c = buildClimate(fillRain(daily, new Array(12).fill(60), new Array(12).fill(6)));
+  assert.ok(c.months.every((m) => m.wet > 15 && m.wet < 25), `wet days ${c.months.map((m) => m.wet)}`);
+  assert.ok(Math.abs(c.year.precip - 720) < 30, `rain ${c.year.precip}`);
+  assert.ok(c.months[6].score > 60);
+  assert.ok(buildClimate(fillRain(daily, null, null)).months[6].score > 60);
 });

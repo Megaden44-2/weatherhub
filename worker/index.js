@@ -13,7 +13,7 @@ import { emailAlerts, emailAlertsTick, weeklyTick } from "./emailalerts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
 import { pages, setCellBuilder } from "./pages.js";
 import {
-  applyPrecipFactors, buildClimate, buildRecent, DATA_VERSION, dayIndex, precipFactors, SCORE_VERSION,
+  applyPrecipFactors, buildClimate, buildRecent, DATA_VERSION, dayIndex, fillRain, precipFactors, SCORE_VERSION,
   snowFactors, snowTargets, wetCutoffs, withWetCutoffs,
 } from "./climate.js";
 import { EXTRAS_VERSION, withExtras } from "./air.js";
@@ -140,6 +140,7 @@ export async function getCell(env, ctx, { zip, lat, lon }, { withFactors = false
   const built = await noaaDaily(zip, lat, (path) => asset(env, path), (path) => assetBytes(env, path), lon);
   if (!built) return { error: json({ error: `There's no weather station near zip code ${zip} yet. Try a nearby zip.` }, 404) };
   const [normals, wetTargets] = (await lookupPrecip(zip, env)) || [];
+  built.daily = fillRain(built.daily, normals, wetTargets);
   const factors = precipFactors(built.daily, normals);
   const snow = snowFactors(built.daily, snowTargets(await asset(env, "/data/snow.json"), lat, lon, built.elevation), factors);
   const scaled = applyPrecipFactors(built.daily, factors, snow);

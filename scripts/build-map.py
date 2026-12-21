@@ -474,7 +474,7 @@ def build_region(region, folder, coords, hourly, wet_st, snow_st, air_st):
 
     feels = apparent(hi, dew, wind)
     uv = uv_month(LAT, elev, cloud)
-    sc = score(feels, lo, dew, wet, cloud, wind)
+    sc = score(hi, lo, dew, wet, precip, cloud, wind)
 
     layers = {"hi": hi, "lo": lo, "feels": feels, "dew": dew, "precip": precip, "snow": snow, "wet": wet,
               "wind": wind, "cloud": cloud, "uv": uv, "aqi": aqi, "score": sc}

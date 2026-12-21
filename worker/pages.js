@@ -10,7 +10,8 @@ import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { NOAA_LAST } from "./noaa.js";
 import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.js";
 import { MONTH_SLUGS, cityRanks, cityRanksCard, monthPage, monthPaths, rankingPage, rankingPaths, rankingsIndex, statePage } from "./rankings.js";
-import { yearPercentile } from "../public/score.js";
+import { yearBand, yearPercentile } from "../public/score.js";
+import { currentCell, currentRow, currentScores, yearScore } from "./cityscores.js";
 import { INFO_PAGES } from "./info.js";
 import { top25Page } from "./top25.js";
 import { adsOn } from "./ads.js";
@@ -20,7 +21,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 24;
+const TEMPLATE_VERSION = 25;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -129,9 +130,15 @@ export function setCellBuilder(fn) {
 export async function storedCell(env, zip, lat, lon) {
   if (env.CLIMATE) {
     const key = `${snap(lat).toFixed(2)},${snap(lon).toFixed(2)}`;
-    for (const v of SHOWN_VERSIONS) {
-      const cell = await env.CLIMATE.get(`v${v}:${NOAA_LAST}:${key}:${zip}`, "json");
-      if (cell) return cell;
+    const [current, ...older] = SHOWN_VERSIONS;
+    const read = (v) => env.CLIMATE.get(`v${v}:${NOAA_LAST}:${key}:${zip}`, "json");
+    const cell = await read(current);
+    if (cell) return cell;
+    // Not rebuilt yet since the formula changed: the older year with today's scores.
+    const scores = (await currentScores(env))[zip];
+    for (const v of scores ? older : []) {
+      const old = await read(v);
+      if (old) return currentCell(old, scores);
     }
   }
   if (!buildCell) return null;
@@ -148,7 +155,7 @@ export async function loadedCities(env) {
     `SELECT ${cols} FROM board
       WHERE source = 'city' AND version IN (${SHOWN_VERSIONS.map(() => "?").join(",")}) AND last_year = ? ORDER BY avg DESC`
   ).bind(...SHOWN_VERSIONS, NOAA_LAST).all();
-  const base = "zip, city, state, avg, nice, great, poor, updated";
+  const base = "zip, city, state, version, avg, nice, great, poor, updated";
   let results;
   try {
     ({ results } = await query(`${base}, summary`));
@@ -162,9 +169,11 @@ export async function loadedCities(env) {
   // Rows stored before a city was renamed in cities.json ("Louisville/Jefferson County metro government", "Urban Honolulu").
   // While the cron upgrades old rows a city can briefly have two; keep the first (best) one.
   const seen = new Set();
-  return results.filter((r) => r.city && STATES[r.state] && !seen.has(r.zip) && seen.add(r.zip)).map((r) => ({
-    ...r, city: cityName(r.city), summary: r.summary ? JSON.parse(r.summary) : null,
-  }));
+  const rows = results.map((r) => ({ ...r, summary: r.summary ? JSON.parse(r.summary) : null }));
+  const scores = rows.some((r) => r.version !== SHOWN_VERSIONS[0]) ? await currentScores(env) : {};
+  return rows.map((r) => currentRow(r, scores)).filter(Boolean).sort((a, b) => b.avg - a.avg)
+    .filter((r) => r.city && STATES[r.state] && !seen.has(r.zip) && seen.add(r.zip))
+    .map((r) => ({ ...r, city: cityName(r.city) }));
 }
 
 // ---------- embeddable widget (worker/embed.js) ----------
@@ -268,7 +277,7 @@ async function cityPage(url, env, state, citySlug) {
   const name = `${city}, ${state}`;
   const stateName = STATES[state] || state;
   const months = cell.months;
-  const avg = Math.round(cell.days.score.reduce((a, b) => a + b, 0) / cell.days.score.length);
+  const avg = yearScore(cell);
   const { best, avoid } = bestMonths(months);
   const hottest = months.reduce((b, m, i) => (m.hi > months[b].hi ? i : b), 0);
   const coldest = months.reduce((b, m, i) => (m.lo < months[b].lo ? i : b), 0);
@@ -391,7 +400,7 @@ ${linkList(sameState.length ? `More in ${stateName}` : "", sameState)}
 ${linkList(similar.length ? `Places with a similar score` : "", similar)}
 ${cityRanksCard(city, cityRanks(others, zip))}
 ${compareWith.length ? `<section class="card links"><h2 class="label">Compare ${esc(city)} with</h2><ul>${compareWith.map((o) =>
-    `<li><a href="${o.path}">${esc(city)} vs ${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>` : ""}
+    `<li><a href="${o.path}">${esc(city)} vs ${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>` : ""}
 
 <section class="card how">
   <h2 class="label">How the score works</h2>
@@ -408,7 +417,7 @@ export function cap(s) {
 function linkList(title, list) {
   if (!title) return "";
   return `<section class="card links"><h2 class="label">${esc(title)}</h2><ul>${list.map((o) =>
-    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`;
+    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`;
 }
 
 // Bars for each month's score, colored by band, best months outlined.
@@ -458,13 +467,13 @@ async function indexPage(url, env) {
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › City guides</nav>
 <section class="hero">
   <h1>Best time to visit US cities</h1>
-  <p class="intro">Month-by-month weather and the nicest time of year for ${loaded.length} of the ${total} biggest US cities, from 10 years of daily weather history. More cities are added every hour. For anywhere else, <a href="/">look up a zip code</a>, <a href="/compare">compare two cities</a>, or see the <a href="/rankings">weather rankings</a>.</p>
+  <p class="intro">Month-by-month weather and the nicest time of year for ${loaded.length} of the ${total} biggest US cities, from 10 years of daily weather history. For anywhere else, <a href="/">look up a zip code</a>, <a href="/compare">compare two cities</a>, or see the <a href="/rankings">weather rankings</a>.</p>
 </section>
 ${top.length ? `<section class="card links"><h2 class="label">Nicest weather year-round</h2><ol class="ranked">${top.map((o) =>
-    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ol></section>` : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}
+    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ol></section>` : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}
 ${states.map((st) => `<section class="card links"><h2 class="label">${esc(STATES[st])}</h2><ul>${byState[st]
     .sort((a, b) => a.city.localeCompare(b.city))
-    .map((o) => `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`).join("\n")}`;
+    .map((o) => `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`).join("\n")}`;
   return html(page({
     title: "Best Time to Visit US Cities: Weather by Month | Fairweather",
     description: "When the weather is nicest in the biggest US cities: average temperature, rain, humidity, wind and clouds by month, with a nice weather score.",

@@ -81,7 +81,8 @@ US zip codes instead (`YEAR_PERCENTILES`). A forecast blends its dry and wet sco
 
 To change the formula, edit `CURVES` in `public/score.js`, bump `SCORE_VERSION` so cached results refresh,
 rebuild `YEAR_PERCENTILES` (`scripts/zip-scores.mjs`, then `scripts/year-percentiles.mjs`), mirror it in
-`scripts/map_score.py`, then run `npm run map-rescore` to rebuild the map's score layer.
+`scripts/map_score.py`, run `npm run map-rescore` to rebuild the map's score layer (and bump `DATA_V` in
+`public/map.js`), then `npm run city-scores`, which rankings and guides use until the cron has rebuilt every city.
 
 ## Data and licensing
 

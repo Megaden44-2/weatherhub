@@ -14,8 +14,8 @@ export { SCORE_VERSION, bestStretch };
 export const DATA_VERSION = 5;
 // Stored results the leaderboard and city pages may show. Older rows are rebuilt by the cron
 // (worker/board.js seedNext), one per run, and hidden until then.
-// 1.4 (before the overnight low counted) and 2.4 (before gusts; same score) stay visible until the
-// cron has rebuilt each place. So do 2.5 rows, from before the universal score (3.x).
+// Rows from before the universal score (3.x) stay visible until the cron has rebuilt each place, with
+// current scores filled in (worker/cityscores.js).
 export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "2.5", "2.4", "1.4"];
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -97,6 +97,25 @@ export function uvEstimate(i, latDeg, elevationM, shortwaveMJ) {
   if (rso <= 0) return 0;
   const sun = Math.max(0.1, Math.min(1, shortwaveMJ / rso));
   return clearUv * sun ** 0.75; // UV gets through clouds a little better than total sunlight
+}
+
+// A few dozen zips have weather stations nearby but none that measured rain. Stand in days that match the
+// zip's NOAA normals: each month's usual number of wet days, evenly spaced, sharing its usual rain.
+// Where there are no normals either (parts of Alaska) the days count as dry, so the zip still gets a score.
+// normals: mm per month; wetDays: wet days per month.
+export function fillRain(daily, normals, wetDays) {
+  if (daily.precipitation_sum?.some((v) => v != null)) return daily;
+  const precipitation_sum = daily.time.map((date) => {
+    const m = Number(date.slice(5, 7)) - 1;
+    const d = Number(date.slice(8, 10));
+    const perDay = (normals && wetDays?.[m] || 0) / MONTH_DAYS[m];
+    return Math.floor(d * perDay) > Math.floor((d - 1) * perDay) ? normals[m] / wetDays[m] : 0;
+  });
+  const snowfall_sum = precipitation_sum.map((p, t) => {
+    const mean = (daily.temperature_2m_max[t] + daily.temperature_2m_min[t]) / 2;
+    return p * Math.max(0, Math.min(1, (3 - mean) / 4)) * 0.7; // as synthDaily in noaa.js
+  });
+  return { ...daily, precipitation_sum, snowfall_sum };
 }
 
 // ERA5 spreads rain over a ~25 km grid cell, so near mountains and water it can be badly off

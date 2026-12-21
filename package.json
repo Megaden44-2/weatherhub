@@ -13,6 +13,7 @@
     "precip": "python3 scripts/build-precip.py",
     "air": "python3 scripts/build-air.py",
     "map": "python3 scripts/build-map.py && python3 scripts/match-map-scores.py",
+    "city-scores": "node scripts/city-scores.mjs",
     "map-scores": "python3 scripts/match-map-scores.py",
     "map-rescore": "python3 scripts/rescore-map.py && python3 scripts/match-map-scores.py",
     "noaa": "python3 scripts/build-noaa.py",

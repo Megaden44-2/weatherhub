@@ -24,7 +24,7 @@ const VIEWS = {
   pr: [[-67.3, 17.9], [-65.2, 18.55]],
 };
 // Bump when the files in /data/map/ change, so browsers don't keep the old ones for hours.
-const DATA_V = 4;
+const DATA_V = 5;
 const PIN_MAX_KM = 60; // farther than this from any zip (open sea, wilderness): no zip page to offer
 
 let units = localStorage.getItem("units") === "metric" ? "metric" : "us";
@@ -48,9 +48,13 @@ const AQI_BANDS = [[51, "Good"], [101, "Moderate"], [151, "Unhealthy for some"],
 const LAYERS = [
   {
     id: "score", label: "Nice weather", grid: "score", year: "mean",
-    stops: [[30, "#d9534f"], [45, "#ff9a76"], [55, "#ffcf6e"], [65, "#d7ec74"], [78, "#7fe3a5"], [90, "#2fb37a"]],
-    toUS: (v) => v, text: (v) => `${Math.round(v)} · ${band(Math.round(v))}`,
-    ticks: [[40, "Poor"], [60, "Fair"], [80, "Nice"], [90, "Great"]],
+    stops: [[10, "#d9534f"], [32, "#ff9a76"], [50, "#ffcf6e"], [68, "#d7ec74"], [82, "#7fe3a5"], [95, "#2fb37a"]],
+    // Most places average 40 to 60 over a year, so the year gets its own scale (colours by where a
+    // score stands among US zip codes, as yearBand in score.js).
+    yearStops: [[25, "#d9534f"], [43, "#ff9a76"], [48.5, "#ffcf6e"], [52, "#d7ec74"], [60, "#7fe3a5"], [80, "#2fb37a"]],
+    toUS: (v) => v, text: (v, year) => (year ? `${Math.round(v)} average` : `${Math.round(v)} · ${band(Math.round(v))}`),
+    ticks: [[30, "Poor"], [50, "Fair"], [70, "Nice"], [90, "Great"]],
+    yearTicks: [[25, "25"], [43, "43"], [48.5, "48"], [52, "52"], [60, "60"], [80, "80+"]],
   },
   {
     id: "hi", label: "Daytime highs", grid: "hi", year: "mean", temp: true,
@@ -533,7 +537,7 @@ function popupHtml(rows = [], score = null) {
     (p ? `<a class="pop-go" href="/?zip=${p.zip}${live ? "&view=live" : ""}">${live ? "See live weather →" : "See the whole year →"}</a>` : "")
   );
 }
-const scoreColor = (s) => `rgb(${colorAt(LAYERS[0].stops, s).join(",")})`;
+const scoreColor = (s) => `rgb(${colorAt(LAYERS[0].yearStops, s).join(",")})`;
 
 async function updatePin() {
   if (!pin?.lngLat) return;
@@ -702,14 +706,15 @@ function renderLegend() {
     return 100;
   };
   const gradient = stops.map(([v, c]) => `${c} ${pos(v).toFixed(1)}%`).join(", ");
-  const ticks = (l.ticks || stops.map(([v]) => [v, legendLabel(l, v)]))
+  const words = m === 0 && l.yearTicks ? null : l.ticks;
+  const ticks = (words || (m === 0 && l.yearTicks) || stops.map(([v]) => [v, legendLabel(l, v)]))
     .map(([v, t]) => `<span style="left:${pos(v).toFixed(1)}%">${esc(t)}</span>`)
     .join("");
   const unitNote = l.temp ? (us() ? "°F" : "°C") : "";
   $("legend").innerHTML =
     `<div class="map-legend-head"><strong>${esc(labelOf(l))}</strong> <span>${m === LIVE ? liveWhen() : whenText(m)}${unitNote ? `, ${unitNote}` : ""}</span></div>` +
     `<div class="map-legend-bar" style="background:linear-gradient(90deg, ${gradient})"></div>` +
-    `<div class="map-legend-ticks${l.ticks ? " words" : ""}">${ticks}</div>` +
+    `<div class="map-legend-ticks${words ? " words" : ""}">${ticks}</div>` +
     (m === LIVE
       ? `<div class="map-legend-note">Live weather blended from the ${liveData?.points.length || ""} biggest cities</div>`
       : l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");

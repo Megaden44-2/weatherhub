@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rebuilds the map's score layer (public/data/map/<region>/score.png) from the map's own stored
-layers (feels, lo, dew, wet, cloud, wind) with the current formula (map_score.py, which mirrors
+layers (hi, lo, dew, wet, precip, cloud, wind) with the current formula (map_score.py, which mirrors
 public/score.js). Use it after a score formula change instead of rebuilding the whole map
 from NOAA's source files, then run match-map-scores.py to land it on the zip pages' numbers.
 
@@ -28,8 +28,7 @@ def main():
             v = lay["min"] + (code.astype(np.float64) - 1) * lay["step"]
             v = v ** 2 if lay["sqrt"] else v
             return np.where(code > 0, v, np.nan)
-        feels, lo, dew, wet, cloud, wind = (read(n) for n in ["feels", "lo", "dew", "wet", "cloud", "wind"])
-        sc = score(feels, lo, dew, wet, cloud, wind)
+        sc = score(*(read(n) for n in ["hi", "lo", "dew", "wet", "precip", "cloud", "wind"]))
         code = np.clip(np.round((sc - SCORE_MIN) / SCORE_STEP) + 1, 1, 255)
         code[np.isnan(sc)] = 0
         img = code.astype(np.uint8).reshape(12 * r["rows"], r["cols"])

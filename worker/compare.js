@@ -7,6 +7,8 @@
 // noindex, so search engines see ~10 sensible comparisons per city rather than all 45,000 pairs.
 
 import { BANDS_TEXT, SCORE_TEXT } from "./scoretext.js";
+import { yearBand, yearPercentile } from "../public/score.js";
+import { yearScore } from "./cityscores.js";
 import { MONTHS, band, bestMonths, cityPath, listMonths, slug, stretchText } from "../public/visit.js";
 import {
   BAND_COLORS, C, F, asset, cap, esc, html, inch, loadedCities, mph, page, storedCell,
@@ -101,7 +103,7 @@ function profile(entry, cell) {
   const all = m.map((_, i) => i);
   return {
     zip, city, state, months: m, best: cell.best,
-    avg: Math.round(cell.days.score.reduce((a, b) => a + b, 0) / cell.days.score.length),
+    avg: yearScore(cell),
     great: cell.counts ? Math.round(cell.counts.year.great) : null,
     poor: cell.counts ? Math.round(cell.counts.year.poor) : null,
     summerHi: mean(SUMMER, "hi"),
@@ -180,7 +182,7 @@ export async function comparePage(url, env, keyA, keyB) {
     ${[a, b].map((p, i) => `<a class="vs-side" href="${cityPath(p.city, p.state)}">
       <span class="vs-name"><span class="key" style="background:${SERIES[i]}"></span>${esc(p.city)}, ${p.state}</span>
       <span class="vs-score">${p.avg}</span>
-      <span class="hero-label">${band(p.avg)} year-round${p.great != null ? ` · ${p.great} great days` : ""}</span>
+      <span class="hero-label">Nicer than ${yearPercentile(p.avg)}% of US zip codes${p.great != null ? ` · ${p.great} great days` : ""}</span>
     </a>`).join(`<span class="vs-mid">vs</span>`)}
   </div>
   <a class="cta" href="/?zip=${a.zip}&amp;vs=${b.zip}">Compare them in the app →</a>
@@ -365,7 +367,7 @@ function lineChart(series, { min, max, label }) {
 function linkList(title, list) {
   if (!list.length) return "";
   return `<section class="card links"><h2 class="label">${esc(title)}</h2><ul>${list.map((o) =>
-    `<li><a href="${o.path}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[band(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`;
+    `<li><a href="${o.path}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`;
 }
 
 function missing(url, entries) {
@@ -396,11 +398,11 @@ export async function compareIndex(url, env) {
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › Compare cities</nav>
 <section class="hero">
   <h1>Compare city weather</h1>
-  <p class="intro">Side-by-side weather for ${pairs.size} pairs of US cities: temperature, humidity, rain, snow and a nice weather score for every month. More cities are added every hour. To compare any two zip codes, <a href="/">use the app</a>.</p>
+  <p class="intro">Side-by-side weather for ${pairs.size} pairs of US cities: temperature, humidity, rain, snow and a nice weather score for every month. To compare any two zip codes, <a href="/">use the app</a>.</p>
 </section>
 ${sorted.length ? sorted.map(({ city, list }) => `<section class="card links"><h2 class="label">${esc(city.city)}, ${city.state} vs</h2><ul>${list
     .sort((x, y) => rank.get(x.other.zip) - rank.get(y.other.zip))
-    .map(({ path, other }) => `<li><a href="${path}">${esc(other.city)}, ${other.state}</a><span class="chip" style="background:${BAND_COLORS[band(other.avg)]}">${other.avg}</span></li>`).join("")}</ul></section>`).join("\n")
+    .map(({ path, other }) => `<li><a href="${path}">${esc(other.city)}, ${other.state}</a><span class="chip" style="background:${BAND_COLORS[yearBand(other.avg)]}">${other.avg}</span></li>`).join("")}</ul></section>`).join("\n")
     : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}`;
   return html(page({
     title: "Compare Weather Between US Cities | Fairweather",
