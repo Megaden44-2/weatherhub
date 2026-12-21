@@ -4,7 +4,7 @@
 
 import { googleLink } from "./nudge.js?v=1";
 import { band, cToF, kmhToMph } from "./score.js?v=6";
-import { setupHomeRow } from "./home.js?v=1";
+import { setupHomeRow } from "./home.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const SAVED_KEY = "savedPlaces";

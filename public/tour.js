@@ -36,7 +36,7 @@
       { target: "[data-open-prefs]", title: "Make it yours", text: "Like it hot, or hate humidity? Personalize the score, and add air quality and pollen if they matter to you." },
       { target: "#visitCard", title: "Tap a tile for more", text: "Each tile shows the key number. Tap it to open the full chart, and tap the arrow to close it.", only: "phone" },
       { target: ".view-toggle", title: "Typical year or Live", text: "Typical year shows the averages. Live shows the weather right now and the next 7 days next to what's normal." },
-      { target: "#saveBtn", title: "Save, Home and compare", text: "Save a place to rank it in Favorites, make it Home so Fairweather opens on it, or Compare it side by side with somewhere else.", pad: 6, also: "#vsBtn" },
+      { target: "#saveBtn", title: "Save, share and more", text: "Save a place to rank it in Favorites, or Share a link to it. Under ••• you can make it your Home, so Fairweather opens on it.", pad: 6, also: "#moreBtn" },
       MAP_STEP,
       RANKINGS_STEP,
       { target: "#placesBtn", title: "Favorites", text: "Your Home, saved places and settings live here. Sign in to keep them on every device." },

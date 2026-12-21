@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Fairweather">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=28">
+<link rel="stylesheet" href="styles.css?v=29">
 </head>
 <body>
 <div class="page">
@@ -76,13 +76,13 @@
          when there's nothing to show, so opening a place never flashes the welcome first. -->
     <div id="skeleton" class="skeleton" aria-hidden="true">
       <div class="sk-hero">
-        <span class="sk-bar sk-title"></span>
+        <span class="sk-bar sk-badge"></span>
+        <div class="sk-text">
+          <span class="sk-bar sk-line sk-short"></span>
+          <span class="sk-bar sk-title"></span>
+          <span class="sk-bar sk-line"></span>
+        </div>
         <span class="sk-bar sk-pills"></span>
-        <span class="sk-bar sk-toggle"></span>
-        <span class="sk-bar sk-num"></span>
-        <span class="sk-bar sk-line"></span>
-        <span class="sk-bar sk-line sk-long"></span>
-        <span class="sk-bar sk-line sk-short"></span>
       </div>
       <div class="grid">
         <div class="card span4 sk-score"></div>
@@ -97,38 +97,54 @@
 
     <div id="results" hidden>
       <section class="hero">
-        <div class="hero-title">
-          <h1 id="place"></h1>
-          <button type="button" id="saveBtn" class="save" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span>Save</span>
-          </button>
-          <button type="button" id="homeBtn" class="save home-btn" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11L12 4l8.5 7M6 9v10.5h4.5v-5.5h3v5.5H18V9"/></svg><span>Home</span>
-          </button>
-          <button type="button" id="vsBtn" class="save" aria-expanded="false" aria-controls="vsForm">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16M3 8l4-4 4 4M13 16l4 4 4-4"/></svg><span>Compare</span>
-          </button>
-          <button type="button" id="embedBtn" class="save embed-btn" data-embed aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span>Embed</span>
-          </button>
+        <div class="hero-main">
+          <div id="heroScore" class="hero-badge" role="img"><b id="heroScoreNum"></b><span id="heroScoreBand"></span></div>
+          <div class="hero-text">
+            <h1 id="place"></h1>
+            <p id="heroBest" class="hero-best"></p>
+            <p id="heroScoreLabel" class="hero-label"></p>
+          </div>
         </div>
-        <div class="view-toggle" role="group" aria-label="View">
-          <button type="button" data-view="year" aria-pressed="true">Typical year</button>
-          <button type="button" data-view="live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span>Live</button>
+        <div class="hero-actions">
+          <div class="view-toggle" role="group" aria-label="View">
+            <button type="button" data-view="year" aria-pressed="true">Typical year</button>
+            <button type="button" data-view="live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span>Live</button>
+          </div>
+          <div class="hero-btns">
+            <button type="button" id="saveBtn" class="save" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span>Save</span>
+            </button>
+            <button type="button" id="shareBtn" class="save">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12.5v7h14v-7"/></svg><span>Share</span>
+            </button>
+            <button type="button" id="vsBtn" class="save" aria-expanded="false" aria-controls="vsForm">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16M3 8l4-4 4 4M13 16l4 4 4-4"/></svg><span>Compare</span>
+            </button>
+            <div class="more">
+              <button type="button" id="moreBtn" class="save" aria-label="More" title="More" aria-expanded="false" aria-controls="moreMenu">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
+              </button>
+              <div id="moreMenu" class="more-menu" hidden>
+                <button type="button" id="vsMenuBtn" class="more-vs">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16M3 8l4-4 4 4M13 16l4 4 4-4"/></svg><span>Compare with another place</span>
+                </button>
+                <button type="button" id="homeBtn" class="home-btn" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11L12 4l8.5 7M6 9v10.5h4.5v-5.5h3v5.5H18V9"/></svg><span>Make this my Home</span>
+                </button>
+                <button type="button" id="embedBtn" class="embed-btn" data-embed aria-haspopup="dialog">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span>Embed on a website</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
         <form id="vsForm" class="vs-form" autocomplete="off" hidden>
           <label for="vsZip">Compare with</label>
           <input id="vsZip" type="text" enterkeyhint="go" placeholder="Zip code or city" required>
           <button type="submit" class="pill solid">Compare</button>
         </form>
-        <div id="heroScore" class="hero-score"></div>
-        <div id="heroScoreLabel" class="hero-label"></div>
-        <div id="heroBest" class="hero-best"></div>
-        <button type="button" id="compareBtn" class="compare" aria-pressed="false">
-          <span class="swatch" aria-hidden="true"></span><span id="compareText">Compare with this year</span>
-        </button>
-        <p id="compareStatus" class="compare-status" role="status" aria-live="polite"></p>
       </section>
+      <p id="toast" class="toast" role="status" aria-live="polite"></p>
 
       <div id="live" class="live" aria-live="polite"></div>
 
@@ -138,10 +154,16 @@
         <section class="card span4">
           <div class="card-head">
             <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span id="scoreLabel">Nice weather score</span></h2>
-            <button type="button" class="pill" data-open-prefs>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Personalize
-            </button>
+            <div class="card-tools">
+              <button type="button" id="compareBtn" class="pill compare" aria-pressed="false">
+                <span class="swatch" aria-hidden="true"></span><span id="compareText">Compare with this year</span>
+              </button>
+              <button type="button" class="pill" data-open-prefs>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Personalize
+              </button>
+            </div>
           </div>
+          <p id="compareStatus" class="compare-status" role="status" aria-live="polite"></p>
           <p id="scoreSummary" class="summary"></p>
           <div id="scoreChart" class="chart"></div>
           <p id="scoreReadout" class="readout">Point at the chart, or tap it, to see any day.</p>
@@ -168,6 +190,11 @@
         <section id="tempCard" class="card span2 tile">
           <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg>Temperature · average low to high</h2>
           <div id="tempRows" class="temp-rows"></div>
+          <div class="temp-daily">
+            <p id="dailyTempSummary" class="summary"></p>
+            <div id="dailyTempChart" class="chart"></div>
+            <p id="dailyTempReadout" class="readout"></p>
+          </div>
         </section>
 
         <section id="countsCard" class="card span2 tile">
@@ -178,13 +205,6 @@
           </div>
           <div id="countChart" class="month-bars stacked"></div>
           <p id="countNote" class="note"></p>
-        </section>
-
-        <section id="dailyCard" class="card span2 tile">
-          <h2 class="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg>Daily highs and lows</h2>
-          <p id="dailyTempSummary" class="summary"></p>
-          <div id="dailyTempChart" class="chart"></div>
-          <p id="dailyTempReadout" class="readout"></p>
         </section>
 
         <section id="precipCard" class="card span2 tile">
@@ -312,12 +332,12 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=32"></script>
+<script type="module" src="app.js?v=33"></script>
 <script src="theme.js?v=5" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
 <script src="alerts.js?v=4" defer></script>
-<script src="tour.js?v=5" defer></script>
+<script src="tour.js?v=6" defer></script>
 <script src="ads.js?v=1" defer></script>
 </body>
 </html>

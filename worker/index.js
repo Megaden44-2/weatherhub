@@ -21,6 +21,7 @@ import { liveError, LIVE_SECONDS, zipLive } from "./live.js";
 import { cronLiveMap, liveMap } from "./livemap.js";
 import { ads, withAdsMeta } from "./ads.js";
 import { billing } from "./billing.js";
+import { placeMeta, withPlaceMeta } from "./placemeta.js";
 import { countVisit, isPageView, pruneVisits } from "./stats.js";
 import { NOAA_FIRST, NOAA_LAST, noaaDaily, recentDaily } from "./noaa.js";
 
@@ -80,7 +81,12 @@ async function handle(request, env, ctx) {
     console.error(url.pathname, "page failed", err);
     return new Response("Something went wrong. Please try again.", { status: 500 });
   }
-  return withAdsMeta(await env.ASSETS.fetch(request), env);
+  const page = withAdsMeta(await env.ASSETS.fetch(request), env);
+  // Shared place links (/?zip=80202, with &view=live for live weather) name the place in their preview.
+  const zip = url.searchParams.get("zip") || "";
+  if (url.pathname !== "/" || !/^\d{5}$/.test(zip)) return page;
+  const place = await lookupZip(zip, url, env).catch(() => null);
+  return place?.[2] ? withPlaceMeta(page, placeMeta(url.origin, { zip, city: place[2], state: place[3] }, url.searchParams.get("view") === "live")) : page;
 }
 
 async function scheduled(event, env, ctx) {

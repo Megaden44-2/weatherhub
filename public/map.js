@@ -6,7 +6,7 @@ import "./shell.js?v=3"; // the shared header buttons and Favorites sidebar: fir
 import { band, isDefaultPrefs, makeScorer } from "./score.js?v=6";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
-import { loadSaved, setupPlaces } from "./map-places.js?v=7";
+import { loadSaved, setupPlaces } from "./map-places.js?v=8";
 import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=1";
 
 const maplibregl = window.maplibregl;

@@ -27,7 +27,7 @@ export const HOME_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M
 export function renderHomeRow(el, { href = (zip) => `/?zip=${zip}` } = {}) {
   const h = getHome();
   if (!h) {
-    el.innerHTML = `<p class="note home-empty">${HOME_ICON}<span>No home set. Open a place and tap <b>Home</b> to make it the place Fairweather opens on.</span></p>`;
+    el.innerHTML = `<p class="note home-empty">${HOME_ICON}<span>No home set. Open a place, tap <b>•••</b> and choose <b>Make this my Home</b> to have Fairweather open on it.</span></p>`;
     return;
   }
   const name = h.city ? `${h.city}, ${h.state}` : `Zip ${h.zip}`;
