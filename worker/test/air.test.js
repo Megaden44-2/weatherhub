@@ -1,8 +1,7 @@
-// Air quality (EPA data near a place), estimated pollen, and how both join the personalized score.
+// Air quality (EPA data near a place), estimated pollen, which have their own cards and stay out of the score.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { makeScorer, niceScore, isDefaultPrefs, normalizePrefs } from "../../public/score.js";
 import { estimatePollen, pollenLevel } from "../../public/pollen.js";
 import { nearestAir, monthlyToDaily, withExtras } from "../air.js";
 import { backfillExtras } from "../board.js";
@@ -30,27 +29,6 @@ function year({ hiJan, hiJul, spread = 10, dewJan, dewJul, wet = 30 }) {
 const chicago = year({ hiJan: 0, hiJul: 29, dewJan: -9, dewJul: 17, wet: 32 });
 const monthOf = (i) => [31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365].findIndex((end) => i < end);
 const peakMonth = (arr) => monthOf(arr.indexOf(Math.max(...arr)));
-
-test("the standard score ignores air quality and pollen", () => {
-  const input = { feelsF: 75, dewF: 55, wetPct: 20, cloudPct: 25, windMph: 8 };
-  const standard = makeScorer(null);
-  assert.equal(standard.score({ ...input, aqi: 150, pollen: 10 }), niceScore(input));
-  assert.equal(standard.score({ ...input, aqi: null, pollen: null }), niceScore(input));
-  assert.equal(normalizePrefs(null).weights.air, 0);
-  assert.equal(normalizePrefs(null).weights.pollen, 0);
-  assert.ok(isDefaultPrefs({ weights: { air: 0, pollen: 0 } }));
-  assert.ok(!isDefaultPrefs({ weights: { air: 2 } }));
-});
-
-test("personal air and pollen weights move the score, and a missing reading drops out", () => {
-  const input = { feelsF: 75, dewF: 55, wetPct: 0, cloudPct: 25, windMph: 8 }; // a perfect day otherwise
-  const s = makeScorer({ weights: { air: 3.5, pollen: 3.5 } });
-  assert.equal(s.score({ ...input, aqi: 30, pollen: 0 }), 100);
-  assert.ok(s.score({ ...input, aqi: 120, pollen: 0 }) < 90);
-  assert.ok(s.score({ ...input, aqi: 30, pollen: 9 }) < 90);
-  // No monitor nearby: air's share goes to the other factors instead of counting as zero.
-  assert.equal(s.score({ ...input, aqi: null, pollen: 0 }), 100);
-});
 
 test("air data covers big cities from nearby monitors and leaves remote places out", () => {
   assert.ok(air.stations.length > 1500);

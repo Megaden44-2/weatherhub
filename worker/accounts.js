@@ -129,8 +129,8 @@ export async function limited(db, key, max, windowMs) {
   return row.results[0].n > max;
 }
 
-// The saved profile: places, score preferences and units. Anything else is refused.
-const PLACE_KEYS = { zip: 's', city: 's', state: 's', avg: 'n', peak: 'n', bestStart: 'n', bestEnd: 'n' };
+// The saved profile: places and units. Anything else is refused.
+const PLACE_KEYS = { zip: 's', city: 's', state: 's', avg: 'n', peak: 'n', bestStart: 'n', bestEnd: 'n', sv: 'n' };
 function cleanPlace(p) {
   if (!p || typeof p !== 'object' || !/^\d{5}$/.test(p.zip)) return null;
   const out = {};
@@ -141,24 +141,6 @@ function cleanPlace(p) {
   }
   return out;
 }
-// Every score factor a person can weight. Keep in step with WEIGHTS in public/score.js.
-const WEIGHT_KEYS = ['temperature', 'night', 'humidity', 'rain', 'clouds', 'wind', 'air', 'pollen'];
-export function cleanPrefs(p) {
-  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
-  const out = {};
-  if (p.weights && typeof p.weights === 'object') {
-    out.weights = {};
-    for (const k of WEIGHT_KEYS) {
-      const v = Number(p.weights[k]);
-      if (Number.isFinite(v)) out.weights[k] = Math.max(0, Math.min(10, v));
-    }
-  }
-  for (const k of ['idealLoF', 'idealHiF', 'nightLoF', 'nightHiF']) {
-    const v = Number(p[k]);
-    if (p[k] != null && Number.isFinite(v)) out[k] = Math.max(-20, Math.min(110, v));
-  }
-  return out;
-}
 function cleanProfile(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
   const out = {};
@@ -166,7 +148,6 @@ function cleanProfile(p) {
     if (!Array.isArray(p.places) || p.places.length > 100) return null;
     out.places = p.places.map(cleanPlace).filter(Boolean);
   }
-  if (p.prefs != null) out.prefs = cleanPrefs(p.prefs);
   if (p.units === 'us' || p.units === 'metric') out.units = p.units;
   const json = JSON.stringify(out);
   return json.length <= 16384 ? json : null;

@@ -13,7 +13,8 @@ This runs the zip pages' own pipeline for every zip (scripts/zip-scores.mjs), th
   - public/data/map/zips.json gets "score": each zip's year-round score exactly as its page shows
     it (null where there's no data), so a dropped pin shows the same number as the page it opens.
 
-Usage:  python3 scripts/match-map-scores.py      Needs node, numpy, scipy and pillow.
+Usage:  python3 scripts/match-map-scores.py [scores.jsonl]      Needs node, numpy, scipy and pillow.
+scores.jsonl is saved output of zip-scores.mjs, to skip its ~5 minutes.
 """
 import json
 import os
@@ -35,9 +36,12 @@ MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 def zip_scores():
     """{zip: (lat, lon, page score, [12 monthly scores])} from the zip pages' own pipeline."""
     out = {}
-    run = subprocess.run(["node", os.path.join(HERE, "zip-scores.mjs")], capture_output=True, text=True, check=True)
-    for line in run.stdout.splitlines():
-        z, lat, lon, year, months = json.loads(line)
+    if len(sys.argv) > 1:
+        lines = open(sys.argv[1]).read().splitlines()
+    else:
+        lines = subprocess.run(["node", os.path.join(HERE, "zip-scores.mjs")], capture_output=True, text=True, check=True).stdout.splitlines()
+    for line in lines:
+        z, lat, lon, year, months, _ = json.loads(line)
         out[z] = (lat, lon, year, months)
     return out
 

@@ -5,6 +5,8 @@
 // a small month summary (worker/board.js summarize), so no page reads KV or calls Open-Meteo. Lists
 // only rank cities the cron has loaded, and grow as it loads more.
 
+import { BANDS_TEXT, SCORE_TEXT } from "./scoretext.js";
+import { yearBand } from "../public/score.js";
 import { MONTHS, band, cityPath } from "../public/visit.js";
 import { BAND_COLORS, STATES, asset, esc, html, loadedCities, page } from "./pages.js";
 
@@ -158,6 +160,7 @@ export function cityRanks(cities, zip) {
 
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`;
 const chip = (s) => `<span class="chip" style="background:${BAND_COLORS[band(s)]}">${s}</span>`;
+const yearChip = (s) => `<span class="chip" style="background:${BAND_COLORS[yearBand(s)]}">${s}</span>`;
 const cityLink = (c) => `<a href="${cityPath(c.city, c.state)}">${esc(c.city)}, ${c.state}</a>`;
 
 function crumbs(last) {
@@ -207,6 +210,7 @@ export async function rankingPage(url, env, slug) {
   const extra = slug === "best-for-retirees"
     ? (c) => `<td class="diff">${esc(c.stats.mildList.map((i) => MONTHS[i].slice(0, 3)).join(", ") || "None")}</td>` : null;
   const showGreat = list.col !== "Great days";
+  const showScore = list.col !== "Score";
   const body = `
 ${crumbs(list.short)}
 <section class="hero">
@@ -216,8 +220,8 @@ ${crumbs(list.short)}
 <section class="card">
   <p class="lead">${esc(lead)}</p>
   <div class="table-wrap"><table class="months ranking">
-    <thead><tr><th scope="col">#</th><th scope="col">City</th><th scope="col">${esc(list.col)}</th>${extra ? `<th scope="col" class="diff">Which months</th>` : ""}${showGreat ? `<th scope="col" class="opt">Great days</th>` : ""}<th scope="col">Score</th></tr></thead>
-    <tbody>${top.map((c, i) => `<tr><td class="rank">${i + 1}</td><th scope="row">${cityLink(c)}</th><td class="metric">${esc(list.fmt(list.value(c.stats)))}</td>${extra ? extra(c) : ""}${showGreat ? `<td class="opt">${c.great ?? ""}</td>` : ""}<td>${chip(c.avg)}</td></tr>`).join("\n")}</tbody>
+    <thead><tr><th scope="col">#</th><th scope="col">City</th><th scope="col">${esc(list.col)}</th>${extra ? `<th scope="col" class="diff">Which months</th>` : ""}${showGreat ? `<th scope="col" class="opt">Great days</th>` : ""}${showScore ? `<th scope="col">Score</th>` : ""}</tr></thead>
+    <tbody>${top.map((c, i) => `<tr><td class="rank">${i + 1}</td><th scope="row">${cityLink(c)}</th><td class="metric">${esc(list.fmt(list.value(c.stats)))}</td>${extra ? extra(c) : ""}${showGreat ? `<td class="opt">${c.great ?? ""}</td>` : ""}${showScore ? `<td>${yearChip(c.avg)}</td>` : ""}</tr>`).join("\n")}</tbody>
   </table></div>
   ${ranked.length > SHOW ? `<p class="note">Showing the top ${SHOW} of ${ranked.length} cities.</p>` : ""}
   ${slug === "most-great-days" ? `<p class="note"><a href="/top-25">See it as a chart you can share</a></p>` : ""}
@@ -257,7 +261,7 @@ ${crumbs(name)}
   <p class="lead">${esc(lead)}</p>
   <div class="table-wrap"><table class="months ranking">
     <thead><tr><th scope="col">#</th><th scope="col">City</th><th scope="col">Score</th><th scope="col">Great days</th><th scope="col">Summer high</th><th scope="col">Winter low</th><th scope="col">Summer dew point</th><th scope="col">Precip</th></tr></thead>
-    <tbody>${ranked.map((c, i) => `<tr><td class="rank">${i + 1}</td><th scope="row">${cityLink(c)}</th><td>${chip(c.avg)}</td><td>${c.great ?? ""}</td><td>${c.stats.summerHi}°F</td><td>${c.stats.winterLo}°F</td><td>${c.stats.summerDew}°F</td><td>${inches(c.stats.precip)}</td></tr>`).join("\n")}</tbody>
+    <tbody>${ranked.map((c, i) => `<tr><td class="rank">${i + 1}</td><th scope="row">${cityLink(c)}</th><td>${yearChip(c.avg)}</td><td>${c.great ?? ""}</td><td>${c.stats.summerHi}°F</td><td>${c.stats.winterLo}°F</td><td>${c.stats.summerDew}°F</td><td>${inches(c.stats.precip)}</td></tr>`).join("\n")}</tbody>
   </table></div>
 </section>
 ${otherLists(null)}
@@ -310,7 +314,7 @@ function otherLists(current) {
 }
 
 function howScore() {
-  return `<section class="card how"><h2 class="label">How the score works</h2><p>The nice weather score rates each day from 0 to 100 on feels-like daytime high (25%), overnight low (10%), chance of rain (25%), humidity (15%), cloud cover (15%) and wind (10%). 80 or more is great, 60 to 79 nice, 40 to 59 fair, and under 40 poor. Figures are averages of daily data for the last 10 years.</p></section>`;
+  return `<section class="card how"><h2 class="label">How the score works</h2><p>${SCORE_TEXT} ${BANDS_TEXT} Figures are averages of daily data for the last 10 years.</p></section>`;
 }
 
 // The rankings card on a city guide.

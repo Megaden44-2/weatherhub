@@ -31,9 +31,8 @@
       { title: "Try it now", text: "Search for a place you know. We'll point out a few more things once its year shows up.", then: () => $("#zip")?.focus() },
     ],
     results: [
-      { target: "#heroScore", title: "The nice weather score", text: "One number from 0 to 100 for how pleasant the weather is all year. It weighs the daytime high, the overnight low, rain, humidity, clouds and wind." },
+      { target: "#heroScore", title: "The nice weather score", text: "One number from 0 to 100 for how pleasant the weather is all year. It starts from the day's high, then rain, clouds, muggy air, wind and cold or hot nights take points away." },
       { target: "#scoreChart", title: "Every day of the year", text: "Point at the chart, or tap it, to see the score for any day. Green is great, orange is poor.", wide: true },
-      { target: "[data-open-prefs]", title: "Make it yours", text: "Like it hot, or hate humidity? Personalize the score, and add air quality and pollen if they matter to you." },
       { target: "#visitCard", title: "Tap a tile for more", text: "Each tile shows the key number. Tap it to open the full chart, and tap the arrow to close it.", only: "phone" },
       { target: ".view-toggle", title: "Typical year or Live", text: "Typical year shows the averages. Live shows the weather right now and the next 7 days next to what's normal." },
       { target: "#saveBtn", title: "Save and share", text: "Save a place to rank it in Favorites, or Share a link to it. Fairweather opens on the last place you looked at.", pad: 6, also: "#shareBtn" },

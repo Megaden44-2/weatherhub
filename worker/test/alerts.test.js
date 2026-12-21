@@ -3,27 +3,11 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { DatabaseSync } from "node:sqlite";
 import worker from "../index.js";
 import { alertMessage, alertsTick, greatPlaces, localDate, nextAt } from "../alerts.js";
 import { b64u, encrypt, forgetKeys, unb64u, validEndpoint, vapidAuth, vapidKeys } from "../webpush.js";
-import { fakeGrid, fakeOutside, json200 } from "./fakes.js";
+import { fakeD1, fakeGrid, fakeOutside, json200 } from "./fakes.js";
 
-function fakeD1() {
-  const sql = new DatabaseSync(":memory:");
-  const stmt = (q, args = []) => ({
-    q,
-    bind: (...a) => stmt(q, a),
-    first: async () => sql.prepare(q).get(...args) ?? null,
-    run: async () => (sql.prepare(q).run(...args), { success: true }),
-    all: async () => ({ results: sql.prepare(q).all(...args) }),
-  });
-  return {
-    sql,
-    prepare: (q) => stmt(q),
-    batch: async (list) => Promise.all(list.map((s) => (/^\s*SELECT/i.test(s.q) ? s.all() : s.run().then(() => ({ results: [] }))))),
-  };
-}
 
 const PUBLIC = new URL("../../public/", import.meta.url);
 const ORIGIN = "https://fairweather.megaden.cc";
@@ -162,22 +146,19 @@ test("6 PM local is found across time zones and daylight-saving changes", () => 
   assert.equal(localDate(Date.UTC(2026, 11, 16, 2), "America/Los_Angeles"), "2026-12-15");
 });
 
-test("great places use personal weights, and the message reads well", () => {
+test("great places are the ones scoring 80 or more, and the message reads well", () => {
   const f = { days: { date: ["2026-12-16"], hi: [24], lo: [12], feels: [24], dew: [8], pop: [20], precip: [0], cloud: [20], wind: [8] } };
-  const hot = { days: { ...f.days, feels: [33] } };
+  const hot = { days: { ...f.days, hi: [33] } };
   const forecasts = new Map([["92101", f], ["78701", hot]]);
   const places = [{ zip: "92101", city: "San Diego", state: "CA" }, { zip: "78701", city: "Austin", state: "TX" }];
-  const great = greatPlaces(places, forecasts, "2026-12-16", null);
+  const great = greatPlaces(places, forecasts, "2026-12-16");
   assert.deepEqual(great.map((p) => p.zip), ["92101"]);
   const msg = alertMessage(great, "us");
   assert.equal(msg.title, "Tomorrow looks great in San Diego");
   assert.match(msg.body, /^Nice weather score \d+\. High 75°, low 54°, 20% chance of rain\.$/);
   assert.equal(msg.url, "/?zip=92101&view=live");
   assert.match(alertMessage(great, "metric").body, /High 24°, low 12°/);
-  // Someone who likes it hot: Austin is great for them too.
-  const two = greatPlaces(places, forecasts, "2026-12-16", { idealLoF: 85, idealHiF: 95 });
-  assert.ok(two.some((p) => p.zip === "78701"));
-  assert.equal(greatPlaces(places, forecasts, "2026-12-17", null).length, 0, "no forecast for that date");
+  assert.equal(greatPlaces(places, forecasts, "2026-12-17").length, 0, "no forecast for that date");
   const many = alertMessage([1, 2, 3, 4, 5, 6].map((i) => ({ zip: `9000${i}`, city: `Town ${i}`, score: 90 - i })), "us");
   assert.equal(many.title, "Tomorrow looks great in 6 of your places");
   assert.equal(many.body, "Town 1 89 · Town 2 88 · Town 3 87 · Town 4 86 and 2 more");
@@ -188,14 +169,13 @@ test("turning alerts on, testing, updating and turning them off", async () => {
   assert.equal(unb64u(key.publicKey).length, 65);
 
   const b = await browserSub();
-  const put = { subscription: b.json, places: [{ zip: "98121", city: "Seattle", state: "WA" }], prefs: { weights: { rain: 9 } }, units: "us", tz: "America/Los_Angeles" };
+  const put = { subscription: b.json, places: [{ zip: "98121", city: "Seattle", state: "WA" }], units: "us", tz: "America/Los_Angeles" };
   let res = await call("PUT", "/api/alerts", put);
   assert.equal(res.status, 200);
   const on = await res.json();
   assert.equal(on.places, 1);
   const row = DB.sql.prepare("SELECT * FROM push_subs").get();
   assert.equal(row.tz, "America/Los_Angeles");
-  assert.equal(JSON.parse(row.prefs).weights.rain, 9);
 
   res = await call("POST", "/api/alerts/test", { endpoint: b.json.endpoint });
   assert.equal(res.status, 200);

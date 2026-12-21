@@ -56,7 +56,7 @@ const DRAWER = `<aside id="drawer" class="drawer" aria-label="Favorites and sett
   <div id="account" class="account" hidden>
     <p id="accountText">A free account unlocks:</p>
     <ul class="perks" aria-label="What a free account adds">
-      <li><button type="button" data-perk>${ICONS.lock}<span>Favorites and score settings on all your devices</span><b>Sign up</b></button></li>
+      <li><button type="button" data-perk>${ICONS.lock}<span>Favorites on all your devices</span><b>Sign up</b></button></li>
       <li><button type="button" data-perk>${ICONS.lock}<span>An email the evening before a great day</span><b>Sign up</b></button></li>
       <li><button type="button" data-perk>${ICONS.lock}<span>A weekly email with the week ahead</span><b>Sign up</b></button></li>
     </ul>
@@ -67,9 +67,6 @@ const DRAWER = `<aside id="drawer" class="drawer" aria-label="Favorites and sett
     </div>
   </div>
   <div id="adfree" class="account adfree" hidden></div>
-  <button type="button" class="pill wide" data-open-prefs>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="prefsSummary">Personalize your score</span>
-  </button>
   <p id="savedHint" class="summary" hidden></p>
   <ol id="savedList" class="saved-list"></ol>
   <p id="savedFull" class="note saved-full" hidden></p>

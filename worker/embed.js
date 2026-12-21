@@ -10,10 +10,12 @@
 // The page sends `X-Robots-Tag: noindex` so the frame itself never competes with the city guide in search;
 // the snippet's plain link under the iframe is what points readers and search engines at the guide.
 
+import { yearBand, yearPercentile } from "../public/score.js";
+import { yearScore } from "./cityscores.js";
 import { MONTHS, band, bestMonths, listMonths, stretchText } from "../public/visit.js";
 
 export { EMBED_SIZES, embedSnippet, embedSrc } from "../public/embed-snippet.js";
-export const EMBED_VERSION = 1;
+export const EMBED_VERSION = 2;
 const SECONDS = 24 * 3600;
 const COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -34,12 +36,12 @@ export function embedOptions(url) {
 export function embedPage(origin, place, cell, opts) {
   const { units, theme, size } = opts;
   const months = cell.months;
-  const avg = Math.round(cell.days.score.reduce((a, b) => a + b, 0) / cell.days.score.length);
+  const avg = yearScore(cell);
   const { best } = bestMonths(months);
   const name = place.name;
   const deg = (c) => (units === "c" ? Math.round(c) : toF(c));
   const link = `${origin}${place.guide}`;
-  const b = band(avg);
+  const b = yearBand(avg);
 
   const strip = `<div class="strip" role="img" aria-label="Nice weather score by month">${months.map((m, i) =>
     `<div class="m${best.includes(i) ? " best" : ""}" title="${MONTHS[i]}: ${m.score} (${band(m.score)})">` +
@@ -66,7 +68,7 @@ export function embedPage(origin, place, cell, opts) {
   const body = `<a class="card ${size}" href="${esc(link)}" target="_blank" rel="noopener">
 <div class="head">
   <div><div class="name">${esc(name)}</div><div class="sub">${size === "full" ? `Nicest ${esc(stretchText(cell.best))}` : `Best: ${esc(listMonths(best))}`}</div></div>
-  <div class="score" title="Year-round nice weather score, 0 to 100"><span>${avg}</span><small style="background:${COLORS[b]}">${b}</small><em>year-round</em></div>
+  <div class="score" title="Year-round nice weather score, 0 to 100: nicer than ${yearPercentile(avg)}% of US zip codes"><span>${avg}</span><small style="background:${COLORS[b]}">average</small><em>year-round</em></div>
 </div>
 ${size === "full" ? `<div class="label">Nice weather score by month</div>` : ""}
 ${strip}

@@ -2,7 +2,7 @@
 // scores how nice each day is.
 // Pure functions only, so they run the same in the Worker and in tests.
 
-import { SCORE_VERSION, cToF, kmhToMph, niceScore, band, bestStretch } from "../public/score.js";
+import { SCORE_VERSION, FACTORS, cToF, kmhToMph, niceScore, pointsLost, band, bestStretch } from "../public/score.js";
 
 export { SCORE_VERSION, bestStretch };
 
@@ -14,9 +14,9 @@ export { SCORE_VERSION, bestStretch };
 export const DATA_VERSION = 5;
 // Stored results the leaderboard and city pages may show. Older rows are rebuilt by the cron
 // (worker/board.js seedNext), one per run, and hidden until then.
-// 1.4 (before the overnight low counted) and 2.4 (before gusts; same score) stay visible until the
-// cron has rebuilt each place.
-export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "2.4", "1.4"];
+// Rows from before the universal score (3.x) stay visible until the cron has rebuilt each place, with
+// current scores filled in (worker/cityscores.js).
+export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "2.5", "2.4", "1.4"];
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
@@ -97,6 +97,25 @@ export function uvEstimate(i, latDeg, elevationM, shortwaveMJ) {
   if (rso <= 0) return 0;
   const sun = Math.max(0.1, Math.min(1, shortwaveMJ / rso));
   return clearUv * sun ** 0.75; // UV gets through clouds a little better than total sunlight
+}
+
+// A few dozen zips have weather stations nearby but none that measured rain. Stand in days that match the
+// zip's NOAA normals: each month's usual number of wet days, evenly spaced, sharing its usual rain.
+// Where there are no normals either (parts of Alaska) the days count as dry, so the zip still gets a score.
+// normals: mm per month; wetDays: wet days per month.
+export function fillRain(daily, normals, wetDays) {
+  if (daily.precipitation_sum?.some((v) => v != null)) return daily;
+  const precipitation_sum = daily.time.map((date) => {
+    const m = Number(date.slice(5, 7)) - 1;
+    const d = Number(date.slice(8, 10));
+    const perDay = (normals && wetDays?.[m] || 0) / MONTH_DAYS[m];
+    return Math.floor(d * perDay) > Math.floor((d - 1) * perDay) ? normals[m] / wetDays[m] : 0;
+  });
+  const snowfall_sum = precipitation_sum.map((p, t) => {
+    const mean = (daily.temperature_2m_max[t] + daily.temperature_2m_min[t]) / 2;
+    return p * Math.max(0, Math.min(1, (3 - mean) / 4)) * 0.7; // as synthDaily in noaa.js
+  });
+  return { ...daily, precipitation_sum, snowfall_sum };
 }
 
 // ERA5 spreads rain over a ~25 km grid cell, so near mountains and water it can be badly off
@@ -242,7 +261,8 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
   };
   const sums = {};
   const counts = {};
-  for (const key of [...Object.keys(fields), "wet", "snow", "snowfall", "uv", "gusty"]) {
+  const lostSums = Object.fromEntries(FACTORS.map((k) => [k, new Array(365).fill(0)]));
+  for (const key of [...Object.keys(fields), "wet", "snow", "snowfall", "uv", "gusty", "score"]) {
     sums[key] = new Array(365).fill(0);
     counts[key] = new Array(365).fill(0);
   }
@@ -253,6 +273,7 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
   };
 
   const gustsByDay = Array.from({ length: 365 }, () => []);
+  const scoresByDay = Array.from({ length: 365 }, () => []);
   daily.time.forEach((date, t) => {
     const i = dayIndex(date);
     if (i < 0) return;
@@ -265,6 +286,14 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
       add("snow", i, sn >= SNOW_DAY_CM ? 100 : 0);
     }
     add("uv", i, uvEstimate(i, lat, elevation, daily.shortwave_radiation_sum?.[t]));
+    const inputs = dayInputs(daily, t);
+    if (inputs) {
+      const s = niceScore(inputs);
+      add("score", i, s);
+      scoresByDay[i].push(s);
+      const lost = pointsLost(inputs);
+      for (const k of FACTORS) lostSums[k][i] += lost[k];
+    }
     const g = daily.wind_gusts_10m_max?.[t];
     if (g != null && !Number.isNaN(g)) {
       add("gusty", i, g >= GUSTY_KMH ? 100 : 0);
@@ -286,16 +315,13 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
   days.gustLo = gustLo;
   days.gustHi = gustHi;
 
-  days.score = days.hi.map((_, i) =>
-    niceScore({
-      feelsF: cToF(days.feels[i]),
-      lowF: days.lo[i] == null ? null : cToF(days.lo[i]),
-      dewF: cToF(days.dew[i]),
-      wetPct: days.wet[i],
-      cloudPct: days.cloud[i],
-      windMph: kmhToMph(days.wind[i]),
-    })
-  );
+  // The typical score of a date is the average of its actual days' scores, not the score of its average
+  // weather: a mix of lovely and washed-out days isn't the same as a string of drizzly ones.
+  // days.lost says where the missing points went, by factor (they add up to 100 minus the score).
+  const lost = {};
+  for (const k of FACTORS) {
+    lost[k] = smooth(lostSums[k].map((v, i) => (counts.score[i] ? v / counts.score[i] : null))).map((v) => round(v, 1));
+  }
 
   const months = MONTH_DAYS.map((len, m) => {
     // Month figures average the month's own days, before the 31-day smoothing that the charts use,
@@ -313,7 +339,7 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
       dew: round(mean(raw.dew), 1),
       wind: round(mean(raw.wind), 1),
       cloud: Math.round(mean(raw.cloud)),
-      score: Math.round(mean(days.score)),
+      score: Math.round(mean(raw.score)),
       snow: round((mean(raw.snowfall) || 0) * len, 1), // average monthly snowfall, cm
       snowDays: round(((mean(raw.snow) || 0) / 100) * len, 1),
       uv: round(mean(raw.uv) || 0, 1),
@@ -328,8 +354,11 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
     out[key] = arr.map((v) => round(v, digits));
   }
 
+  out.lost = lost;
+
   return {
     days: out,
+    scoreRange: scoreRange(scoresByDay),
     months,
     counts: countDays(daily),
     year: {
@@ -366,23 +395,44 @@ function gustRange(byDay) {
   return [smooth(lo, 15), smooth(hi, 15)];
 }
 
-// One actual day's score, from its feels-like high and overnight low and the rest. A wet day (1 mm or more) counts as 100% chance of rain, a dry day as 0%.
-export function dayScore(daily, t) {
-  const feels = daily.apparent_temperature_max?.[t];
+// How a week's scores spread, so a page can say how unusual a day is: for each of 52 weeks, the score
+// at every 5th percentile (21 numbers) of the actual days within RANGE_DAYS of day 3 + 7 × week.
+const RANGE_DAYS = 10;
+function scoreRange(byDay) {
+  return Array.from({ length: 52 }, (_, w) => {
+    const vals = [];
+    for (let k = -RANGE_DAYS; k <= RANGE_DAYS; k++) vals.push(...byDay[(3 + 7 * w + k + 365) % 365]);
+    if (vals.length < 40) return null;
+    vals.sort((a, b) => a - b);
+    return Array.from({ length: 21 }, (_, q) => vals[Math.round((q / 20) * (vals.length - 1))]);
+  });
+}
+
+// The score inputs of one actual day, or null when something is missing. A wet day (at the zip's
+// cutoff, isWet) scores by how much rain fell; any other day is dry.
+function dayInputs(daily, t) {
+  const hi = daily.temperature_2m_max?.[t];
   const low = daily.temperature_2m_min?.[t];
   const dew = daily.dew_point_2m_mean?.[t];
   const precip = daily.precipitation_sum?.[t];
   const cloud = daily.cloud_cover_mean?.[t];
   const wind = daily.wind_speed_10m_mean?.[t];
-  if ([feels, dew, precip, cloud, wind].some((v) => v == null || Number.isNaN(v))) return null;
-  return niceScore({
-    feelsF: cToF(feels),
-    lowF: low == null || Number.isNaN(low) ? null : cToF(low), // a missing low drops out of the score
+  if ([hi, dew, precip, cloud, wind].some((v) => v == null || Number.isNaN(v))) return null;
+  return {
+    hiF: cToF(hi),
+    lowF: low == null || Number.isNaN(low) ? null : cToF(low), // a missing low costs nothing
     dewF: cToF(dew),
-    wetPct: isWet(daily, t) ? 100 : 0,
+    rainPct: isWet(daily, t) ? 100 : 0,
+    rainMm: precip,
     cloudPct: cloud,
     windMph: kmhToMph(wind),
-  });
+  };
+}
+
+// One actual day's score.
+export function dayScore(daily, t) {
+  const inputs = dayInputs(daily, t);
+  return inputs && niceScore(inputs);
 }
 
 const BAND_KEYS = { Great: "great", Nice: "nice", Fair: "fair", Poor: "poor" };

@@ -7,8 +7,8 @@
 // - "city": a cron every 5 minutes loads public/data/cities.json (the ~300 biggest US cities) one
 //   by one, so each run stays well inside the Worker's CPU limit;
 // - "search": any zip anyone looks up joins too.
-// Each row keeps the standard score and 52 weekly samples of the score inputs, so the page can
-// re-rank everything with personalized weights without asking the server. The `extras` column adds
+// Each row keeps the standard score and 52 weekly samples of the score inputs, kept from
+// when scores could be personalized. The `extras` column adds
 // 52 weekly samples of typical air quality (AQI, or null with no monitor nearby) and estimated pollen.
 
 import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";

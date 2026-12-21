@@ -1,5 +1,6 @@
 // Fake outside services for the Worker tests: the National Weather Service, NOAA's daily records
 // (NCEI), aviationweather.gov's METAR API and AirNow. Not a test file itself.
+import { DatabaseSync } from "node:sqlite";
 
 // A forecast grid starting at today's 00:00 UTC: hourly temperatures from 4 °C to 15 °C, 20%
 // cloud, rain likely (60%) on the third day.
@@ -88,5 +89,22 @@ function cityReport(id, now) {
   return {
     icaoId: id, obsTime: now - 600, temp: id === "KJRB" ? null : (n % 30) - 5, dewp: -8, wspd: 10, wxString: id === "KSEA" ? "-RA BR" : undefined,
     cover: "BKN", clouds: [{ cover: "FEW", base: 2000 }, { cover: "BKN", base: 8000 }],
+  };
+}
+
+// Cloudflare D1, on node:sqlite in memory.
+export function fakeD1() {
+  const sql = new DatabaseSync(":memory:");
+  const stmt = (q, args = []) => ({
+    q,
+    bind: (...a) => stmt(q, a),
+    first: async () => sql.prepare(q).get(...args) ?? null,
+    run: async () => (sql.prepare(q).run(...args), { success: true }),
+    all: async () => ({ results: sql.prepare(q).all(...args) }),
+  });
+  return {
+    sql,
+    prepare: (q) => stmt(q),
+    batch: async (list) => Promise.all(list.map((s) => (/^\s*SELECT/i.test(s.q) ? s.all() : s.run().then(() => ({ results: [] }))))),
   };
 }

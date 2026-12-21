@@ -6,6 +6,8 @@
 
 const UPDATED = "December 16, 2026";
 
+import { BANDS_TEXT, SCORE_TEXT } from "./scoretext.js";
+
 export const INFO_PAGES = {
   "/about": ({ ads }) => ({
     title: "About Fairweather",
@@ -17,7 +19,7 @@ export const INFO_PAGES = {
 </section>
 <section class="card prose">
   <h2 class="label">What it shows</h2>
-  <p>Look up any US zip code or city to see its average year: temperature, feels-like temperature, rain and snow, humidity, wind, clouds, UV, air quality and pollen. A nice weather score rates every day of the year from 0 to 100, and you can change how much each part counts. The <a href="/map">weather map</a> compares the whole country, and the <a href="/weather">city guides</a> show the best time to visit the biggest US cities.</p>
+  <p>Look up any US zip code or city to see its average year: temperature, feels-like temperature, rain and snow, humidity, wind, clouds, UV, air quality and pollen. A nice weather score rates every day of the year from 0 to 100, the same way for everyone. The <a href="/map">weather map</a> compares the whole country, and the <a href="/weather">city guides</a> show the best time to visit the biggest US cities.</p>
   <h2 class="label">Where the numbers come from</h2>
   <p>Daily weather history (2016 to 2025) comes from the nearest <a href="https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database">NOAA</a> airport weather stations, with temperatures adjusted to each zip code's own NOAA nClimGrid normals. Cloud cover comes from ERA5 reanalysis (contains modified Copernicus Climate Change Service information), since airport sensors only see low clouds. Rain and snow are matched to NOAA's 1991-2020 station normals, air quality is EPA's measured daily AQI, and zip code locations come from the US Census Bureau. Forecasts and live conditions come from the <a href="https://www.weather.gov/">National Weather Service</a> and NOAA's airport reports, this year so far from NOAA's daily station records, and live air quality from EPA's <a href="https://www.airnow.gov/">AirNow</a>. Pollen is an estimate from each place's weather, since there is no free US pollen history.</p>
   <h2 class="label">Who runs it</h2>
@@ -29,7 +31,7 @@ export const INFO_PAGES = {
 
   "/about-data": () => ({
     title: "About the data | Fairweather",
-    description: "Where Fairweather's weather history, normals, cloud cover, UV, air quality, pollen and forecasts come from, and how the nice weather score is weighed.",
+    description: "Where Fairweather's weather history, normals, cloud cover, UV, air quality, pollen and forecasts come from, and how the nice weather score works.",
     body: `
 <section class="hero">
   <h1>About the data</h1>
@@ -53,7 +55,7 @@ export const INFO_PAGES = {
   <h2 class="label">Forecasts and this year so far</h2>
   <p>Forecasts and live conditions come from the <a href="https://www.weather.gov/">National Weather Service</a> and NOAA's airport reports. This year's line comes from NOAA's daily station records.</p>
   <h2 class="label">The nice weather score</h2>
-  <p>The standard score weighs the feels-like daytime high 25%, the overnight low 10%, rain 25%, humidity 15%, clouds 15% and wind 10%. You can personalize it from the Favorites sidebar, including adding air quality and pollen.</p>
+  <p>${SCORE_TEXT} ${BANDS_TEXT} A date's typical score is the average of its actual days over 10 years, and everyone sees the same score. Air quality and pollen have their own cards and don't change it.</p>
   <h2 class="label">Zip codes</h2>
   <p>Zip code locations come from the US Census Bureau.</p>
   <h2 class="label">Something look wrong?</h2>
@@ -78,15 +80,15 @@ export const INFO_PAGES = {
     <li><strong>Searches.</strong> The zip codes and cities you look up are sent to our server to load their weather. Places that get looked up may appear on the public leaderboard and city guides; this never includes who looked them up.</li>
     <li><strong>Your rough location.</strong> When you open the home page, our host (Cloudflare) tells us the zip code your internet connection appears to come from, so we can show your local weather. We don't store it.</li>
     <li><strong>Your device's location, if you share it.</strong> If you press "Use my location" and allow it in your browser, the page sends your position, rounded to about 100 meters, to our server to find the nearest zip code. After you've allowed it once, the home page does this each time it opens, until you turn location off for this site in your browser. We don't store your position.</li>
-    <li><strong>Accounts.</strong> If you create an account we store your email address, a securely hashed password (never the password itself), your saved places and your score settings. If you use Sign in with Google, Google tells us only your email address and that it's verified; we don't get your Google password, name, contacts or anything else, and the account has no password unless you add one.</li>
-    <li><strong>Great-day alerts.</strong> If you turn on alerts, we store your browser's notification address (made by your browser's push service, such as Google or Apple), your saved places, score settings, units and time zone, so we can check tomorrow's forecast for you each evening. Turning alerts off deletes them.</li>
-    <li><strong>Great-day emails.</strong> If you turn on emails, we use your account's email address, saved places, score settings and units, plus your time zone, to email you when tomorrow looks great, or each Sunday with the week ahead if you turn on the weekly email. We send them through Resend, our email provider. Every email has an unsubscribe link.</li>
+    <li><strong>Accounts.</strong> If you create an account we store your email address, a securely hashed password (never the password itself), and your saved places. If you use Sign in with Google, Google tells us only your email address and that it's verified; we don't get your Google password, name, contacts or anything else, and the account has no password unless you add one.</li>
+    <li><strong>Great-day alerts.</strong> If you turn on alerts, we store your browser's notification address (made by your browser's push service, such as Google or Apple), your saved places, units and time zone, so we can check tomorrow's forecast for you each evening. Turning alerts off deletes them.</li>
+    <li><strong>Great-day emails.</strong> If you turn on emails, we use your account's email address, saved places and units, plus your time zone, to email you when tomorrow looks great, or each Sunday with the week ahead if you turn on the weekly email. We send them through Resend, our email provider. Every email has an unsubscribe link.</li>
     <li><strong>Feedback.</strong> If you send feedback we store your message, the email address if you add one, the page you were on, your screen size, theme and browser version.</li>
     <li><strong>Security.</strong> To stop abuse, sign-in and sign-up attempts are counted per IP address for up to 24 hours. Our host keeps standard server logs for a short time.</li>
   </ul>
 
   <h2 class="label">Cookies and local storage</h2>
-  <p>When you sign in we set one cookie that keeps you signed in (Sign in with Google also sets a short-lived cookie for the few seconds you're at Google, to check it's really you coming back). Your browser also stores your settings (units, theme, saved places, score weights, whether you've seen the tour, and how many times you've visited and looked at each place, so we only suggest an account to people who keep coming back) on your device; they aren't sent to us unless you're signed in.</p>
+  <p>When you sign in we set one cookie that keeps you signed in (Sign in with Google also sets a short-lived cookie for the few seconds you're at Google, to check it's really you coming back). Your browser also stores your settings (units, theme, saved places, whether you've seen the tour, and how many times you've visited and looked at each place, so we only suggest an account to people who keep coming back) on your device; they aren't sent to us unless you're signed in.</p>
   ${ads ? `<h2 class="label">Ads</h2>
   <p>We show ads from Google AdSense. Google and its partners use cookies and similar technology to serve ads based on your visits to this and other websites, and to measure them. You can turn off personalized ads at <a href="https://adssettings.google.com/">Google's Ad Settings</a>, learn more at <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from sites that use its services</a>, or opt out of many ad networks at <a href="https://www.aboutads.info/choices/">aboutads.info</a>. Visitors in the European Economic Area, the UK and Switzerland are asked for consent first, through a message from Google, and can change their choice at any time from the link the message leaves on the page.</p>` : `<h2 class="label">Ads</h2>
   <p>Fairweather doesn't show ads yet. If that changes, this policy will be updated first to explain the ad provider's cookies and your choices.</p>`}

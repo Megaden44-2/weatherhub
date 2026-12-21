@@ -40,12 +40,13 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
      monitoring stations within 250 km (weighted by 1 / distance squared, `public/data/air.json`), and pollen estimated from the cell's average
      weather (`public/pollen.js`: tree, grass and ragweed seasons timed to Lo et al. 2019).
 - `GET /api/leaderboard` lists every place on the top 10 leaderboard (D1 table `board`, one row per
-  grid cell) with its standard score and 52 weekly samples of the score inputs, so the page can
-  re-rank with personalized weights. A cron every 5 minutes (`worker/board.js`) adds the next of the ~300
+  grid cell) with its score. A cron every 5 minutes (`worker/board.js`) adds the next of the ~300
   biggest US cities in `public/data/cities.json` (built by `scripts/build-cities.py` from Census
   data), and any zip anyone looks up joins too.
-- Accounts work like stackUp's (`worker/accounts.js`): email and password, saved places and score
-  settings in D1.
+- Accounts work like stackUp's (`worker/accounts.js`): email and password, and saved places in D1.
+- `GET /api/national` returns how the live map's 150 cities score on each of the next days, for the live
+  view's "Nicer than X% of big US cities today". The cron refreshes 3 forecasts every 15 minutes
+  (`worker/national.js`).
 - `GET /api/recent?zip=98101` returns this calendar year so far (7-day averages, monthly rain and
   snow, band counts) for the "Compare with this year" overlay, from NOAA's daily records (GHCN-Daily,
   through NCEI's data service) at the zip's own stations, shifted and rain-matched like the typical
@@ -62,23 +63,26 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
 
 ## Nice weather score
 
-Adapted from the Holiday Climate Index (Scott et al., 2016), with humidity split out. Each factor is
-rated 0 to 10 and weighted:
+One score for everyone (`public/score.js`), shaped by how people describe nice weather. A day starts from
+its actual high and every other factor keeps a share of that, so one awful factor can spoil a day:
 
-| Factor | Weight | Rated 10 | Rated 0 |
-| --- | --- | --- | --- |
-| Feels-like daytime high | 25% | 68 to 80°F | 45°F or below, 95°F or above |
-| Overnight low | 10% | 55 to 68°F | 35°F or below, 80°F or above |
-| Dew point | 15% | 55°F or below | 75°F or above |
-| Chance of a wet day (1 mm / 0.04 in) | 25% | 0% | 60% or more |
-| Cloud cover | 15% | 10 to 30% | never (overcast 3, clear 8) |
-| Mean wind | 10% | 10 mph or less | 30 mph or more |
-| Typical air quality (AQI) | 0%, personalize to add | 35 or less | 110 or more |
-| Estimated pollen | 0%, personalize to add | none | very high |
+| Factor | Costs nothing | Costs the most |
+| --- | --- | --- |
+| Daytime high | 68 to 78°F | under 15°F or over 112°F (all of it) |
+| Rain | dry | 25 mm / 1 in or more (68%) |
+| Clouds | 40% or less | overcast (24%) |
+| Dew point, on warm days | 60°F or below | 76°F or above (52%) |
+| Mean wind | 11 mph or less | 28 mph or more (70%) |
+| Overnight low | 50 to 68°F | 30°F or below, 78°F or above (10%) |
 
-Bands: Great 80+, Nice 60 to 79, Fair 40 to 59, Poor under 40. To change the formula, edit `ratings`
-and `WEIGHTS` in `public/score.js` and bump `SCORE_VERSION` so cached results refresh, mirror it in
-`scripts/map_score.py`, then run `npm run map-rescore` to rebuild the map's score layer.
+Bands for days and months: Great 80+, Nice 60 to 79, Fair 40 to 59, Poor under 40. A date's typical score is
+the average of its actual days over 10 years, not the score of an average day. Years are compared with other
+US zip codes instead (`YEAR_PERCENTILES`). A forecast blends its dry and wet scores by the chance of rain.
+
+To change the formula, edit `CURVES` in `public/score.js`, bump `SCORE_VERSION` so cached results refresh,
+rebuild `YEAR_PERCENTILES` (`scripts/zip-scores.mjs`, then `scripts/year-percentiles.mjs`), mirror it in
+`scripts/map_score.py`, run `npm run map-rescore` to rebuild the map's score layer (and bump `DATA_V` in
+`public/map.js`), then `npm run city-scores`, which rankings and guides use until the cron has rebuilt every city.
 
 ## Data and licensing
 

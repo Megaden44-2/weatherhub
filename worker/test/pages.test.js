@@ -3,9 +3,11 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../index.js";
+import { DATA_VERSION, SCORE_VERSION } from "../climate.js";
 import { DAILY_VARS } from "../climate.js";
 import { bestMonths, cityPath, stretchText, visitSummary } from "../../public/visit.js";
 
+const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`; // board rows with today's scores
 const PUBLIC = new URL("../../public/", import.meta.url);
 let kv, cached, waits, upstreamCalls, boardRows;
 const ctx = { waitUntil: (p) => waits.push(p) };
@@ -27,7 +29,7 @@ const env = {
   },
   DB: {
     prepare: (sql) => ({
-      bind: () => ({ all: async () => ({ results: /FROM board/.test(sql) ? boardRows : [] }), run: async () => ({}) }),
+      bind: () => ({ all: async () => ({ results: /FROM board/.test(sql) ? boardRows.map((r) => ({ version: VERSION, ...r })) : [] }), run: async () => ({}) }),
       run: async () => ({}),
       all: async () => ({ results: [] }),
     }),
