@@ -1,10 +1,9 @@
-// The Favorites drawer on the map page and city guides: your Home and saved places, as on the home page.
+// The Favorites drawer on the map page and city guides: your saved places, as on the home page.
 // Saved places come from this browser (the home page keeps them in step with your account).
 // Each row opens the place's year; the pin button shows it on the map.
 
-import { googleLink } from "./nudge.js?v=1";
+import { googleLink } from "./nudge.js?v=2";
 import { band, cToF, kmhToMph } from "./score.js?v=6";
-import { setupHomeRow } from "./home.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const SAVED_KEY = "savedPlaces";
@@ -114,7 +113,6 @@ export function setupPlaces(opts) {
     if (innerWidth < 1100) setDrawer(false);
     opts.onShow(show.dataset.show);
   });
-  setupHomeRow($("homeRow"));
   // Account and score settings, as on the home page: signing in, managing your account and personalizing
   // happen there, so these buttons go to it.
   let signedIn = false;

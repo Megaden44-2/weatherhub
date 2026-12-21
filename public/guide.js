@@ -1,5 +1,5 @@
-// City guide pages: the same Favorites sidebar as the home page and the map (Home, saved places, account).
-import "./shell.js?v=3"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+// City guide pages: the same Favorites sidebar as the home page and the map (saved places, account).
+import "./shell.js?v=4"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { isDefaultPrefs, makeScorer } from "./score.js?v=6";
 import { setupPlaces } from "./map-places.js?v=8";
 import { attachSearch } from "./search.js?v=2";

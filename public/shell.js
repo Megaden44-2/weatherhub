@@ -8,7 +8,7 @@
 //   any old copy in a cached page is replaced.
 // The page's own script wires the sidebar up: app.js on the home page, map-places.js elsewhere.
 
-import "./plus.js?v=1"; // Fairweather Plus: the sidebar's Plus box, the limits and the "Get Plus" dialog
+import "./plus.js?v=2"; // Fairweather Plus: the sidebar's Plus box, the limits and the "Get Plus" dialog
 
 const ICONS = {
   map: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>',
@@ -56,7 +56,7 @@ const DRAWER = `<aside id="drawer" class="drawer" aria-label="Favorites and sett
   <div id="account" class="account" hidden>
     <p id="accountText">A free account unlocks:</p>
     <ul class="perks" aria-label="What a free account adds">
-      <li><button type="button" data-perk>${ICONS.lock}<span>Favorites, Home and score settings on all your devices</span><b>Sign up</b></button></li>
+      <li><button type="button" data-perk>${ICONS.lock}<span>Favorites and score settings on all your devices</span><b>Sign up</b></button></li>
       <li><button type="button" data-perk>${ICONS.lock}<span>An email the evening before a great day</span><b>Sign up</b></button></li>
       <li><button type="button" data-perk>${ICONS.lock}<span>A weekly email with the week ahead</span><b>Sign up</b></button></li>
     </ul>
@@ -70,7 +70,6 @@ const DRAWER = `<aside id="drawer" class="drawer" aria-label="Favorites and sett
   <button type="button" class="pill wide" data-open-prefs>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="prefsSummary">Personalize your score</span>
   </button>
-  <div id="homeRow" class="home-row"></div>
   <p id="savedHint" class="summary" hidden></p>
   <ol id="savedList" class="saved-list"></ol>
   <p id="savedFull" class="note saved-full" hidden></p>

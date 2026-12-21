@@ -259,9 +259,16 @@ a:hover { color: var(--muted); }
 }
 .more-menu button:hover { background: rgb(var(--fg) / calc(0.1 * var(--tint))); }
 .more-menu svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
-.more-menu [aria-pressed="true"] { font-weight: 600; }
-.more-menu [aria-pressed="true"] svg { fill: currentColor; }
-.more-menu .more-vs { display: none; }
+/* Wide screens have room for every button, so the menu opens out into the row. */
+@media (min-width: 761px) {
+  #moreBtn, .more-menu .more-vs, .more-long { display: none; }
+  .more-menu, .more-menu[hidden] { display: contents !important; }
+  .more-menu .embed-btn {
+    width: auto; min-height: 36px; gap: 6px; padding: 0 14px; border: 1px solid rgb(var(--fg) / calc(0.4 * var(--tint))); border-radius: 18px;
+    font: 600 14px Inter, sans-serif;
+  }
+  .more-menu .embed-btn svg { width: 16px; height: 16px; }
+}
 
 .toast {
   position: fixed; left: 50%; top: max(20px, env(safe-area-inset-top)); z-index: 60; transform: translateX(-50%); margin: 0;
@@ -309,17 +316,7 @@ a:hover { color: var(--muted); }
 [data-theme="light"] .month-bars > .current .pair .bar:not(.this-year):not(.snow) { background: var(--rain-bar); box-shadow: 0 0 0 2px var(--text); }
 [data-theme="light"] .month-bars > .current .bar.snow { background: var(--snow); box-shadow: 0 0 0 2px var(--text); }
 
-/* Home (public/home.js), above the saved places in Favorites. */
-.home-row svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.home-set {
-  display: grid; grid-template-columns: 24px minmax(0, 1fr) 44px; gap: 8px; align-items: center; min-height: 56px;
-  padding: 0 4px; border-radius: 14px; background: rgb(var(--fg) / calc(0.08 * var(--tint)));
-}
-.home-set > svg { justify-self: center; }
-.home-set .saved-name { padding: 8px 0; }
-.home-set .remove svg { width: 16px; height: 16px; }
-.home-empty { display: flex; gap: 10px; align-items: flex-start; margin: 0; }
-.home-empty svg { color: var(--muted); margin-top: 1px; }
+/* Saved places in Favorites. */
 .saved-list { list-style: none; margin: 0; padding: 0; }
 .saved-row {
   display: grid; grid-template-columns: 24px minmax(0, 1fr) 40px 40px; gap: 8px; align-items: center;
@@ -649,7 +646,6 @@ a.pill { text-decoration: none; }
   .hero-actions { flex: 1 1 100%; flex-flow: row wrap; align-items: center; justify-content: space-between; }
   .hero .vs-form { justify-content: flex-start; }
   #vsBtn { display: none; }
-  .more-menu .more-vs { display: flex; }
   .sk-score { height: 804px; }
   .skeleton .grid > .sk-side, .skeleton .grid > .sk-tile { height: 160px; grid-column: span 1; }
   .tile:not(.open) { padding: 0; }

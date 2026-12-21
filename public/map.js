@@ -2,12 +2,12 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
-import "./shell.js?v=3"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import "./shell.js?v=4"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, isDefaultPrefs, makeScorer } from "./score.js?v=6";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
 import { loadSaved, setupPlaces } from "./map-places.js?v=8";
-import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=1";
+import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=2";
 
 const maplibregl = window.maplibregl;
 const $ = (id) => document.getElementById(id);

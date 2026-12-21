@@ -1,13 +1,12 @@
-import "./shell.js?v=3";
-import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=1"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import "./shell.js?v=4";
+import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=2"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, WEIGHTS, cToF, kmhToMph, bestStretch, makeScorer, isDefaultPrefs, normalizePrefs, DEFAULT_PREFS } from "./score.js?v=6";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
 import { renderLive } from "./live.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
-import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=1";
-import { getHome, setHome, setupHomeRow } from "./home.js?v=2";
+import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=2";
 import "./embed-ui.js?v=1"; // "Embed" button next to Save and Compare
 
 // Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
@@ -1041,7 +1040,6 @@ function summary(c) {
 const isSaved = (zip) => loadSaved().some((p) => p.zip === zip);
 
 function updateSaveButton() {
-  updateHomeButton();
   const saved = Boolean(climate && isSaved(climate.zip));
   const btn = $("saveBtn");
   btn.setAttribute("aria-pressed", String(saved));
@@ -1129,37 +1127,6 @@ function setDrawer(open) {
   else if (drawer.contains(document.activeElement)) $("placesBtn").focus();
 }
 $("placesBtn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open")));
-
-// ---------- Home ----------
-// Your Home place (public/home.js): the bare home page opens on it. Set it from the More menu
-// at the top of a place; it shows at the top of Favorites and, signed in, saves to your account.
-function updateHomeButton() {
-  const isHome = Boolean(climate && getHome()?.zip === climate.zip);
-  const btn = $("homeBtn");
-  btn.setAttribute("aria-pressed", String(isHome));
-  btn.querySelector("span").textContent = isHome ? "This is your Home" : "Make this my Home";
-  btn.title = isHome ? "This is your home. Tap to clear it." : "Make this your home: Fairweather opens here";
-}
-$("homeBtn").addEventListener("click", () => {
-  if (!climate) return;
-  setMore(false);
-  setHome(getHome()?.zip === climate.zip ? null : { zip: climate.zip, city: climate.place.city, state: climate.place.state });
-  if (getHome()) nudgeSave("home", climate.place.city);
-});
-addEventListener("homechange", () => {
-  updateHomeButton();
-  onProfileChange.forEach((f) => f());
-});
-addEventListener("storage", (e) => { if (e.key === "home") updateHomeButton(); });
-setupHomeRow($("homeRow"), { href: (zip) => `?zip=${zip}` });
-$("homeRow").addEventListener("click", (e) => {
-  const link = e.target.closest("[data-zip]");
-  if (link && !e.metaKey && !e.ctrlKey) {
-    e.preventDefault();
-    if (window.innerWidth < 1400) setDrawer(false);
-    go(link.dataset.zip);
-  }
-});
 
 // ---------- Best time to visit ----------
 // Uses the (possibly personalized) months. Links to the city guide when that city's page is ready,
@@ -1317,16 +1284,16 @@ function renderLiveView() {
 // Live view for a place that isn't free: what Plus adds, and the free ways to see live weather.
 function renderLiveLocked() {
   const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : `zip ${climate.zip}`;
-  const home = getHome();
+  const fav = loadSaved()[0]; // free too: see liveFree() in public/plus.js
   const here = hereZip();
   const ways = [];
   if (here && here !== climate.zip) ways.push(`<a class="pill" href="?zip=${here}&view=live">Live where you are</a>`);
   else if (!here && "geolocation" in navigator) ways.push(`<button type="button" class="pill" data-live-here>Use my location</button>`);
-  if (home && home.zip !== climate.zip && home.zip !== here) ways.push(`<a class="pill" href="?zip=${home.zip}&view=live">Live at Home</a>`);
+  if (fav && fav.zip !== climate.zip && fav.zip !== here) ways.push(`<a class="pill" href="?zip=${fav.zip}&view=live">Live in ${esc(fav.city || fav.zip)}</a>`);
   $("live").innerHTML = `<div class="card live-locked">
     <p class="plus-kicker">${LOCK_ICON}Fairweather Plus</p>
     <h2>See live weather in ${esc(name)}</h2>
-    <p>Right now, the next 24 hours and the week ahead, against what's normal here. Free accounts get live weather where you are and at their Home; Plus shows it for every place.</p>
+    <p>Right now, the next 24 hours and the week ahead, against what's normal here. Free accounts get live weather where you are and for their first favorite; Plus shows it for every place.</p>
     <div class="live-locked-actions"><button type="button" class="pill solid" data-plus="live">Get Plus</button>${ways.join("")}</div>
   </div>`;
 }
@@ -1363,6 +1330,9 @@ let slowTimer;
 async function load(zip) {
   lastZip = zip;
   localStorage.setItem("lastZip", zip); // the map's "Detailed view" button comes back here
+  // Where the bare home page opens next time. A guess from the internet connection doesn't count until
+  // the visitor has looked at somewhere else, so it's made fresh each visit.
+  if (zip !== localStorage.getItem("guessedZip") || localStorage.getItem("lastViewed")) localStorage.setItem("lastViewed", zip);
   $("welcome").hidden = true;
   $("results").hidden = true;
   $("skeleton").hidden = false;
@@ -1412,7 +1382,6 @@ async function load(zip) {
 $("retry").addEventListener("click", () => load(lastZip));
 
 function go(zip, vs = null) {
-  autoLanded = false;
   $("zip").value = zip;
   $("locHint").hidden = true;
   vsZip = vs && vs !== zip ? vs : null;
@@ -1609,14 +1578,14 @@ document.querySelectorAll(".units button").forEach((b) => b.addEventListener("cl
 // already let this site use it ("Use my location"), otherwise from their IP (via /api/where).
 // Only on the first page load: going back to the bare home page later shows the welcome.
 let askedWhere = false;
-let autoLanded = false; // opened on the device's location or the IP guess, not a place the visitor chose
 async function openOnLocalZip() {
   askedWhere = true;
   $("welcome").hidden = true;
   $("skeleton").hidden = false;
-  let zip = getHome()?.zip || null;
+  let zip = null;
   let fromIp = false;
-  if (!zip && await locationAllowed()) zip = (await locateZip({ timeout: 6000 }).catch(() => null))?.zip || null;
+  if (await locationAllowed()) zip = (await locateZip({ timeout: 6000 }).catch(() => null))?.zip || null;
+  if (!zip) zip = localStorage.getItem("lastViewed");
   if (!zip) try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);
@@ -1627,9 +1596,8 @@ async function openOnLocalZip() {
   } catch {}
   // Leave it alone if the visitor already searched or navigated meanwhile.
   if (location.search || lastZip) return;
-  if (getHome()) [zip, fromIp] = [getHome().zip, false]; // the account's Home arrived meanwhile
   if (zip && /^\d{5}$/.test(zip)) {
-    autoLanded = getHome()?.zip !== zip;
+    if (fromIp) localStorage.setItem("guessedZip", zip);
     // A guess from the internet connection can be a town or two off: offer the device's location.
     $("locHint").hidden = !fromIp || !("geolocation" in navigator) || localStorage.getItem("locHintOff") === "1";
     history.replaceState(null, "", `?zip=${zip}`);
@@ -1811,7 +1779,7 @@ async function api(method, url, body) {
   return { status: r.status, data };
 }
 
-const profileNow = () => ({ places: loadSaved(), prefs: prefs || null, units, home: getHome() });
+const profileNow = () => ({ places: loadSaved(), prefs: prefs || null, units });
 
 function accountHeader() {
   $("accountText").textContent = account
@@ -1831,16 +1799,8 @@ function adopt(data) {
   account = { email: data.email };
   hasPassword = data.hasPassword !== false;
   const p = data.profile;
-  if (p && ((p.places && p.places.length) || p.prefs || p.home)) {
+  if (p && ((p.places && p.places.length) || p.prefs)) {
     localStorage.setItem(SAVED_KEY, JSON.stringify(p.places || []));
-    if (p.home) {
-      setHome(p.home);
-      // Signed in on a new device: the page may have opened on a guess before the account answered.
-      if (autoLanded && p.home.zip !== lastZip) {
-        history.replaceState(null, "", `?zip=${p.home.zip}`);
-        fromUrl();
-      }
-    } else if (getHome()) pushSoon(); // a home set before signing in joins the account
     if (p.units) setUnits(p.units, { save: false });
     setPrefs(p.prefs || null, { save: false });
     updateSaveButton();
@@ -2043,7 +2003,7 @@ api("GET", "/me").then((r) => {
 setUnits(units, { save: false });
 // Links from the other pages' sidebar: /#personalize opens the score settings, /#places the drawer,
 // /#signin, /#signup and /#account the account dialog. Read before fromUrl(), which can swap the
-// address for your Home's ?zip= (dropping the #) before this runs.
+// address for a place's ?zip= (dropping the #) before this runs.
 const wantOnLoad = location.hash.slice(1);
 // Sign in with Google came back with a problem (worker/accounts.js): say it in the sign-in box.
 const googleError = new URLSearchParams(location.search).get("gerr");
