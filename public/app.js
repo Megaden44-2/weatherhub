@@ -3,9 +3,9 @@ import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudg
 import { band, yearBand, yearPercentile, SCORE_VERSION, cToF, kmhToMph } from "./score.js?v=7";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive, weather } from "./live.js?v=6";
-import { renderLiveCompare } from "./live-compare.js?v=3";
-import { describe, plainSky, Sky, skyColors } from "./sky.js?v=2";
+import { renderLive, weather } from "./live.js?v=7";
+import { renderLiveCompare } from "./live-compare.js?v=4";
+import { describe, plainSky, Sky, skyColors } from "./sky.js?v=3";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
 import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=2";
@@ -1157,11 +1157,18 @@ let live = null; // { zip, at, data } once loaded, { zip, loading: true }, or { 
 const LIVE_MS = 10 * 60 * 1000;
 const urlFor = (zip) => `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}${view === "live" ? "&view=live" : ""}`;
 
+// The two views blend into each other where the browser can (styles.css: html.switching).
+let blend = null;
 function setView(next) {
   if (next === view) return;
   view = next;
   if (climate) history.replaceState(null, "", urlFor(climate.zip));
-  render();
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return render();
+  const root = document.documentElement;
+  root.classList.add("switching");
+  const mine = (blend = document.startViewTransition(() => render()));
+  mine.ready.catch(() => {}); // a second tap, or a hidden tab, skips the blend but still switches
+  mine.finished.catch(() => {}).then(() => { if (blend === mine) root.classList.remove("switching"); });
 }
 document.querySelectorAll(".view-toggle button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 
@@ -1214,8 +1221,8 @@ function renderView() {
   else loadLive(zip);
 }
 
-// The sky behind the Live view (public/sky.js): the current conditions once they load, a plain day or
-// night sky until then, and none on the typical year or when there's no live weather to show.
+// The sky behind the page (public/sky.js): the current conditions on Live once they load, and a calm, still
+// day or night sky everywhere else, so switching views changes the weather and not the whole page.
 let sky = null;
 function skySpot() {
   // The sun and moon hang beside the place's name, in the gap before the buttons when there is one.
@@ -1226,23 +1233,19 @@ function skySpot() {
 }
 function renderSky() {
   const body = document.body;
-  const here = view === "live" && climate && liveFree(climate.zip) && live?.zip === climate.zip && !live.error;
-  body.classList.toggle("sky-on", Boolean(here));
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (!here) {
-    sky?.hide();
-    body.style.backgroundColor = "";
-    meta.content = document.documentElement.dataset.theme === "dark" ? "#0f1013" : "#f4f5f7";
-    return;
-  }
+  const showing = view === "live" && climate && liveFree(climate.zip) && live?.zip === climate.zip && live.data;
+  let scene;
+  if (showing) scene = describe(live.data, weather(live.data.current.code).kind);
+  else if (climate) scene = plainSky(climate.place.lat, climate.place.lon);
+  else scene = { kind: "plain", sky: document.documentElement.classList.contains("night") ? "calmNight" : "calmDay" };
+  body.classList.toggle("sky-calm", !showing);
   sky ??= new Sky($("sky"), { spot: skySpot, onSlow: () => body.classList.add("sky-lite") });
-  const scene = live.data ? describe(live.data, weather(live.data.current.code).kind) : plainSky(climate.place.lat, climate.place.lon);
   const [top, middle] = skyColors(scene);
   body.style.backgroundColor = middle; // under the canvas, and past the ends of the page when it bounces
-  meta.content = top;
+  document.querySelector('meta[name="theme-color"]').content = top;
   sky.show(scene);
 }
-addEventListener("themechange", renderSky);
+renderSky();
 
 function renderLiveView() {
   renderSky();

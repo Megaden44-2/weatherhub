@@ -2,7 +2,7 @@
 // what's typical for the date, with a picture for each reading. Data comes from /api/now (National
 // Weather Service, metric units). The moving sky behind it is public/sky.js.
 import { band, canScore, forecastInputs, niceScore } from "./score.js?v=7";
-import { moonPath, moonPhase } from "./sky.js?v=2";
+import { moonPath, moonPhase } from "./sky.js?v=3";
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

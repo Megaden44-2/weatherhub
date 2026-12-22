@@ -53,8 +53,8 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   through NCEI's data service) at the zip's own stations, shifted and rain-matched like the typical
   year. NOAA has no daily dew point or cloud cover this recent, so the score uses the typical values
   for those and the dew point and cloud charts show no line for this year. Cached at the edge for 6 hours.
-- The Live view sits on a moving sky (`public/sky.js`, a canvas) drawn from the current conditions, wind
-  and time of day. It holds still for people who ask for reduced motion, and a slow device first loses
+- The place page sits on a sky (`public/sky.js`, a canvas): moving on Live, drawn from the current conditions,
+  wind and time of day, and calm and plain (day or night) on the typical year. It holds still for people who ask for reduced motion, and a slow device first loses
   the frosted cards, then the motion.
 - `GET /api/now?zip=98101` (Live view) and `GET /api/today?zip=98101` (Today card): the National
   Weather Service's forecast grid and the nearest station's latest report (`worker/nws.js`), with UV

@@ -34,10 +34,10 @@ test("moon phases match the almanac", () => {
   assert.ok(Math.abs(moonPhase("2025-03-14T12:00") - 0.5) < 0.04); // full moon (lunar eclipse)
 });
 
-test("the loading sky is light by day and dark by night", () => {
-  assert.equal(plainSky(41.9, -87.6, Date.UTC(2026, 11, 22, 18)).sky, "cloudyDay"); // noon in Chicago
-  assert.equal(plainSky(41.9, -87.6, Date.UTC(2026, 11, 22, 6)).sky, "cloudyNight");
-  assert.equal(plainSky(41.9, -87.6, Date.UTC(2026, 5, 21, 1)).sky, "cloudyDay"); // 8 PM in June
+test("the calm sky is light by day and dark by night", () => {
+  assert.equal(plainSky(41.9, -87.6, Date.UTC(2026, 11, 22, 18)).sky, "calmDay"); // noon in Chicago
+  assert.equal(plainSky(41.9, -87.6, Date.UTC(2026, 11, 22, 6)).sky, "calmNight");
+  assert.equal(plainSky(41.9, -87.6, Date.UTC(2026, 5, 21, 1)).sky, "calmDay"); // 8 PM in June
 });
 
 test("app.js and live.js load the same copy of sky.js", async () => {

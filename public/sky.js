@@ -7,6 +7,7 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 // Top, middle and bottom of the sky. All dark enough for white text.
 const SKY = {
+  calmDay: ["#1d4575", "#2c5f97", "#3b73ac"], calmNight: ["#0c1430", "#16234a", "#223462"],
   day: ["#1557a5", "#2a74c0", "#3579bd"], cloudyDay: ["#41556b", "#566b82", "#66798d"], rainDay: ["#2c3a4a", "#3d5064", "#4d6175"],
   dusk: ["#27306b", "#7a4684", "#bf5d45"], cloudyDusk: ["#33384f", "#5c526a", "#8a665f"],
   night: ["#070d26", "#121f49", "#22356b"], cloudyNight: ["#10151f", "#1c2531", "#293442"],
@@ -37,14 +38,15 @@ export function describe(live, kind) {
     sun: isDay ? Math.max(0, Math.min(1, (now - up) / (down - up || 1))) : null, moon: moonPhase(live.time), heavy: [65, 75, 82, 95, 96, 99].includes(c.code) ? 1 : [61, 51, 71, 80].includes(c.code) ? 0.45 : 0.7,
   };
 }
-// A plain sky, light or dark for the sun at this place, while its weather loads.
+// The calm sky behind the typical year, and behind Live until its weather loads: plain and still, for day or
+// night at this place.
 export function plainSky(lat, lon, at = Date.now()) {
   const day = (at - Date.UTC(2000, 0, 1, 12)) / 864e5;
   const tilt = -0.4093 * Math.cos(((day + 11.5) / 365.25) * TAU); // the sun's latitude, close enough here
   const angle = (((at / 36e5) % 24) - 12 + lon / 15) * (TAU / 24);
   const la = (lat * TAU) / 360;
   const up = Math.sin(la) * Math.sin(tilt) + Math.cos(la) * Math.cos(tilt) * Math.cos(angle) > 0;
-  return { kind: "plain", sky: up ? "cloudyDay" : "cloudyNight" };
+  return { kind: "plain", sky: up ? "calmDay" : "calmNight" };
 }
 export const skyColors = (scene) => SKY[scene.sky];
 // The moon's phase: 0 new, 0.5 full.
@@ -108,14 +110,14 @@ export class Sky {
       this.old = old; this.fadeFrom = this.clock();
     }
     this.s = scene;
-    if (!this.on) { this.on = true; this.size(); this.last = 0; this.lags = []; requestAnimationFrame(this.step); }
+    if (!this.on) { this.on = true; this.size(); }
+    if (!this.moving) { this.moving = true; this.last = this.prev = 0; this.lags = []; requestAnimationFrame(this.step); }
     this.paint(this.clock());
   }
-  hide() { this.on = false; this.old = null; }
   // About 30 frames a second. A slow device first loses the frosted cards, then the motion.
   frame(ms) {
-    if (!this.on) return;
-    if (this.still.matches || this.slow > 1) { this.old = null; return this.paint(this.clock()); }
+    if (this.still.matches || this.slow > 1) this.old = null;
+    if (this.still.matches || this.slow > 1 || (this.s.kind === "plain" && !this.old)) { this.moving = false; return this.paint(this.clock()); }
     requestAnimationFrame(this.step);
     if (document.hidden) { this.prev = 0; return; }
     if (this.prev && ms - this.prev < 500) this.lags.push(ms - this.prev);
