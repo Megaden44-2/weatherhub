@@ -86,7 +86,7 @@ Bands for days and months: Great 80+, Nice 60 to 79, Fair 40 to 59, Poor under 4
 the average of its actual days over 10 years, not the score of an average day. Years are compared with other
 US zip codes instead (`YEAR_PERCENTILES`). A forecast blends its dry and wet scores by the chance of rain.
 
-To change the formula, edit `CURVES` in `public/score.js`, bump `SCORE_VERSION` so cached results refresh,
+To change the formula, edit `CURVES` in `public/score.js`, bump `SCORE_VERSION` (with `CLIMATE_VERSION` and `SAVED_VERSION`) so cached results refresh,
 rebuild `YEAR_PERCENTILES` (`scripts/zip-scores.mjs`, then `scripts/year-percentiles.mjs`), mirror it in
 `scripts/map_score.py`, run `npm run map-rescore` to rebuild the map's score layer (and bump `DATA_V` in
 `public/map.js`), then `npm run city-scores`, which rankings and guides use until the cron has rebuilt every city.

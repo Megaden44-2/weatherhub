@@ -21,7 +21,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 33;
+const TEMPLATE_VERSION = 34;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -610,7 +610,7 @@ ${body}
     <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
-<script type="module" src="/guide.js?v=13"></script>
+<script type="module" src="/guide.js?v=14"></script>
 <script src="/theme.js?v=6" defer></script>
 <script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=2" defer></script>

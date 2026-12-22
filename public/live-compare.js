@@ -2,8 +2,8 @@
 // Shown instead of the typical-year comparison while the page is on Live (public/app.js renderVersus).
 // Each place's data is its own /api/now answer, so the two can be in different time zones: hours are
 // matched by the actual moment, days by their date.
-import { canScore, forecastInputs, niceScore } from "./score.js?v=7";
-import { dateParts, hourText, icon, timeText, weather, WEEKDAYS } from "./live.js?v=7";
+import { canScore, forecastInputs, niceScore } from "./score.js?v=8";
+import { dateParts, hourText, icon, timeText, weather, WEEKDAYS } from "./live.js?v=8";
 
 // Minutes a time zone is ahead of UTC at a moment.
 function offsetMinutes(tz, ms) {

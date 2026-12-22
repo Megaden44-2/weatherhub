@@ -1,7 +1,7 @@
 // Live view for a zip: current conditions, the next 24 hours and the next 7 days, each set against
 // what's typical for the date, with a picture for each reading. Data comes from /api/now (National
 // Weather Service, metric units). The moving sky behind it is public/sky.js.
-import { band, canScore, forecastInputs, niceScore } from "./score.js?v=7";
+import { band, canScore, forecastInputs, niceScore } from "./score.js?v=8";
 import { moonPath, moonPhase } from "./sky.js?v=3";
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

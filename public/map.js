@@ -3,10 +3,10 @@
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
 import "./shell.js?v=6"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { band, canScore, forecastInputs, niceScore, yearPercentile } from "./score.js?v=7";
+import { band, canScore, climateUrl, forecastInputs, niceScore, yearPercentile } from "./score.js?v=8";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
-import { loadSaved, setupPlaces } from "./map-places.js?v=9";
+import { loadSaved, setupPlaces } from "./map-places.js?v=10";
 import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=2";
 
 const maplibregl = window.maplibregl;
@@ -303,7 +303,7 @@ function loadGrid(region, name) {
 const pageScores = {};
 function pageScore(place) {
   if (!place) return Promise.resolve(null);
-  pageScores[place.zip] ||= fetch(`/api/climate?zip=${place.zip}`)
+  pageScores[place.zip] ||= fetch(climateUrl(place.zip))
     .then((r) => (r.ok ? r.json() : null))
     .then((c) => {
       const d = c?.days;

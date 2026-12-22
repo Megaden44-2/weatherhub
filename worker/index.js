@@ -114,9 +114,18 @@ async function climate(request, url, env, ctx) {
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
 
   // Cache key ignores any other query params, and changes when the score formula does.
-  const cacheKey = new Request(`${url.origin}/api/climate?zip=${zip}&v=${SCORE_VERSION}.${DATA_VERSION}.${EXTRAS_VERSION}`);
+  const version = `${SCORE_VERSION}.${DATA_VERSION}.${EXTRAS_VERSION}`;
+  // Browsers only get to keep the answer for long when they asked for this version by name (climateUrl in
+  // public/score.js): anyone else would hold on to it past the next change to the score.
+  const forBrowser = (res) => {
+    if (url.searchParams.get("v") === version) return res;
+    const brief = new Response(res.body, res);
+    brief.headers.set("Cache-Control", "public, max-age=3600");
+    return brief;
+  };
+  const cacheKey = new Request(`${url.origin}/api/climate?zip=${zip}&v=${version}`);
   const hit = await caches.default.match(cacheKey);
-  if (hit) return hit;
+  if (hit) return forBrowser(hit);
 
   const place = await lookupZip(zip, url, env);
   if (!place) return json({ error: `We couldn't find zip code ${zip}. Try a nearby one.` }, 404);
@@ -125,7 +134,7 @@ async function climate(request, url, env, ctx) {
   const got = await getCell(env, ctx, { zip, lat, lon });
   if (got.error) return got.error;
   if (env.DB) ctx.waitUntil(recordPlace(env, { zip, city, state, lat, lon, source: "search" }, got).catch((err) => console.error("board", err)));
-  return respond(cacheKey, ctx, zip, { city, state, lat, lon }, await withExtras(env, got.cell, lat, lon));
+  return forBrowser(respond(cacheKey, ctx, zip, { city, state, lat, lon }, await withExtras(env, got.cell, lat, lon)));
 }
 
 // The averaged year for a zip, built from NOAA data (worker/noaa.js) with rain and snow matched to

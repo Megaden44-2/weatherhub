@@ -1,10 +1,10 @@
 import "./shell.js?v=6";
 import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=3"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { band, yearBand, yearPercentile, SCORE_VERSION, cToF, kmhToMph } from "./score.js?v=7";
+import { band, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=8";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive, weather } from "./live.js?v=7";
-import { renderLiveCompare } from "./live-compare.js?v=4";
+import { renderLive, weather } from "./live.js?v=8";
+import { renderLiveCompare } from "./live-compare.js?v=5";
 import { describe, plainSky, Sky, skyColors } from "./sky.js?v=3";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
@@ -936,14 +936,14 @@ const loaded = new Map();
 let fetching = false;
 async function fetchClimate(zip) {
   if (loaded.has(zip)) return loaded.get(zip);
-  const res = await fetch(`/api/climate?zip=${zip}`);
+  const res = await fetch(climateUrl(zip));
   if (!res.ok) throw new Error(String(res.status));
   const c = await res.json();
   loaded.set(zip, c);
   return c;
 }
 // Places saved under an older score formula: fetch each once, one at a time, and store its new numbers.
-const outdated = (p) => p.sv !== SCORE_VERSION && loaded.get(p.zip) !== null;
+const outdated = (p) => p.sv !== SAVED_VERSION && loaded.get(p.zip) !== null;
 async function updateSaved() {
   if (fetching) return;
   fetching = true;
@@ -973,7 +973,7 @@ function summary(c) {
     peak: c.best.score,
     bestStart: c.best.start,
     bestEnd: c.best.end,
-    sv: SCORE_VERSION,
+    sv: SAVED_VERSION,
   };
 }
 
@@ -1335,7 +1335,7 @@ async function load(zip) {
   try {
     let res;
     try {
-      res = await fetch(`/api/climate?zip=${encodeURIComponent(zip)}`);
+      res = await fetch(climateUrl(zip));
     } catch {
       throw Object.assign(new Error("Couldn't reach Fairweather. Check your connection and try again."), { retry: true });
     }
@@ -1399,7 +1399,7 @@ async function loadVs() {
   try {
     let c = loaded.get(want);
     if (!c) {
-      const res = await fetch(`/api/climate?zip=${want}`);
+      const res = await fetch(climateUrl(want));
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "Couldn't load that zip code.");
       c = body;

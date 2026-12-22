@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../index.js";
 import { DATA_VERSION, SCORE_VERSION } from "../climate.js";
+import { EXTRAS_VERSION } from "../air.js";
+import { CLIMATE_VERSION, climateUrl } from "../../public/score.js";
 import { placeMeta } from "../placemeta.js";
 import { fakeOutside } from "./fakes.js";
 
@@ -66,6 +68,17 @@ test("builds the averaged year for a real zip code from NOAA data, without calli
   const again = await get("/api/climate?zip=98101");
   assert.equal(again.status, 200);
   assert.deepEqual(await again.json(), body, "second lookup is served from the cache");
+});
+
+test("browsers keep a year for long only when they ask for its version, so a new score reaches them", async () => {
+  assert.equal(CLIMATE_VERSION, `${SCORE_VERSION}.${DATA_VERSION}.${EXTRAS_VERSION}`, "bump CLIMATE_VERSION in public/score.js");
+  const kept = async (path) => (await get(path)).headers.get("Cache-Control");
+  assert.equal(await kept(climateUrl("98101")), "public, max-age=2592000");
+  assert.equal(await kept("/api/climate?zip=98101"), "public, max-age=3600");
+  assert.equal(await kept("/api/climate?zip=98101&v=2.5.3"), "public, max-age=3600");
+  for (const file of ["app.js", "map.js", "map-places.js"]) {
+    assert.doesNotMatch(await readFile(new URL(file, PUBLIC), "utf8"), /fetch\([`"']\/api\/climate/, `${file} should use climateUrl()`);
+  }
 });
 
 test("each zip keeps its own year in KV", async () => {
