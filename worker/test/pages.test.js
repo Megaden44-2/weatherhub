@@ -173,6 +173,10 @@ test("comparison page renders two stored cities without calling Open-Meteo", asy
   assert.match(guide, /href="\/compare\/seattle-wa-vs-spokane-wa"/, "city guide links to its comparisons");
   const index = await (await get("/compare")).text();
   assert.match(index, /href="\/compare\/seattle-wa-vs-spokane-wa"/);
+  assert.match(index, /id="pickA"[\s\S]*id="pickB"/, "two-city picker");
+  const keys = JSON.parse(index.match(/id="pickCities">(.*?)<\/script>/)[1]);
+  assert.ok(keys.includes("seattle-wa") && keys.includes("spokane-wa"), "the picker knows which cities have pages");
+  assert.match(index, /<details><summary>Washington/, "the full list is folded up by state");
 });
 
 test("comparison URLs have one canonical order, and cities not stored yet are built without outside calls", async () => {

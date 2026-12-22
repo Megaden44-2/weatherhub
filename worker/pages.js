@@ -21,7 +21,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 27;
+const TEMPLATE_VERSION = 28;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -339,9 +339,8 @@ async function cityPage(url, env, state, citySlug) {
   }).join("\n");
 
   const rows = months.map((m, i) => `<tr${best.includes(i) ? ' class="best"' : ""}>
-  <th scope="row">${MONTHS[i]}</th><td>${F(m.hi)}° / ${F(m.lo)}°</td><td>${inch(m.precip)}″</td><td>${m.wet}%</td>
-  <td>${F(m.dew)}°</td><td>${mph(m.wind)}</td><td>${m.cloud}%</td><td>${(m.snow / 2.54).toFixed(1)}″</td>
-  <td><span class="chip" style="background:${BAND_COLORS[band(m.score)]}">${m.score}</span></td></tr>`).join("\n");
+  <th scope="row">${monthName(i)}</th><td><span class="chip" style="background:${BAND_COLORS[band(m.score)]}">${m.score}</span></td><td>${F(m.hi)}° / ${F(m.lo)}°</td><td>${inch(m.precip)}″</td><td>${m.wet}%</td>
+  <td>${F(m.dew)}°</td><td>${mph(m.wind)}</td><td>${m.cloud}%</td><td>${(m.snow / 2.54).toFixed(1)}″</td></tr>`).join("\n");
 
   const body = `
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › <a href="/weather">City guides</a> › ${esc(stateName)}</nav>
@@ -377,9 +376,9 @@ async function cityPage(url, env, state, citySlug) {
 
   <section class="card span4">
     <h2 class="label">${esc(city)} weather by month</h2>
-    <div class="table-wrap"><table class="months">
-      <thead><tr><th scope="col">Month</th><th scope="col">High / low</th><th scope="col">Precip</th><th scope="col">Wet days</th>
-      <th scope="col">Dew point</th><th scope="col">Wind mph</th><th scope="col">Clouds</th><th scope="col">Snow</th><th scope="col">Score</th></tr></thead>
+    <div class="table-wrap scrolls" tabindex="0" role="region" aria-label="Weather by month"><table class="months">
+      <thead><tr><th scope="col">Month</th><th scope="col">Score</th><th scope="col">High / low</th><th scope="col">Precip</th><th scope="col">Wet days</th>
+      <th scope="col">Dew point</th><th scope="col">Wind mph</th><th scope="col">Clouds</th><th scope="col">Snow</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
     <p class="note">Monthly averages of daily data for ${cell.years[0]} to ${cell.years[1]}. A wet day has 0.04″ (1 mm) or more of rain or melted snow. Dew point is the best gauge of how humid it feels: under 55°F is comfortable, over 65°F is muggy.</p>
@@ -409,6 +408,9 @@ ${compareWith.length ? `<section class="card links"><h2 class="label">Compare ${
 
   return html(page({ title, description, canonical, ld, body }));
 }
+
+// "January", shortened to "Jan" on phones.
+export const monthName = (i) => (MONTHS[i].length > 3 ? `${MONTHS[i].slice(0, 3)}<span class="rest">${MONTHS[i].slice(3)}</span>` : MONTHS[i]);
 
 export function cap(s) {
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -564,7 +566,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css?v=32">
-<link rel="stylesheet" href="/city.css?v=6">
+<link rel="stylesheet" href="/city.css?v=7">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
 <body class="guide">
