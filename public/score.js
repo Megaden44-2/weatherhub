@@ -7,10 +7,19 @@
 // judge weather. The curves were set to Derek's ratings of 15 sample days and checked against a
 // published "nice day" definition (see the README).
 //
-// To change the formula, edit here, mirror it in scripts/map_score.py, bump SCORE_VERSION so stored
-// results refresh, and rebuild YEAR_PERCENTILES (scripts/year-percentiles.mjs).
+// To change the formula, edit here, mirror it in scripts/map_score.py, bump SCORE_VERSION (with
+// CLIMATE_VERSION and SAVED_VERSION below) so stored results refresh, and rebuild YEAR_PERCENTILES (scripts/year-percentiles.mjs).
 
 export const SCORE_VERSION = 3; // 3: the universal score, averaged over real days (Dec 2026)
+
+// Where the pages get a zip's typical year. Browsers keep the answer for 30 days, so the address names the
+// score, data and extras versions (a test checks they match the Worker's) and changes when any of them does.
+export const CLIMATE_VERSION = "3.5.3";
+export const climateUrl = (zip) => `/api/climate?zip=${encodeURIComponent(zip)}&v=${CLIMATE_VERSION}`;
+
+// Marks a saved place's stored numbers as current; any other mark gets them fetched again. Bump it with
+// SCORE_VERSION. 3.1: some marked 3 had been refreshed from a browser's old copy of the year.
+export const SAVED_VERSION = 3.1;
 
 export const cToF = (c) => (c * 9) / 5 + 32;
 export const kmhToMph = (k) => k / 1.609344;

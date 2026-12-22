@@ -1,6 +1,6 @@
 // City guide pages: the same Favorites sidebar as the home page and the map (saved places, account).
 import "./shell.js?v=6"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { setupPlaces } from "./map-places.js?v=9";
+import { setupPlaces } from "./map-places.js?v=10";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, locateZip } from "./locate.js?v=3";
 import "./embed-ui.js?v=1"; // "Embed on your site" button on city guides

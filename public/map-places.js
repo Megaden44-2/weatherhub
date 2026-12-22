@@ -3,7 +3,7 @@
 // Each row opens the place's year; the pin button shows it on the map.
 
 import { googleLink } from "./nudge.js?v=3";
-import { SCORE_VERSION, yearBand } from "./score.js?v=7";
+import { climateUrl, SAVED_VERSION, yearBand } from "./score.js?v=8";
 
 const $ = (id) => document.getElementById(id);
 const SAVED_KEY = "savedPlaces";
@@ -32,16 +32,16 @@ export function setupPlaces(opts) {
   // Places saved under an older score formula: fetch each once and store its new numbers.
   const failed = new Set();
   let updating = false;
-  const outdated = (p) => p.sv !== SCORE_VERSION && !failed.has(p.zip);
+  const outdated = (p) => p.sv !== SAVED_VERSION && !failed.has(p.zip);
   async function updateSaved() {
     if (updating) return;
     updating = true;
     try {
       for (const { zip } of loadSaved().filter(outdated)) {
-        const c = await fetch(`/api/climate?zip=${zip}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const c = await fetch(climateUrl(zip)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
         if (c) {
           const avg = Math.round(c.days.score.reduce((a, b) => a + b, 0) / c.days.score.length);
-          const next = { avg, peak: c.best.score, bestStart: c.best.start, bestEnd: c.best.end, sv: SCORE_VERSION };
+          const next = { avg, peak: c.best.score, bestStart: c.best.start, bestEnd: c.best.end, sv: SAVED_VERSION };
           localStorage.setItem(SAVED_KEY, JSON.stringify(loadSaved().map((p) => (p.zip === zip ? { ...p, ...next } : p))));
         } else failed.add(zip); // keep the old numbers for now
         renderSaved();
