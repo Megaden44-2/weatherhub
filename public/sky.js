@@ -21,7 +21,9 @@ export function describe(live, kind) {
   const dusk = Math.min(Math.abs(now - up), Math.abs(now - down)) < 40;
   const c = live.current;
   const isDay = Boolean(c.isDay);
-  const gray = c.cloud >= 80;
+  // "Cloudy" starts at 5/8 cover, but a sun beside that word looks wrong: draw a full deck.
+  const cloud = ["rain", "storm", "snow"].includes(kind) ? 100 : kind === "cloud" ? Math.max(c.cloud ?? 0, 80) : c.cloud ?? 0;
+  const gray = cloud >= 80;
   const light = dusk ? "Dusk" : isDay ? "Day" : "Night";
   let sky = gray ? `cloudy${light}` : light.toLowerCase();
   if (kind === "rain") sky = isDay ? "rainDay" : "cloudyNight";
@@ -29,7 +31,7 @@ export function describe(live, kind) {
   if (kind === "snow") sky = isDay ? "snow" : "snowNight";
   if (kind === "fog") sky = isDay ? "fog" : "fogNight";
   return {
-    kind, sky, isDay, dusk, cloud: ["rain", "storm", "snow"].includes(kind) ? 100 : c.cloud ?? 0, wind: c.wind ?? 0,
+    kind, sky, isDay, dusk, cloud, wind: c.wind ?? 0,
     // Blowing toward the right when the wind comes from the west half of the compass.
     blow: Math.sin(((c.dir ?? 270) * Math.PI) / 180) <= 0 ? 1 : -1,
     sun: isDay ? Math.max(0, Math.min(1, (now - up) / (down - up || 1))) : null, moon: moonPhase(live.time), heavy: [65, 75, 82, 95, 96, 99].includes(c.code) ? 1 : [61, 51, 71, 80].includes(c.code) ? 0.45 : 0.7,

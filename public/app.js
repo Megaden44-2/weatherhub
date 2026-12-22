@@ -3,9 +3,9 @@ import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudg
 import { band, yearBand, yearPercentile, SCORE_VERSION, cToF, kmhToMph } from "./score.js?v=7";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive, weather } from "./live.js?v=5";
-import { renderLiveCompare } from "./live-compare.js?v=2";
-import { describe, plainSky, Sky, skyColors } from "./sky.js?v=1";
+import { renderLive, weather } from "./live.js?v=6";
+import { renderLiveCompare } from "./live-compare.js?v=3";
+import { describe, plainSky, Sky, skyColors } from "./sky.js?v=2";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
 import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=2";
