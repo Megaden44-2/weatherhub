@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fairweather: what the weather is like all year, by zip code</title>
 <meta name="description" content="Average temperature, rain, humidity, wind and clouds through the year for any US zip code, plus a nice weather score.">
-<meta name="theme-color" content="#f4f5f7">
-<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}</script>
+<meta name="theme-color" content="#1d4575">
+<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}var h=new Date().getHours();if(h<6||h>17)document.documentElement.classList.add("night")</script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fairweather">
 <meta property="og:title" content="Fairweather: what the weather is like all year">
@@ -25,9 +25,9 @@
 <link rel="expect" href="#siteHeader" blocking="render">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=34">
+<link rel="stylesheet" href="styles.css?v=35">
 </head>
-<body>
+<body class="sky-on sky-calm">
 <div class="sky" aria-hidden="true"><canvas id="sky"></canvas></div>
 <div class="page">
   <header class="top" id="siteHeader">
@@ -305,8 +305,8 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=39"></script>
-<script src="theme.js?v=5" defer></script>
+<script type="module" src="app.js?v=40"></script>
+<script src="theme.js?v=6" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
 <script src="alerts.js?v=5" defer></script>

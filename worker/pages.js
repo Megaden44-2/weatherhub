@@ -21,7 +21,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 31;
+const TEMPLATE_VERSION = 32;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -572,7 +572,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="expect" href="#siteHeader" blocking="render">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=34">
+<link rel="stylesheet" href="/styles.css?v=35">
 <link rel="stylesheet" href="/city.css?v=8">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
@@ -611,7 +611,7 @@ ${body}
   </footer>
 </div>
 <script type="module" src="/guide.js?v=13"></script>
-<script src="/theme.js?v=5" defer></script>
+<script src="/theme.js?v=6" defer></script>
 <script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=2" defer></script>
 <script src="/ads.js?v=1" defer></script>
