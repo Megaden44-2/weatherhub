@@ -149,7 +149,7 @@ export class Sky {
     if (s.kind === "rain" || s.kind === "storm") this.rain(t);
     if (s.kind === "snow") this.snow(t);
     if (s.kind === "fog") this.fog(t);
-    if (s.isDay && !s.dusk) this.shade();
+    if (s.isDay && !s.dusk && (gray || s.kind === "fog")) this.shade(); // sun() has done it on brighter days
   }
   // Bright clouds and sunshine drift behind the place's name: darken that corner so the words stay readable.
   shade() {
@@ -181,6 +181,7 @@ export class Sky {
       }
       g.restore();
     }
+    if (!s.dusk) this.shade(); // over the glow and rays, under the sun itself
     const r = (s.dusk ? 44 : 34) * (w < 700 ? 0.75 : 1);
     glow(r * 2.4, [[0, "rgba(255,250,225,1)"], [0.38, s.dusk ? "rgba(255,214,140,1)" : "rgba(255,244,196,1)"], [0.44, `rgba(${tint},0.45)`], [1, `rgba(${tint},0)`]]);
   }
@@ -219,7 +220,7 @@ export class Sky {
       const near = 0.5 + rnd(i + 31) * 0.8, cw = (deck ? 620 : 420) * near * Math.max(0.62, Math.min(1.1, w / 1100)), ch = cw * 0.44;
       const x = mod(rnd(i + 5) * (w + cw) + t * speed * near, w + cw) - cw;
       const y = (deck ? -0.12 + rnd(i + 88) * 0.42 : 0.02 + rnd(i + 88) * 0.5) * top - ch * 0.3;
-      g.globalAlpha = (deck ? 0.4 : 0.5) * (s.isDay ? 1 : 0.6) * (1 - Math.max(0, y) / (h * 1.2));
+      g.globalAlpha = (deck ? 0.4 : 0.42) * (s.isDay ? 1 : 0.6) * (1 - Math.max(0, y) / (h * 1.2));
       g.drawImage(puff(i % 5, color), x, y, cw, ch);
     }
     g.globalAlpha = 1;
