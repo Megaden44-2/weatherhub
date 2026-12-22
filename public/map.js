@@ -3,7 +3,7 @@
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
 import "./shell.js?v=5"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { band, niceScore, nowInputs, yearPercentile } from "./score.js?v=7";
+import { band, canScore, forecastInputs, niceScore, yearPercentile } from "./score.js?v=7";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
 import { loadSaved, setupPlaces } from "./map-places.js?v=9";
@@ -152,7 +152,7 @@ const cur = () => (live ? LIVE : month);
 // ---------- live conditions ----------
 // Layers that have a live version, with what to read from each city's current conditions.
 const LIVE_LAYERS = {
-  score: { label: "Nice weather now" },
+  score: { label: "Nice weather today", key: "score" },
   hi: { label: "Temperature", key: "temp" },
   feels: { label: "Feels like", key: "feels" },
   dew: { label: "Humidity", key: "dew" },
@@ -168,7 +168,7 @@ const liveOk = (l) => LIVE_LAYERS[l.id] && !layerLocked(l);
 if (live && !liveOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
 const labelOf = (l) => (live ? LIVE_LAYERS[l.id]?.label || l.label : l.label);
 
-let liveData = null; // { time, points: [{ zip, city, state, lat, lon, temp, feels, dew, wind, cloud, precip, code, isDay, uv, aqi }] }
+let liveData = null; // { time, points: [{ zip, city, state, lat, lon, temp, feels, dew, wind, cloud, precip, code, isDay, uv, score, aqi }] }
 let liveLoading = null;
 function loadLive(force = false) {
   if (liveData && !force) return Promise.resolve(liveData);
@@ -184,18 +184,14 @@ function loadLive(force = false) {
   return liveLoading;
 }
 
-// A city's live value for a layer, in grid units. The score uses right-now conditions: it's wet if
-// it's raining or snowing now.
+// A place's live value for a layer, in grid units. The score is the whole day's, as in the live view;
+// the rest are right-now conditions.
 function pointValue(p, l) {
-  if (l.id === "score") {
-    if ([p.temp, p.dew, p.cloud, p.wind].some((v) => v == null)) return null;
-    return niceScore(nowInputs(p));
-  }
   const v = p[LIVE_LAYERS[l.id].key];
   return typeof v === "number" ? v : null;
 }
 
-// A zip's own current conditions, from the same source and cache as its live view (/api/now), so a
+// A zip's own current conditions and day's score, from the same source and cache as its live view (/api/now), so a
 // pin or saved place on the map shows the very numbers its page does. Kept 5 minutes.
 const zipLive = new Map();
 function liveAtZip(zip) {
@@ -203,7 +199,12 @@ function liveAtZip(zip) {
   if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.p;
   const p = fetch(`/api/now?zip=${zip}`, { cache: "no-cache" })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`now ${r.status}`))))
-    .then((d) => ({ ...d.current, aqi: d.aqi ?? null }));
+    .then((d) => ({
+      ...d.current,
+      aqi: d.aqi ?? null,
+      score: canScore(d.days, 0) ? niceScore(forecastInputs(d.days, 0)) : null,
+      tomorrow: !!d.today && d.days.date[0] > d.today, // late at night the live view has moved on to tomorrow
+    }));
   p.catch(() => zipLive.delete(zip));
   zipLive.set(zip, { at: Date.now(), p });
   return p;
@@ -557,8 +558,11 @@ async function updatePin() {
     pin.popup.setHTML(popupHtml(scoreOnly ? [] : rows, yearScore));
   };
   const rows = [];
+  const scoreTomorrow = exactLive != null && layer.id === "score" && (await liveAtZip(pin.place.zip)).tomorrow;
+  if (!pin || pin.lngLat !== ask) return;
+  const label = scoreTomorrow ? "Nice weather tomorrow" : labelOf(layer);
   const when = m === LIVE ? `${layer.id === "score" ? "" : " now"}${exactLive != null ? "" : ", estimated from nearby cities"}` : `, ${m === 0 ? "year" : MONTH_NAMES[m - 1]}`;
-  if (v != null) rows.push([`${labelOf(layer)}${when}`, layer.text(v, m === 0)]);
+  if (v != null) rows.push([`${label}${when}`, layer.text(v, m === 0)]);
   else rows.push([layer.label, "No data here"]);
   // The year-round score is always shown, so the score layer's own year view needs no extra row.
   show(quick);
@@ -716,7 +720,7 @@ function renderLegend() {
     `<div class="map-legend-bar" style="background:linear-gradient(90deg, ${gradient})"></div>` +
     `<div class="map-legend-ticks${words ? " words" : ""}">${ticks}</div>` +
     (m === LIVE
-      ? `<div class="map-legend-note">Live weather blended from the ${liveData?.points.length || ""} biggest cities</div>`
+      ? `<div class="map-legend-note">${l.id === "score" ? "Today's score" : "Live weather"} blended from ${liveCities(l)} big cities</div>`
       : l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
 }
 
@@ -727,6 +731,9 @@ function setUrl() {
   if (live) q.set("live", "1");
   history.replaceState(null, "", `${location.pathname}${q.toString() ? `?${q}` : ""}${location.hash}`);
 }
+
+// How many cities have a value for a layer.
+const liveCities = (l) => liveData?.points.filter((p) => pointValue(p, l) != null).length || "";
 
 // "Live · 7:15 PM": when the cities' conditions were fetched, in the visitor's own time.
 function liveWhen() {

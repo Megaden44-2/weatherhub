@@ -4,13 +4,14 @@ import { DatabaseSync } from "node:sqlite";
 
 // A forecast grid starting at today's 00:00 UTC: hourly temperatures from 4 °C to 15 °C, 20%
 // cloud, rain likely (60%) on the third day.
+// Reaches back a day, so a US city's today is whole at any hour the tests run.
 export function fakeGrid(now = Date.now()) {
   const t0 = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
   const iso = (h) => new Date(t0 + h * 3600000).toISOString().replace(".000Z", "+00:00");
-  const hourly = (f) => ({ values: Array.from({ length: 192 }, (_, h) => ({ validTime: `${iso(h)}/PT1H`, value: f(h) })) });
+  const hourly = (f) => ({ values: Array.from({ length: 216 }, (_, i) => ({ validTime: `${iso(i - 24)}/PT1H`, value: f(i) })) });
   return {
     properties: {
-      validTimes: `${iso(0)}/P8D`,
+      validTimes: `${iso(-24)}/P9D`,
       temperature: hourly((h) => 4 + 11 * Math.max(0, Math.sin(((h % 24) - 14) * Math.PI / 12 + Math.PI / 2))),
       dewpoint: hourly(() => 2),
       apparentTemperature: hourly((h) => 3 + 11 * Math.max(0, Math.sin(((h % 24) - 14) * Math.PI / 12 + Math.PI / 2))),
@@ -19,10 +20,10 @@ export function fakeGrid(now = Date.now()) {
       windGust: hourly(() => 20),
       windDirection: hourly(() => 180),
       relativeHumidity: hourly(() => 70),
-      probabilityOfPrecipitation: { values: [{ validTime: `${iso(0)}/P2D`, value: 5 }, { validTime: `${iso(48)}/P1D`, value: 60 }, { validTime: `${iso(72)}/P5D`, value: 0 }] },
+      probabilityOfPrecipitation: { values: [{ validTime: `${iso(-24)}/P3D`, value: 5 }, { validTime: `${iso(48)}/P1D`, value: 60 }, { validTime: `${iso(72)}/P5D`, value: 0 }] },
       quantitativePrecipitation: { values: [{ validTime: `${iso(48)}/PT6H`, value: 6 }] },
-      snowfallAmount: { values: [{ validTime: `${iso(0)}/P8D`, value: 0 }] },
-      weather: { values: [{ validTime: `${iso(0)}/P2D`, value: [{ coverage: null, weather: null, intensity: null }] }, { validTime: `${iso(48)}/P1D`, value: [{ coverage: "likely", weather: "rain", intensity: "light" }] }] },
+      snowfallAmount: { values: [{ validTime: `${iso(-24)}/P9D`, value: 0 }] },
+      weather: { values: [{ validTime: `${iso(-24)}/P3D`, value: [{ coverage: null, weather: null, intensity: null }] }, { validTime: `${iso(48)}/P1D`, value: [{ coverage: "likely", weather: "rain", intensity: "light" }] }] },
     },
   };
 }

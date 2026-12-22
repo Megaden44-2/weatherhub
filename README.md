@@ -46,7 +46,8 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
 - Accounts work like stackUp's (`worker/accounts.js`): email and password, and saved places in D1.
 - `GET /api/national` returns how the live map's 150 cities score on each of the next days, for the live
   view's "Nicer than X% of big US cities today". The cron refreshes 3 forecasts every 15 minutes
-  (`worker/national.js`).
+  (`worker/national.js`). The live map's score layer uses the same forecasts, so it shows the whole day's
+  score like the live view, not a score of the current conditions.
 - `GET /api/recent?zip=98101` returns this calendar year so far (7-day averages, monthly rain and
   snow, band counts) for the "Compare with this year" overlay, from NOAA's daily records (GHCN-Daily,
   through NCEI's data service) at the zip's own stations, shifted and rain-matched like the typical

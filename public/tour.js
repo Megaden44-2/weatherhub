@@ -44,7 +44,7 @@
       { title: "The US weather map", text: "See what the weather is like across the whole country, any month of the year. Here's how it works." },
       { target: "#layers", title: "Pick what to show", text: "Temperature, rain, snow, humidity, sunshine, air quality, or the nice weather score." },
       { target: ".months", title: "Pick a month", text: "Tap a month, or press play to watch the year go by." },
-      { target: ".map-view", title: "Typical or Live", text: "Live shows the weather right now in about 150 big cities." },
+      { target: ".map-view", title: "Typical or Live", text: "Live shows the weather right now, and today's score, from about 150 big cities." },
       { target: "#map", title: "Tap anywhere", text: "Tap or click a spot on the map to see that place's numbers and open its full year.", spot: "center" },
       { target: "#search .locate-btn", title: "Where are you?", text: "Tap the target button to jump to your own spot on the map." },
       { target: "#detailBtn", title: "Back to the details", text: "Detailed view takes you back to the full year for the place you were looking at." },

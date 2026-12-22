@@ -94,11 +94,6 @@ export function forecastInputs(d, i) {
 // Whether a forecast day has everything the score needs.
 export const canScore = (d, i) => [d.hi, d.dew, d.cloud, d.wind].every((a) => a?.[i] != null);
 
-// Score inputs for right-now conditions (the live map): the temperature now stands in for the high.
-export const nowInputs = (p) => ({
-  hiF: cToF(p.temp), lowF: null, dewF: cToF(p.dew), rainPct: p.precip >= 0.1 ? 100 : 0, rainMm: 1, cloudPct: p.cloud, windMph: kmhToMph(p.wind),
-});
-
 // The word for a day's or a month's score. A whole year has no word: nearly every place averages
 // 40 to 60, so years are compared with the rest of the country instead (yearPercentile).
 export function band(score) {
