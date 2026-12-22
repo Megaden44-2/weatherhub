@@ -187,7 +187,7 @@ function breadcrumbs(url, name, path) {
 
 async function coverage(env, n) {
   const total = ((await asset(env, "/data/cities.json")) || []).length || 300;
-  return `Ranking ${n} of the ${total} biggest US cities so far, from 10 years of daily weather. More cities are added every hour.`;
+  return n >= total ? `The ${total} biggest US cities, from 10 years of daily weather.` : `${n} of the ${total} biggest US cities, from 10 years of daily weather.`;
 }
 
 function loading(url, title) {
@@ -249,19 +249,19 @@ export async function statePage(url, env, st) {
   const path = `/rankings/${st}`;
   const first = ranked[0];
   const lead = ranked.length === 1
-    ? `${first.city} is the only ${name} city loaded so far, with a year-round score of ${first.avg}.`
-    : `${first.city} has the nicest weather of the ${ranked.length} ${name} cities ranked so far, with a year-round score of ${first.avg} and ${first.great} great days a year. ${ranked.at(-1).city} comes last at ${ranked.at(-1).avg}.`;
+    ? `${first.city} is the only ${name} city in our rankings, with a year-round score of ${first.avg}.`
+    : `${first.city} has the nicest weather of the ${ranked.length} ${name} cities ranked, with a year-round score of ${first.avg} and ${first.great} great days a year. ${ranked.at(-1).city} comes last at ${ranked.at(-1).avg}.`;
   const body = `
 ${crumbs(name)}
 <section class="hero">
   <h1>${esc(title)}</h1>
-  <p class="intro">${esc(name)} cities ranked by their year-round nice weather score, from 10 years of daily weather. ${ranked.length} ${ranked.length === 1 ? "city is" : "cities are"} loaded so far, and more are added every hour.</p>
+  <p class="intro">${esc(name)} cities ranked by their year-round nice weather score, from 10 years of daily weather. It covers the ${ranked.length === 1 ? "one city" : `${ranked.length} cities`} here that rank among the 300 biggest in the US.</p>
 </section>
 <section class="card">
   <p class="lead">${esc(lead)}</p>
   <div class="table-wrap"><table class="months ranking">
-    <thead><tr><th scope="col">#</th><th scope="col">City</th><th scope="col">Score</th><th scope="col">Great days</th><th scope="col">Summer high</th><th scope="col">Winter low</th><th scope="col">Summer dew point</th><th scope="col">Precip</th></tr></thead>
-    <tbody>${ranked.map((c, i) => `<tr><td class="rank">${i + 1}</td><th scope="row">${cityLink(c)}</th><td>${yearChip(c.avg)}</td><td>${c.great ?? ""}</td><td>${c.stats.summerHi}°F</td><td>${c.stats.winterLo}°F</td><td>${c.stats.summerDew}°F</td><td>${inches(c.stats.precip)}</td></tr>`).join("\n")}</tbody>
+    <thead><tr><th scope="col">#</th><th scope="col">City</th><th scope="col">Score</th><th scope="col" class="sm">Great days</th><th scope="col">Summer high / winter low</th><th scope="col" class="opt">Summer dew point</th><th scope="col" class="opt">Precip</th></tr></thead>
+    <tbody>${ranked.map((c, i) => `<tr><td class="rank">${i + 1}</td><th scope="row"><a href="${cityPath(c.city, c.state)}">${esc(c.city)}</a></th><td>${yearChip(c.avg)}</td><td class="sm">${c.great ?? ""}</td><td>${c.stats.summerHi}° / ${c.stats.winterLo}°</td><td class="opt">${c.stats.summerDew}°F</td><td class="opt">${inches(c.stats.precip)}</td></tr>`).join("\n")}</tbody>
   </table></div>
 </section>
 ${otherLists(null)}
@@ -378,7 +378,7 @@ ${crumbs}
 <section class="hero">
   <h1>${esc(title)}</h1>
   <p class="intro">${esc(where ? `${where} cities` : "The biggest US cities")} ranked by their nice weather score in ${month}, from 10 years of daily weather. ${
-    great ? `${great} of ${ranked.length} ${ranked.length === 1 ? "city rates" : "cities rate"} great (80 or more) in ${month}.` : `None of the ${ranked.length} cities rates great (80 or more) in ${month}.`} More cities are added every hour.</p>
+    great ? `${great} of ${ranked.length} ${ranked.length === 1 ? "city rates" : "cities rate"} great (80 or more) in ${month}.` : `None of the ${ranked.length} cities rates great (80 or more) in ${month}.`}</p>
 </section>
 <section class="card">
   <p class="lead">${esc(lead)}</p>

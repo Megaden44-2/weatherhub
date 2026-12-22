@@ -11,7 +11,7 @@ import { yearBand, yearPercentile } from "../public/score.js";
 import { yearScore } from "./cityscores.js";
 import { MONTHS, band, bestMonths, cityPath, listMonths, slug, stretchText } from "../public/visit.js";
 import {
-  BAND_COLORS, C, F, asset, cap, esc, html, inch, loadedCities, mph, page, storedCell,
+  BAND_COLORS, C, F, asset, cap, esc, html, inch, loadedCities, monthName, mph, page, STATES, storedCell,
 } from "./pages.js";
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -19,6 +19,7 @@ const SERIES = ["#4f9dff", "#ff8e72"]; // first city, second city
 const NEAREST = 4; // nearest loaded cities paired with each city
 const SAME_STATE = 3; // biggest loaded cities in the same state
 const HUBS = 30; // the biggest cities, which everyone compares against
+const POPULAR = 24; // comparisons shown up front on /compare
 const HUB_PAIRS = 3; // hubs with the most similar score paired with each city
 
 // "Austin", "TX" -> "austin-tx"
@@ -200,27 +201,26 @@ export async function comparePage(url, env, keyA, keyB) {
 
   <section class="card">
     <h2 class="label">Nice weather score by month</h2>
-    <div class="legend">${key(a, 0)} ${key(b, 1)}</div>
+    <div class="legend"><b>${key(a, 0)}</b><b>${key(b, 1)}</b></div>
     ${lineChart([a.months.map((m) => m.score), b.months.map((m) => m.score)], { min: 0, max: 100, label: "Nice weather score by month" })}
   </section>
   <section class="card">
     <h2 class="label">Average high · °F</h2>
-    <div class="legend">${key(a, 0)} ${key(b, 1)}</div>
+    <div class="legend"><b>${key(a, 0)}</b><b>${key(b, 1)}</b></div>
     ${lineChart([a.months.map((m) => F(m.hi)), b.months.map((m) => F(m.hi))], { label: "Average high temperature by month, °F" })}
   </section>
 
   <section class="card wide">
     <h2 class="label">Month by month</h2>
+    <div class="legend"><b>${key(a, 0)}</b><b>${key(b, 1)}</b></div>
     <div class="table-wrap"><table class="months vs-months">
-      <thead>
-        <tr><th scope="col" rowspan="2">Month</th><th scope="colgroup" colspan="2">High / low</th><th scope="colgroup" colspan="2">Precip</th><th scope="colgroup" colspan="2">Dew point</th><th scope="colgroup" colspan="2">Score</th></tr>
-        <tr>${[0, 1, 2, 3].map(() => `<th scope="col">${esc(a.city)}</th><th scope="col">${esc(b.city)}</th>`).join("")}</tr>
-      </thead>
+      <thead><tr><th scope="col">Month</th><th scope="col">Score</th><th scope="col">High / low</th><th scope="col">Precip</th><th scope="col">Dew point</th></tr></thead>
       <tbody>${a.months.map((m, i) => {
         const n = b.months[i];
-        const chip = (s) => `<span class="chip" style="background:${BAND_COLORS[band(s)]}">${s}</span>`;
-        return `<tr><th scope="row">${MONTHS[i]}</th><td>${F(m.hi)}° / ${F(m.lo)}°</td><td>${F(n.hi)}° / ${F(n.lo)}°</td>
-  <td>${inch(m.precip)}″</td><td>${inch(n.precip)}″</td><td>${F(m.dew)}°</td><td>${F(n.dew)}°</td><td>${chip(m.score)}</td><td>${chip(n.score)}</td></tr>`;
+        // Both cities' values share a cell: side by side on wide screens, one above the other on phones.
+        const both = (f) => `<td>${[m, n].map((v, k) => `<span class="vs-val"><span class="key" style="background:${SERIES[k]}"></span><span class="sr-only">${esc([a, b][k].city)}: </span>${f(v)}</span>`).join("")}</td>`;
+        return `<tr><th scope="row">${monthName(i)}</th>${both((v) => `<span class="chip" style="background:${BAND_COLORS[band(v.score)]}">${v.score}</span>`)}${
+          both((v) => `${F(v.hi)}° / ${F(v.lo)}°`)}${both((v) => `${inch(v.precip)}″`)}${both((v) => `${F(v.dew)}°`)}</tr>`;
       }).join("\n")}</tbody>
     </table></div>
     <p class="note">Monthly averages of daily data for ${a.years[0]} to ${a.years[1]}. Dew point is the best gauge of how humid it feels: under 55°F is comfortable, over 65°F is muggy.</p>
@@ -385,24 +385,33 @@ export async function compareIndex(url, env) {
   ]);
   const pairs = comparePairs(cities || [], coords || {}, loaded);
   const rank = new Map((cities || []).map(([zip], i) => [zip, i]));
-  // Group by the bigger city of each pair, biggest cities first.
-  const groups = new Map();
-  for (const [path, [a, b]] of pairs) {
-    const [big, small] = rank.get(a.zip) <= rank.get(b.zip) ? [a, b] : [b, a];
-    if (!groups.has(big.zip)) groups.set(big.zip, { city: big, list: [] });
-    groups.get(big.zip).list.push({ path, other: small });
-  }
-  const sorted = [...groups.values()].sort((x, y) => rank.get(x.city.zip) - rank.get(y.city.zip));
+  // Biggest city first in each pair; pairs of big cities first overall.
+  const list = [...pairs].map(([path, [a, b]]) => (rank.get(a.zip) <= rank.get(b.zip) ? { path, a, b } : { path, a: b, b: a }))
+    .sort((x, y) => rank.get(x.a.zip) + rank.get(x.b.zip) - rank.get(y.a.zip) - rank.get(y.b.zip));
+  const item = ({ path, a, b }) => `<li><a href="${path}">${esc(a.city)} vs ${esc(b.city)}${a.state === b.state ? "" : `, ${b.state}`}</a></li>`;
+  // Everything else, folded up by the state of the bigger city.
+  const byState = new Map();
+  for (const p of list) (byState.get(p.a.state) || byState.set(p.a.state, []).get(p.a.state)).push(p);
+  const states = [...byState].sort(([x], [y]) => STATES[x].localeCompare(STATES[y]));
+  const ready = loaded.map((c) => cityKey(c.city, c.state));
   const canonical = `${url.origin}/compare`;
   const body = `
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › Compare cities</nav>
 <section class="hero">
   <h1>Compare city weather</h1>
-  <p class="intro">Side-by-side weather for ${pairs.size} pairs of US cities: temperature, humidity, rain, snow and a nice weather score for every month. To compare any two zip codes, <a href="/">use the app</a>.</p>
+  <p class="intro">Pick any two places to see which is warmer, drier or just nicer, month by month.</p>
+  <form id="pick" class="pick" action="/" method="get">
+    <div class="pick-field"><label for="pickA">First place</label><input id="pickA" name="zip" type="text" enterkeyhint="next" placeholder="City or zip code" required></div>
+    <span class="vs-mid" aria-hidden="true">vs</span>
+    <div class="pick-field"><label for="pickB">Second place</label><input id="pickB" name="vs" type="text" enterkeyhint="go" placeholder="City or zip code" required></div>
+    <button type="submit" class="cta">Compare</button>
+  </form>
 </section>
-${sorted.length ? sorted.map(({ city, list }) => `<section class="card links"><h2 class="label">${esc(city.city)}, ${city.state} vs</h2><ul>${list
-    .sort((x, y) => rank.get(x.other.zip) - rank.get(y.other.zip))
-    .map(({ path, other }) => `<li><a href="${path}">${esc(other.city)}, ${other.state}</a><span class="chip" style="background:${BAND_COLORS[yearBand(other.avg)]}">${other.avg}</span></li>`).join("")}</ul></section>`).join("\n")
+<script type="application/json" id="pickCities">${JSON.stringify(ready).replace(/</g, "\\u003c")}</script>
+<script type="module" src="/compare-pick.js?v=1"></script>
+${list.length ? `<section class="card links"><h2 class="label">Popular comparisons</h2><ul class="popular">${list.slice(0, POPULAR).map(item).join("")}</ul></section>
+<section class="card links"><h2 class="label">All ${pairs.size} comparisons by state</h2><div class="folds">${states.map(([st, rows]) =>
+    `<details><summary>${esc(STATES[st])}<span class="note">${rows.length}</span></summary><ul>${rows.map(item).join("")}</ul></details>`).join("\n")}</div></section>`
     : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}`;
   return html(page({
     title: "Compare Weather Between US Cities | Fairweather",

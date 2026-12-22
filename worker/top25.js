@@ -53,13 +53,13 @@ export async function top25Page(url, env) {
   const top = ranked.slice(0, TOP);
   const bottom = ranked.length >= TOP + BOTTOM ? ranked.slice(-BOTTOM).reverse() : [];
   const done = ranked.length >= total;
-  const scope = done ? `the ${total} biggest US cities` : `${ranked.length} of the ${total} biggest US cities (more are added every hour)`;
+  const scope = done ? `the ${total} biggest US cities` : `${ranked.length} of the ${total} biggest US cities`;
   const [a, b, c] = top;
   const lead = `${a.city}, ${a.state} gets ${a.great} great weather days a year, ${
     a.great >= 183 ? "more than half the year" : `about ${Math.round((a.great / 365) * 100)}% of the year`}. ${b.city} (${b.great}) and ${c.city} (${c.great}) come next.${
     bottom.length ? ` At the other end, ${bottom[0].city}, ${bottom[0].state} gets just ${bottom[0].great}.` : ""}`;
   const data = {
-    title: TOP25_TITLE, scope: done ? `Out of the ${total} biggest US cities` : `Out of ${ranked.length} of the ${total} biggest US cities so far`,
+    title: TOP25_TITLE, scope: done ? `Out of the ${total} biggest US cities` : `Out of ${ranked.length} of the ${total} biggest US cities`,
     url: canonical, colors: BAND_COLORS,
     rows: top.map((x) => ({ city: x.city, state: x.state, ...year(x) })),
   };
@@ -95,7 +95,7 @@ ${bottom.length ? `<section class="card links"><h2 class="label">Fewest great da
     `<li><a href="${cityPath(x.city, x.state)}">${esc(x.city)}, ${x.state}</a><span class="rank-val">${x.great} great days</span></li>`).join("")}</ol>
   <p class="note">The ${BOTTOM} cities with the fewest great days of the ${ranked.length} ranked.</p></section>` : ""}
 <section class="card links"><h2 class="label">Find your own city</h2>
-  <p class="note">Look up any US zip code to see its whole year, or set what nice weather means to you (warmer, drier, less wind) and the score follows.</p>
+  <p class="note">Look up any US zip code to see its whole year.</p>
   <ul><li><a href="/">Look up a zip code</a></li><li><a href="/rankings/most-great-days">Full ranking table</a></li><li><a href="/rankings">All rankings</a></li><li><a href="/map">Map of great days</a></li></ul>
 </section>
 <section class="card how"><h2 class="label">How it's measured</h2><p>Every day of the last 10 years gets a nice weather score. ${SCORE_TEXT} Great days score 80 or more. Daily records come from each city's nearest NOAA airport stations, with temperatures adjusted to the city's own NOAA normals, and cloud cover from ERA5. The counts are the average number of great days per year.</p></section>

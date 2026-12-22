@@ -497,78 +497,176 @@ async function nearestZip(lng, lat) {
 }
 
 // ---------- pin ----------
-async function dropPin(lngLat) {
+const PIN_GAP = 38; // from the spot up to its card, clearing the pin
+const PIN_ZOOM = 4.6; // phones start zoomed far out: tapping comes in at least this close
+const ESTIMATE_AFTER = 1500; // ms to wait for a zip's own live weather before showing the map's estimate
+
+// Drops the pin and opens its card. zoom: come in at least this close (search, saved places, my location).
+async function dropPin(lngLat, { zoom = 0 } = {}) {
   const { lng, lat } = lngLat;
   if (!pin) {
     const el = document.createElement("div");
     el.className = "pin";
-    pin = { marker: new maplibregl.Marker({ element: el, anchor: "bottom" }), popup: new maplibregl.Popup({ offset: 34, maxWidth: "300px", closeOnClick: false, className: "pin-popup" }) };
+    el.addEventListener("click", (e) => e.stopPropagation());
+    const card = document.createElement("div");
+    card.className = "pop";
+    pin = {
+      card,
+      marker: new maplibregl.Marker({ element: el, anchor: "bottom" }),
+      popup: new maplibregl.Popup({ anchor: "bottom", offset: PIN_GAP, maxWidth: "none", closeOnClick: false, className: "pin-popup" }).setDOMContent(card),
+    };
     pin.popup.on("close", () => {
       if (pin && !pin.moving) {
         pin.marker.remove();
         pin.lngLat = null;
+        document.body.classList.remove("pin-open");
       }
     });
   }
   pin.lngLat = { lng, lat };
   pin.place = undefined;
-  // On phones, bring the pin to the middle so its card fits above it.
-  if (innerWidth < 760) map.easeTo({ center: lngLat, offset: [0, 90], duration: 400 });
-  pin.marker.setLngLat(lngLat).addTo(map);
-  pin.moving = true;
-  pin.popup.setLngLat(lngLat).setHTML(popupHtml()).addTo(map);
-  pin.moving = false;
-  updatePin();
   const ask = pin.lngLat;
+  pin.card.innerHTML = popupHtml();
+  pin.moving = true;
+  pin.marker.setLngLat(lngLat).addTo(map);
+  pin.popup.setLngLat(lngLat).addTo(map);
+  pin.moving = false;
+  document.body.classList.add("pin-open");
+  showPin(lngLat, zoom);
   const place = await nearestZip(lng, lat).catch(() => null);
   if (!pin || pin.lngLat !== ask) return;
   pin.place = place;
   updatePin();
 }
 
-function popupHtml(rows = [], score = null) {
+// One smooth move that puts the pin and its whole card in the part of the map the controls leave free.
+function showPin(lngLat, zoom) {
+  const box = $("map").getBoundingClientRect();
+  const edge = (sel) => {
+    const el = document.querySelector(sel);
+    return el?.offsetHeight && getComputedStyle(el).visibility !== "hidden" ? el.getBoundingClientRect() : null;
+  };
+  const phone = innerWidth <= 760;
+  const panel = edge(".map-panel");
+  const top = (edge(".regions")?.bottom ?? box.top) - box.top + 10;
+  const bottom = (phone ? panel?.top ?? box.bottom : edge(".months")?.top ?? box.bottom) - box.top - 14;
+  const left = phone || !panel ? 0 : panel.right - box.left;
+  const cardW = pin.card.offsetWidth + 24;
+  const room = pin.popup.getElement().offsetHeight + PIN_GAP; // what the card needs above the spot
+  const highest = Math.min(top + room, Math.max(bottom, room + 6));
+  const lowest = Math.max(highest, bottom);
+  const to = Math.max(map.getZoom(), zoom, phone ? PIN_ZOOM : 0);
+  const zooms = to > map.getZoom() + 0.01;
+  const now = map.project(lngLat);
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const x = phone ? box.width / 2 : zooms ? (left + box.width) / 2 : clamp(now.x, left + cardW / 2, box.width - cardW / 2);
+  const y = phone || zooms ? highest + (lowest - highest) * 0.4 : clamp(now.y, highest, lowest);
+  if (!zooms && Math.hypot(x - now.x, y - now.y) < 2) return;
+  const move = { center: lngLat, zoom: to, offset: [x - box.width / 2, y - box.height / 2] };
+  const far = now.x < 0 || now.y < 0 || now.x > box.width || now.y > box.height || to - map.getZoom() > 2.5;
+  if (far) map.flyTo({ ...move, duration: 1300 });
+  else map.easeTo({ ...move, duration: zooms ? 700 : 450, easing: (t) => 1 - (1 - t) ** 3 });
+}
+
+const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+// The card. Its parts keep their places while the numbers load, so it never changes size under a finger.
+// main: { badge, color, label, value, note }, or null while loading.
+function popupHtml(main = null) {
   const p = pin.place;
-  const title = p === undefined ? "Finding the nearest town…" : p ? esc(p.name || `Zip ${p.zip}`) : "No zip code near here";
-  const sub = p ? `${p.zip}${p.km > 8 ? ` · ${Math.round(us() ? p.km / 1.609 : p.km)} ${us() ? "mi" : "km"} away` : ""}` : "";
+  if (p === null && !main) {
+    return `<div class="pop-head"><div class="pop-title">No zip code near here</div></div><p class="pop-empty">Tap a spot closer to a US town.</p>`;
+  }
+  const away = p && p.km > 8 ? ` · ${Math.round(us() ? p.km / 1.609 : p.km)} ${us() ? "mi" : "km"} away` : "";
+  const head = p
+    ? `<div class="pop-title">${esc(p.name || `Zip ${p.zip}`)}</div><div class="pop-sub">${p.zip}${away}</div>`
+    : p === null
+      ? `<div class="pop-title">No zip code near here</div><div class="pop-sub">Tap closer to a US town</div>`
+      : `<div class="pop-title"><i class="pop-wait" style="width:9em"></i></div><div class="pop-sub"><i class="pop-wait" style="width:4em"></i></div>`;
+  const body = main
+    ? `<b class="pop-badge" style="--c:${main.color};--ink:${inkOn(main.color)}">${badgeHtml(main.badge)}</b>
+       <div class="pop-text"><span>${esc(main.label)}</span><strong>${esc(main.value)}</strong><span>${esc(main.note)}</span></div>`
+    : `<b class="pop-badge pop-wait"></b>
+       <div class="pop-text"><span><i class="pop-wait" style="width:8em"></i></span><strong><i class="pop-wait" style="width:5em"></i></strong><span><i class="pop-wait" style="width:9em"></i></span></div>`;
+  const go = live ? "See live weather" : "See the whole year";
   return (
-    `<div class="pop-title">${title}</div>` +
-    (sub ? `<div class="pop-sub">${sub}</div>` : "") +
-    (rows.length ? `<dl class="pop-rows">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "") +
-    (score != null ? `<div class="pop-score" style="--c:${scoreColor(score)}"><span>${Math.round(score)}</span> average, nicer than ${yearPercentile(score)}% of US zip codes</div>` : "") +
-    (p ? `<a class="pop-go" href="/?zip=${p.zip}${live ? "&view=live" : ""}">${live ? "See live weather →" : "See the whole year →"}</a>` : "")
+    `<div class="pop-head">${head}</div><div class="pop-main"${main ? "" : ' aria-busy="true"'}>${body}</div>` +
+    (p ? `<a class="pop-go" href="/?zip=${p.zip}${live ? "&view=live" : ""}">${go}${ARROW}</a>` : p === undefined ? `<span class="pop-go" aria-hidden="true">${go}${ARROW}</span>` : "")
   );
 }
-const scoreColor = (s) => `rgb(${colorAt(LAYERS[0].yearStops, s).join(",")})`;
+
+// What the card says for the layer and month on screen. yearScore is the place's year-round score.
+function pinMain(l, m, v, yearScore, { estimated, tomorrow }) {
+  if (l.id === "score" && m === 0) {
+    if (yearScore == null) return { badge: "–", color: "#c9d3e0", label: "Typical year", value: "No data here", note: "" };
+    return { badge: Math.round(yearScore), color: stopColor(l, yearScore, true), label: "Average score", value: `Nicer than ${yearPercentile(yearScore)}%`, note: "of US zip codes" };
+  }
+  const label = m === LIVE
+    ? l.id === "score" ? (tomorrow ? "Nice weather tomorrow" : "Nice weather today") : `${labelOf(l)} now`
+    : `${l.label} · ${m === 0 ? "typical year" : MONTH_NAMES[m - 1]}`;
+  const note = estimated ? "Estimated from nearby cities" : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
+  if (v == null) return { badge: "–", color: "#c9d3e0", label, value: "No data here", note };
+  const words = l.temp && l.id !== "dew" && m === LIVE ? tempText(v) : l.id === "gust" ? `Up to ${shortValue(l, v, false).replace(/(\d)([a-z])/, "$1 $2")}` : l.text(v, m === 0).split(" · ").pop();
+  return { badge: shortValue(l, v, m === 0), color: stopColor(l, v, m === 0), label, value: words[0].toUpperCase() + words.slice(1), note };
+}
+// "30mph" -> 30 with a small mph under it, so the badge stays square.
+const badgeHtml = (text) => esc(text).replace(/^([\d.]+)(mph|km\/h|mm|cm|d)$/, (_, n, unit) => `${n}<small>${unit === "d" ? "days" : unit}</small>`);
+// Dark text on light map colours, white on the deep blues and purples.
+const inkOn = (rgb) => {
+  const [r, g, b] = rgb.startsWith("#") ? [201, 211, 224] : rgb.match(/\d+/g).map(Number);
+  return r * 0.299 + g * 0.587 + b * 0.114 < 120 ? "#fff" : "#14171f";
+};
+const stopColor = (l, v, year) => `rgb(${colorAt(year && l.yearStops ? l.yearStops : l.stops, l.toUS(v)).join(",")})`;
 
 async function updatePin() {
   if (!pin?.lngLat) return;
   const { lng, lat } = pin.lngLat;
-  const ask = pin.lngLat;
+  const l = layer;
   const m = cur();
-  // Live: the nearest zip's own conditions (what its live page shows) once it's known; until
-  // then, or if they can't load, the map's estimate from nearby cities.
-  const exactLive = m === LIVE && pin.place ? await liveValueAtZip(layer, pin.place.zip) : null;
-  const v = exactLive ?? (await valueAt(layer, m, lng, lat));
+  const run = (pin.run = {}); // a newer spot, layer, month or unit replaces this run
+  const old = () => !pin?.lngLat || pin.run !== run;
+  const place = pin.place;
+  if (place === undefined) return; // dropPin calls again once it knows the nearest zip
   // The year-round score is the nearest zip's own (as on the page the card links to); until that's
-  // known, the map's value here.
-  const quick = pin.place?.score || (await valueAt(LAYERS[0], 0, lng, lat));
-  if (!pin || pin.lngLat !== ask) return;
-  const show = (yearScore) => {
-    const scoreOnly = layer.id === "score" && m === 0 && yearScore != null;
-    pin.popup.setHTML(popupHtml(scoreOnly ? [] : rows, yearScore));
+  // known, the one stored with the zips, or the map's value here.
+  let yearScore = place?.score || (await valueAt(LAYERS[0], 0, lng, lat).catch(() => null));
+  let v = null;
+  let extra = {};
+  const show = () => {
+    if (old()) return;
+    if (!place && v == null && yearScore == null) pin.card.innerHTML = popupHtml();
+    else pin.card.innerHTML = popupHtml(pinMain(l, m, v, yearScore, extra));
   };
-  const rows = [];
-  const scoreTomorrow = exactLive != null && layer.id === "score" && (await liveAtZip(pin.place.zip)).tomorrow;
-  if (!pin || pin.lngLat !== ask) return;
-  const label = scoreTomorrow ? "Nice weather tomorrow" : labelOf(layer);
-  const when = m === LIVE ? `${layer.id === "score" ? "" : " now"}${exactLive != null ? "" : ", estimated from nearby cities"}` : `, ${m === 0 ? "year" : MONTH_NAMES[m - 1]}`;
-  if (v != null) rows.push([`${label}${when}`, layer.text(v, m === 0)]);
-  else rows.push([layer.label, "No data here"]);
-  // The year-round score is always shown, so the score layer's own year view needs no extra row.
-  show(quick);
-  if (!pin.place) return;
-  const exact = await pageScore(pin.place);
-  if (exact != null && pin && pin.lngLat === ask) show(exact);
+  const jobs = [];
+  if (m === LIVE && place) {
+    // Live: the nearest zip's own conditions (what its live page shows). If they're slow or can't
+    // load, the map's estimate from nearby cities.
+    const own = liveValueAtZip(l, place.zip);
+    const slow = Symbol("slow");
+    const first = await Promise.race([own, new Promise((r) => setTimeout(r, ESTIMATE_AFTER, slow))]);
+    if (old()) return;
+    const use = async (val) => {
+      if (val == null) return;
+      const { tomorrow } = await liveAtZip(place.zip);
+      v = val;
+      extra = { tomorrow };
+    };
+    if (first !== slow) await use(first);
+    if (v == null) {
+      v = await valueAt(l, m, lng, lat).catch(() => null);
+      extra = { estimated: v != null };
+    }
+    if (first === slow) jobs.push(own.then(use).then(show));
+  } else v = await valueAt(l, m, lng, lat).catch(() => null);
+  show();
+  if (place) {
+    jobs.push(pageScore(place).then((exact) => {
+      if (exact == null || exact === yearScore) return;
+      yearScore = exact;
+      show();
+    }));
+  }
+  await Promise.all(jobs);
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -644,8 +742,7 @@ function shortValue(l, v, year) {
 async function showZip(zip) {
   const at = await zipPoint(zip).catch(() => null);
   if (!at) return;
-  map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 6.5), padding: viewPadding(), duration: 1200 });
-  dropPin(at);
+  dropPin(at, { zoom: 6.5 });
 }
 
 // ---------- hover readout ----------
@@ -959,8 +1056,7 @@ addLocateButton($("search"), async () => {
     const { lat, lon } = await devicePosition();
     if (!map) return;
     const at = { lng: lon, lat };
-    dropPin(at); // first: its phone easeTo would otherwise cut the flyTo short
-    map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 8), padding: viewPadding(), offset: innerWidth < 760 ? [0, 90] : [0, 0], duration: 1200 });
+    dropPin(at, { zoom: 8 });
   } catch (err) {
     showLoading(err.message);
     setTimeout(() => $("loading").textContent === err.message && showLoading(""), 6000);

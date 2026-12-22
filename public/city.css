@@ -39,6 +39,18 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
   font-weight: 700; font-size: 13px; text-align: center;
 }
 
+/* Phones: short month names, tighter cells, and the month stays put while the rest scrolls sideways. */
+@media (max-width: 560px) {
+  .months .rest { display: none; }
+  .months th, .months td { padding: 8px 6px; font-size: 14px; }
+  .months thead th { font-size: 11px; letter-spacing: 0; }
+  .scrolls { margin-right: -18px; padding-right: 18px; mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
+  .scrolls table { width: max-content; min-width: 100%; }
+  .scrolls tr > :last-child { padding-right: 40px; }
+  .scrolls th:first-child { position: sticky; left: 0; z-index: 1; padding-left: 0; background: var(--card); }
+  .scrolls tr.best th { background: linear-gradient(rgb(var(--fg) / calc(0.1 * var(--tint))) 0 0), var(--card); }
+}
+
 .section { font-size: 22px; font-weight: 500; margin: 8px 0 -4px; }
 .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .mcard {
@@ -51,7 +63,8 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 .mscore small { font-size: 14px; color: var(--muted); }
 .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .tag { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 8px; border-radius: 8px; }
-.tag.best { background: var(--great); color: #14213a; }
+.tag.best { background: #7fe3a5; color: #14213a; }
+.mcard .dot, .tag.best { filter: var(--viz); }
 .tag.avoid { background: rgb(var(--fg) / calc(0.18 * var(--tint))); color: var(--text); }
 
 /* About, privacy and terms (worker/info.js) */
@@ -93,13 +106,18 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 .vs-mid { font-size: 18px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.legend b { font-weight: 400; }
 .mchart.line .gl { stroke: rgb(var(--fg) / calc(0.12 * var(--tint))); stroke-width: 1; }
 .h2h td.win { font-weight: 700; }
 .h2h td.win::after { content: " ✓"; color: var(--great); }
 .h2h td.diff { color: var(--muted); text-align: left; white-space: normal; min-width: 160px; }
-.vs-months thead tr:first-child th { text-align: center; }
-.vs-months thead tr:first-child th:first-child { text-align: left; vertical-align: bottom; }
-.vs-months tbody td:nth-child(odd) { border-right: 1px solid rgb(var(--fg) / calc(0.08 * var(--tint))); }
+.vs-val { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 6.5em; }
+.vs-val + .vs-val { margin-left: 14px; }
+@media (max-width: 760px) {
+  .vs-val { display: flex; min-width: 0; min-height: 26px; }
+  .vs-val + .vs-val { margin: 2px 0 0; }
+  .vs-months td:nth-child(n+3) .key { display: none; }
+}
 @media (max-width: 560px) {
   .vs-hero { gap: 8px; }
   .vs-side { min-width: 0; flex: 1 1 0; padding: 10px; }
@@ -132,6 +150,8 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 @media (max-width: 560px) {
   .ranking th, .ranking td { padding: 8px 6px; font-size: 14px; }
   .ranking .diff, .ranking .opt { display: none; }
+  .ranking thead th { white-space: normal; vertical-align: bottom; letter-spacing: 0; }
+  .ranking tbody th { white-space: normal; }
 }
 
 /* Month pages (/where-to-go/march) and links to them. */
@@ -143,10 +163,12 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 /* Top 25 share page (/top-25, worker/top25.js) */
 .kicker { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--great); text-align: center; }
 .t25-hero h1 { max-width: 820px; margin-left: auto; margin-right: auto; }
-.t25 .seg.great, .t25-legend .great { background: var(--great); }
-.t25 .seg.nice { background: var(--nice); }
-.t25 .seg.fair { background: var(--fair); }
-.t25 .seg.poor { background: var(--poor); }
+/* The same four band colors as every score chip (BAND_COLORS in worker/pages.js). */
+.t25 .seg { filter: var(--viz); }
+.t25 .seg.great { background: #7fe3a5; }
+.t25 .seg.nice { background: #d7ec74; }
+.t25 .seg.fair { background: #ffcf6e; }
+.t25 .seg.poor { background: #ff9a76; }
 .t25-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); align-items: center; }
 .t25-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .t25-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
@@ -182,4 +204,36 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 .embed-select {
   height: 44px; border-radius: 12px; border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint))); background: var(--field);
   color: var(--text); padding: 0 12px; font: 500 16px Inter, sans-serif;
+}
+
+/* The city picker and folded lists on /compare */
+.pick { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 10px 14px; margin-top: 18px; width: 100%; }
+.pick-field { flex: 0 1 260px; min-width: 0; text-align: left; }
+.pick-field label { display: block; margin: 0 0 6px 16px; font-size: 13px; color: var(--muted); }
+.pick-field input {
+  width: 100%; height: 48px; box-sizing: border-box; border-radius: 24px; border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint)));
+  background: var(--field); color: var(--text); padding: 0 18px; font: 500 16px Inter, sans-serif;
+}
+.pick-field input:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.pick .vs-mid { line-height: 48px; }
+.pick .cta { margin: 0; height: 48px; border: 0; border-radius: 24px; font: 600 16px Inter, sans-serif; cursor: pointer; }
+.folds { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 28px; margin-top: 8px; align-items: start; }
+.folds details { border-bottom: 1px solid rgb(var(--fg) / calc(0.1 * var(--tint))); }
+.folds details[open] { grid-column: 1 / -1; }
+.folds summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-weight: 500; font-size: 15px; list-style: none; }
+.folds summary::-webkit-details-marker { display: none; }
+.folds summary::after { content: ""; width: 7px; height: 7px; margin: 0 4px 4px 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.folds details[open] summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+.folds summary .note { margin: 0 0 0 auto; }
+.folds ul { margin: 0 0 14px; }
+@media (max-width: 560px) {
+  .links .popular li:nth-child(n+13) { display: none; }
+  .pick { flex-direction: column; align-items: stretch; }
+  .pick-field { flex: none; }
+  .pick .vs-mid { line-height: 1; text-align: center; }
+  .pick .cta { justify-content: center; }
+}
+@media (max-width: 360px) {
+  .ranking .sm, .vs-months tr > :nth-child(5) { display: none; }
+  .vs-months th, .vs-months td { padding-inline: 4px; }
 }
