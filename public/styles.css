@@ -844,7 +844,7 @@ a.pill { text-decoration: none; }
 .d-key { display: inline-block; width: 22px; height: 10px; border: 1.5px dashed rgb(var(--fg) / calc(0.6 * var(--tint))); border-radius: 6px; vertical-align: -1px; margin-right: 4px; }
 .week .score-pill { justify-self: end; }
 
-.stack { display: grid; gap: 16px; align-content: stretch; grid-template-rows: auto 1fr; min-width: 0; }
+.live-grid > .stack { display: grid; gap: 16px; align-content: stretch; grid-template-rows: auto 1fr; min-width: 0; }
 .sunpath { display: block; width: 100%; max-height: 180px; margin-top: 6px; overflow: visible; }
 .sunpath path:not([fill]) { fill: none; }
 .sunpath .under { stroke: rgb(var(--fg) / 0.28); stroke-width: 2; stroke-dasharray: 1 5; stroke-linecap: round; }
@@ -915,7 +915,7 @@ a.pill { text-decoration: none; }
 
 @media (max-width: 760px) {
   .hplot { min-width: 1250px; }
-  .stack { gap: 12px; }
+  .live-grid > .stack { gap: 12px; }
   .live-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .gt { padding: 14px; min-height: 176px; }
   .gt h3 { font-size: 12px; letter-spacing: 0.04em; } .gt b { font-size: 27px; } .gt span { font-size: 13px; }
