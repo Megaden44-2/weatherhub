@@ -2,13 +2,15 @@
 // of each city's nearest airport weather station (aviationweather.gov's METAR API, NOAA, free, no
 // key: one call for all the cities). Refreshed every 15 minutes by the cron (and on demand when the stored
 // copy is stale), kept in KV so the whole site shares one copy. Air quality comes from AirNow
-// when a key is set (worker/airnow.js), every 3 hours.
+// when a key is set (worker/airnow.js), every 3 hours. The score is the whole day's, from each city's
+// forecast (worker/national.js), as in a zip's live view.
 
 import { aqiAtPoints } from "./airnow.js";
+import { todayScores } from "./national.js";
 import { METAR_API, metarNow } from "./nws.js";
 
 export const LIVE_MAP_CITIES = 150;
-const KV_KEY = "live-map:v2";
+const KV_KEY = "live-map:v3";
 const STALE_MS = 20 * 60 * 1000; // the cron refreshes every 15 minutes; refresh on demand past this
 const AIR_EVERY_MS = 3 * 3600 * 1000;
 const EDGE_SECONDS = 300;
@@ -41,9 +43,10 @@ export async function refreshLiveMap(env, prev = null) {
   const points = await cityPoints(env);
   const airDue = !prev?.airTime || Date.now() - Date.parse(prev.airTime) >= AIR_EVERY_MS;
   const ids = [...new Set(points.flatMap((p) => p.icao))];
-  let [wx, air] = await Promise.all([
+  let [wx, air, scores] = await Promise.all([
     fetch(`${METAR_API}?format=json&ids=${ids.join(",")}`, { headers: HEADERS }).catch(() => null),
     airDue ? aqiAtPoints(points, env) : null,
+    todayScores(env).catch((err) => (console.error("live map scores", err), new Map())),
   ]);
   if (!wx?.ok) {
     console.error("metar", wx?.status);
@@ -68,6 +71,7 @@ export async function refreshLiveMap(env, prev = null) {
       return {
         ...p,
         ...(w || { temp: null, feels: null, dew: null, wind: null, cloud: null, precip: null, code: null, isDay: null, uv: null }),
+        score: scores.get(p.zip) ?? null,
         aqi: air ? air[i] : oldAqi.get(p.zip) ?? null,
       };
     }),

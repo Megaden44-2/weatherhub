@@ -98,9 +98,11 @@ const share = (p) => `${Math.max(1, Math.min(99, p))}%`;
 const season = (m, d) => `${d <= 10 ? "early" : d <= 20 ? "mid" : "late"}${d > 10 && d <= 20 ? "-" : " "}${MONTH_LONG[m]}`;
 const MONTH_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
 // Today's score against a typical day here (the bar) and against US cities today and the same time of
 // year here (the two boxes). range: 21 scores, every 5th percentile of this time of year.
-function compareHtml({ score, typical, range, cities, date, city, note, bandColors, esc }) {
+function compareHtml({ day, score, typical, range, cities, date, city, note, bandColors, esc }) {
   const gap = score - typical;
   const usual = gap >= 5 ? "better than usual" : gap <= -5 ? "worse than usual" : "about usual";
   const word = band(score);
@@ -111,18 +113,18 @@ function compareHtml({ score, typical, range, cities, date, city, note, bandColo
   const label = (cls, v, text) => `<span class="cmp-lab ${cls}" style="left:clamp(34px, ${at(v)}%, calc(100% - 34px))">${text}</span>`;
   const boxes = [];
   if (cities?.length >= 40) {
-    boxes.push(`<div><span>Nicer than</span><b>${share(percentBelow(cities, score))}</b><span>of big US cities today</span></div>`);
+    boxes.push(`<div><span>Nicer than</span><b>${share(percentBelow(cities, score))}</b><span>of big US cities ${day}</span></div>`);
   }
   if (range) {
     boxes.push(`<div><span>Nicer than</span><b>${share(percentBelow(range, score))}</b><span>of ${season(date.m, date.d)} days in ${esc(city)}</span></div>`);
   }
   return `<div class="cmp">
     <div class="cmp-top"><div class="cmp-num" style="background:${bandColors[word]}">${score}</div>
-      <div><strong>${word} today, ${joiner}${usual}</strong><span>${Math.abs(gap) < 1 ? "The same as" : `${Math.abs(gap)} point${Math.abs(gap) === 1 ? "" : "s"} ${gap > 0 ? "above" : "below"}`} a typical ${MONTH_SHORT[date.m]} ${date.d} here</span><span>${note}</span></div></div>
-    <div class="cmp-track" role="img" aria-label="Today scores ${score}. A typical ${MONTH_SHORT[date.m]} ${date.d} scores ${typical}${range ? `, and most days this time of year score ${lo} to ${hi}` : ""}.">
+      <div><strong>${word} ${day}, ${joiner}${usual}</strong><span>${Math.abs(gap) < 1 ? "The same as" : `${Math.abs(gap)} point${Math.abs(gap) === 1 ? "" : "s"} ${gap > 0 ? "above" : "below"}`} a typical ${MONTH_SHORT[date.m]} ${date.d} here</span><span>${note}</span></div></div>
+    <div class="cmp-track" role="img" aria-label="${cap(day)} scores ${score}. A typical ${MONTH_SHORT[date.m]} ${date.d} scores ${typical}${range ? `, and most days this time of year score ${lo} to ${hi}` : ""}.">
       ${range ? `<i class="cmp-fade" style="left:0;width:${lo}%"></i><i class="cmp-fade" style="left:${hi}%;right:0"></i>` : ""}
       <i class="cmp-tick" style="left:${at(typical)}%"></i><i class="cmp-dot" style="left:${at(score)}%;background:${bandColors[word]}"></i>
-      ${label("top", score, `<b>Today ${score}</b>`)}${label("bottom", typical, `Typical ${typical}`)}
+      ${label("top", score, `<b>${cap(day)} ${score}</b>`)}${label("bottom", typical, `Typical ${typical}`)}
     </div>
     ${range ? `<p class="cmp-usual">Full color: most days this time of year, ${lo} to ${hi}</p>` : ""}
     ${boxes.length ? `<div class="cmp-stats">${boxes.join("")}</div>` : ""}
@@ -139,6 +141,8 @@ export function renderLive(el, live, ctx) {
   const D = live.days;
   const todayIdx = ctx.dayIndexOf(D.date[0]);
   const today = dateParts(D.date[0]);
+  // Late at night the forecast has dropped today, so the first day is tomorrow: say so.
+  const day = live.today && D.date[0] > live.today ? "tomorrow" : "today";
   const normHi = days.hi[todayIdx];
   const normLo = days.lo[todayIdx];
 
@@ -165,11 +169,11 @@ export function renderLive(el, live, ctx) {
         <div class="now-main">
           <div class="now-temp">${icon(wx.kind, cur.isDay)}<span>${deg(cur.temp)}</span></div>
           <div class="now-cond">${esc(wx.label)}</div>
-          <div class="now-hl">H ${deg(D.hi[0])} · L ${deg(D.lo[0])} · Feels like ${deg(cur.feels)}</div>
+          <div class="now-hl">${day === "tomorrow" ? "Tomorrow H" : "H"} ${deg(D.hi[0])} · L ${deg(D.lo[0])} · Feels like ${deg(cur.feels)}</div>
         </div>
         <div class="now-side">
           ${todayScore == null ? `<div class="now-normal"><strong>${esc(vsText)}</strong><span>${normText}</span></div>` : compareHtml({
-            score: todayScore, typical: typicalToday, range: ctx.scoreRange?.[Math.min(51, Math.floor(todayIdx / 7))],
+            day, score: todayScore, typical: typicalToday, range: ctx.scoreRange?.[Math.min(51, Math.floor(todayIdx / 7))],
             cities: ctx.national?.days[D.date[0]], date: today, city: ctx.city, note: `High ${vsNormal} (${deg(normHi)})`,
             bandColors: ctx.bandColors, esc,
           })}
@@ -209,7 +213,7 @@ export function renderLive(el, live, ctx) {
     const pop = D.pop?.[i];
     const nat = ctx.national?.days[date];
     return `<li>
-      <span class="d-name">${i === 0 ? "Today" : WEEKDAYS[p.wd]}</span>
+      <span class="d-name">${i === 0 && day === "today" ? "Today" : WEEKDAYS[p.wd]}</span>
       <span class="d-icon" title="${esc(w.label)}">${icon(w.kind, 1)}<small>${pop >= 20 ? `${pop}%` : ""}</small></span>
       <span class="d-lo">${deg(D.lo[i])}</span>
       <span class="d-bar" title="Normal ${deg(days.lo[k])} to ${deg(days.hi[k])}">
@@ -234,8 +238,8 @@ export function renderLive(el, live, ctx) {
     ["Humidity", `${Math.round(cur.rh)}%`, `Dew point ${deg(cur.dew)}, ${ctx.dewFeel(cur.dew)}`],
     ["Wind", `${fmt.wind(cur.wind)} <small>${fmt.windUnit()}</small>`, `${cur.dir != null ? `From the ${compass(cur.dir)}, g` : "G"}usts to ${fmt.wind(cur.gust)} ${fmt.windUnit()}`],
     ["Clouds", `${Math.round(cur.cloud)}%`, ctx.cloudFeel(cur.cloud)[0].toUpperCase() + ctx.cloudFeel(cur.cloud).slice(1)],
-    ["Precipitation", D.snow[0] >= 0.5 ? fmt.snow(D.snow[0]) : fmt.precip(D.precip[0], 2), `${D.snow[0] >= 0.5 ? "Snow" : "Total"} today${D.pop[0] != null ? `, ${D.pop[0]}% chance` : ""}`],
-    ["UV index", `${Math.round(cur.isDay ? cur.uv : D.uv[0])}`, cur.isDay ? ctx.uvFeel(cur.uv)[0].toUpperCase() + ctx.uvFeel(cur.uv).slice(1) : `Peak today, ${ctx.uvFeel(D.uv[0])}`],
+    ["Precipitation", D.snow[0] >= 0.5 ? fmt.snow(D.snow[0]) : fmt.precip(D.precip[0], 2), `${D.snow[0] >= 0.5 ? "Snow" : "Total"} ${day}${D.pop[0] != null ? `, ${D.pop[0]}% chance` : ""}`],
+    ["UV index", `${Math.round(cur.isDay ? cur.uv : D.uv[0])}`, cur.isDay ? ctx.uvFeel(cur.uv)[0].toUpperCase() + ctx.uvFeel(cur.uv).slice(1) : `Peak ${day}, ${ctx.uvFeel(D.uv[0])}`],
     ["Air quality", aqi == null ? "—" : `${Math.round(aqi)}`, aqi == null ? "No reading here" : ctx.aqiInfo(aqi).label],
     ["Sunrise · sunset", `${timeText(D.sunrise[0]).replace(/ (AM|PM)/, "<small>$1</small>")}`, `Sunset ${timeText(D.sunset[0])}`],
   ];

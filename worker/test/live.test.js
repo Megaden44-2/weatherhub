@@ -6,7 +6,9 @@ import { readFile } from "node:fs/promises";
 import worker from "../index.js";
 import { buildLive, metarCode, uvAt } from "../nws.js";
 import { parseGhcn, ghcnId } from "../noaa.js";
-import { fakeGrid, fakeOutside, json200 } from "./fakes.js";
+import { init as initForecasts } from "../alerts.js";
+import { forecastInputs, niceScore } from "../../public/score.js";
+import { fakeD1, fakeGrid, fakeOutside, json200 } from "./fakes.js";
 
 const PUBLIC = new URL("../../public/", import.meta.url);
 const base = {
@@ -159,9 +161,9 @@ test("/api/live-map reads all cities' airport reports in one call, and keeps air
   assert.equal(calls.filter((u) => u.includes("airnowapi")).length, 1);
 
   // Stale: refresh the weather, but air quality isn't due yet, so the old value stays.
-  const stored = JSON.parse(kv.get("live-map:v2"));
+  const stored = JSON.parse(kv.get("live-map:v3"));
   stored.time = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
-  kv.set("live-map:v2", JSON.stringify(stored));
+  kv.set("live-map:v3", JSON.stringify(stored));
   cached = new Map();
   const again = await (await get("/api/live-map", e)).json();
   assert.equal(calls.filter((u) => u.includes("airnowapi")).length, 1, "weather only");
@@ -216,4 +218,35 @@ test("an old observation is ignored in favor of the forecast grid", () => {
   assert.notEqual(live.current.temp, 30);
   assert.equal(live.hours.time.length, 24);
   assert.ok(live.days.uv.every((v) => v >= 0 && v < 4), "December UV in Chicago is low");
+});
+
+test("the live map scores a city's whole day, the same as its live view", async () => {
+  const DB = fakeD1();
+  const e = { ...env, DB };
+  const now = await (await get("/api/now?zip=11213", e)).json();
+  await initForecasts(DB);
+  const add = (zip, days) => DB.sql.prepare("INSERT INTO forecasts (zip, fetched, data) VALUES (?, ?, ?)").run(zip, Date.now(), JSON.stringify({ tz: now.tz, days }));
+  add("11213", now.days);
+  const old = { ...now.days, date: now.days.date.map(() => "2020-01-01") };
+  add("60608", old); // no forecast for today
+  const { points } = await (await get("/api/live-map", e)).json();
+  const score = (zip) => points.find((p) => p.zip === zip).score;
+  assert.equal(now.days.date[0], now.today);
+  assert.equal(score("11213"), niceScore(forecastInputs(now.days, 0)));
+  assert.equal(score("60608"), null, "left out, not scored on something else");
+});
+
+test("today stays the first day into the evening, then the live view says tomorrow", () => {
+  const start = Date.UTC(2026, 11, 21, 21); // 3 PM in Chicago
+  const at = (from) => {
+    const series = (value) => ({ values: [{ validTime: `${new Date(from).toISOString().slice(0, 19)}+00:00/P5D`, value }] });
+    const grid = { validTimes: `${new Date(from).toISOString().slice(0, 19)}+00:00/P5D`, temperature: series(10), dewpoint: series(2), skyCover: series(20), windSpeed: series(8) };
+    return buildLive(grid, null, { tz: "America/Chicago", lat: 41.9, lon: -87.6, elevation: 180, now: Date.UTC(2026, 11, 22, 4) }); // 10 PM
+  };
+  const kept = at(start);
+  assert.equal(kept.today, "2026-12-21");
+  assert.equal(kept.days.date[0], "2026-12-21");
+  const gone = at(start + 3 * 3600e3);
+  assert.equal(gone.today, "2026-12-21");
+  assert.equal(gone.days.date[0], "2026-12-22");
 });

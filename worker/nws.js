@@ -13,6 +13,10 @@ const API = "https://api.weather.gov";
 const HEADERS = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)", Accept: "application/geo+json" };
 const POINT_DAYS = 30; // grid cell and nearest station for a zip, kept in KV this long
 const HOURS = 24;
+// Hours of a day the grid must cover to count it. The grid drops hours as they pass, so by evening
+// today is only partly there: it still counts while the grid reaches back to 3 PM, about its high.
+const DAY_HOURS = 12;
+const TODAY_HOURS = 9;
 const DAYS = 7;
 
 export class NwsError extends Error {
@@ -288,7 +292,7 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
     hours.isDay.push(isDay[h]);
   }
 
-  // Next 7 local days, today first. Each hour belongs to its local date.
+  // Next 7 local days, today first (late at night, tomorrow first). Each hour belongs to its local date.
   const byDate = new Map();
   times.forEach((t, h) => {
     const date = local(t).slice(0, 10);
@@ -302,7 +306,7 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
   for (const [date, hs] of byDate) {
     if (date < today || days.date.length >= DAYS) continue;
     const hi = max(hs.map((h) => temp[h]));
-    if (hi == null || hs.filter((h) => temp[h] != null).length < 12) continue; // the grid's ragged last day
+    if (hi == null || hs.filter((h) => temp[h] != null).length < (date === today ? TODAY_HOURS : DAY_HOURS)) continue; // or the grid's ragged last day
     const daytime = hs.filter((h) => isDay[h]);
     const dayHours = daytime.length ? daytime : hs;
     const cloud = mean(dayHours.map((h) => sky[h]));
@@ -363,10 +367,10 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
   // A report with rain in the last hour but no weather words: say rain, as the grid has it if it can.
   if (cur.code <= 3 && cur.precip >= 0.2) cur.code = code[h] > 3 ? code[h] : 61;
   const current = Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, k === "code" || k === "isDay" ? v : round(v, k === "rh" || k === "dir" || k === "cloud" ? 0 : 1)]));
-  return { tz, time: local(obsTime ?? now), current, hours, days };
+  return { tz, today, time: local(obsTime ?? now), current, hours, days };
 }
 
-// Live weather at a zip: { tz, time, current, hours, days }. Throws NwsError when NWS is down.
+// Live weather at a zip: { tz, today, time, current, hours, days }. Throws NwsError when NWS is down.
 // observation: false skips current conditions (the forecast alone is enough for alerts).
 // stations: preferred airports (ICAO ids, nearest first), as the live map uses for its cities.
 export async function nwsLive(zip, lat, lon, elevation, env, { observation = true, stations = [] } = {}) {
