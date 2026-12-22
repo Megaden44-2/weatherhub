@@ -21,7 +21,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 28;
+const TEMPLATE_VERSION = 29;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -524,12 +524,17 @@ function infoPage(url, env, path) {
 }
 
 // ---------- shared ----------
-function notFound(url, city) {
+export function notFound(url, city = null) {
   const body = city
     ? `<section class="hero"><h1>${esc(city.city)}, ${esc(city.state)} is on its way</h1>
 <p class="intro">We're still loading this city's 10-year weather history. Its guide will be ready within a day or two. Meanwhile, <a href="/?zip=${city.zip}">see ${esc(city.city)}'s year in the app</a>, or <a href="/weather">browse the cities that are ready</a>.</p></section>`
-    : `<section class="hero"><h1>Page not found</h1><p class="intro"><a href="/weather">Browse city guides</a> or <a href="/">look up a zip code</a>.</p></section>`;
-  return html(page({ title: "Not found | Fairweather", description: "", canonical: null, ld: [], body, noindex: true }), 300, 404);
+    : `<section class="hero lost">
+  <div class="lost-badge" aria-hidden="true"><b>404</b><span>Poor</span></div>
+  <h1>We can't find that page</h1>
+  <p class="intro">The link may be old, or the address may have a typo. Search for a zip code or city above, or start here:</p>
+  <div class="lost-links"><a class="cta" href="/">Look up a place</a><a class="pill" href="/map">Weather map</a><a class="pill" href="/weather">City guides</a><a class="pill" href="/rankings">Rankings</a><a class="pill" href="/compare">Compare cities</a></div>
+</section>`;
+  return html(page({ title: "Page not found | Fairweather", description: "", canonical: null, ld: [], body, noindex: true, nav: city ? "guides" : null }), 300, 404);
 }
 
 // Link preview picture (1200x630) for pages that don't set their own.
@@ -566,7 +571,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css?v=32">
-<link rel="stylesheet" href="/city.css?v=7">
+<link rel="stylesheet" href="/city.css?v=8">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
 <body class="guide">
@@ -587,7 +592,7 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v14"/></svg>
         <span>City guides</span>
       </a>
-      <button type="button" id="placesBtn" class="places-btn nav-btn" aria-controls="drawer" aria-expanded="false" aria-label="Favorites: home, saved places and settings">
+      <button type="button" id="placesBtn" class="places-btn nav-btn" aria-controls="drawer" aria-expanded="false" aria-label="Favorites: saved places and settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
         <span>Favorites</span><span id="placesCount" class="count" hidden></span>
       </button>
@@ -603,7 +608,7 @@ ${body}
     <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
-<script type="module" src="/guide.js?v=12"></script>
+<script type="module" src="/guide.js?v=13"></script>
 <script src="/theme.js?v=5" defer></script>
 <script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=2" defer></script>

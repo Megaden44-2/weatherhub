@@ -237,3 +237,16 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
   .ranking .sm, .vs-months tr > :nth-child(5) { display: none; }
   .vs-months th, .vs-months td { padding-inline: 4px; }
 }
+
+/* Page not found: the score badge, having a bad day */
+.guide .lost { padding: 40px 0 64px; }
+.lost-badge {
+  position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 128px; height: 128px; margin-bottom: 14px; color: #14171f; line-height: 1; rotate: -4deg;
+}
+.lost-badge::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 28px; background: #ff9a76; filter: var(--viz); }
+.lost-badge b { font-size: 48px; font-weight: 500; letter-spacing: -0.02em; }
+.lost-badge span { font-size: 14px; font-weight: 600; }
+.lost-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; }
+.lost-links .cta { margin: 0; }
+.lost-links .pill { min-height: 44px; border-radius: 22px; padding: 0 18px; }

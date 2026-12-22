@@ -2,7 +2,7 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
-import "./shell.js?v=5"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import "./shell.js?v=6"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, canScore, forecastInputs, niceScore, yearPercentile } from "./score.js?v=7";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
@@ -792,6 +792,12 @@ function legendLabel(l, u) {
   return `${u}${l.unit ? l.unit() : ""}`;
 }
 
+// Phones show the current layer as one button; it opens the full list above it (map.css).
+function pickLayers(open) {
+  $("layerBtn").setAttribute("aria-expanded", String(open));
+  document.querySelector(".map-panel").classList.toggle("picking", open);
+}
+
 function renderLegend() {
   const l = layer;
   const m = cur();
@@ -812,8 +818,11 @@ function renderLegend() {
     .map(([v, t]) => `<span style="left:${pos(v).toFixed(1)}%">${esc(t)}</span>`)
     .join("");
   const unitNote = l.temp ? (us() ? "°F" : "°C") : "";
+  const when = `${m === LIVE ? liveWhen() : whenText(m)}${unitNote ? `, ${unitNote}` : ""}`;
+  $("layerName").textContent = labelOf(l);
+  $("layerWhen").textContent = when;
   $("legend").innerHTML =
-    `<div class="map-legend-head"><strong>${esc(labelOf(l))}</strong> <span>${m === LIVE ? liveWhen() : whenText(m)}${unitNote ? `, ${unitNote}` : ""}</span></div>` +
+    `<div class="map-legend-head"><strong>${esc(labelOf(l))}</strong> <span>${when}</span></div>` +
     `<div class="map-legend-bar" style="background:linear-gradient(90deg, ${gradient})"></div>` +
     `<div class="map-legend-ticks${words ? " words" : ""}">${ticks}</div>` +
     (m === LIVE
@@ -900,8 +909,11 @@ function showLoading(text) {
 
 // ---------- map ----------
 // Room for the floating controls, so a region fits in the part of the map you can see.
-const viewPadding = () =>
-  innerWidth < 760 ? { top: 50, bottom: 175, left: 4, right: 4 } : { top: 70, bottom: 90, left: 340, right: 30 };
+const viewPadding = () => {
+  if (innerWidth > 760) return { top: 70, bottom: 90, left: 340, right: 30 };
+  const panel = document.querySelector(".map-panel").getBoundingClientRect();
+  return { top: 50, bottom: $("map").getBoundingClientRect().bottom - panel.top + 8, left: 4, right: 4 };
+};
 
 async function baseStyle() {
   // OpenFreeMap's light or dark style (free, no key). If it can't load, a plain background still works.
@@ -996,6 +1008,7 @@ async function init() {
   map.on("mouseout", () => ($("tip").hidden = true));
   map.on("click", (e) => {
     $("tip").hidden = true;
+    pickLayers(false);
     dropPin(e.lngLat);
   });
 }
@@ -1011,7 +1024,18 @@ setInterval(async () => {
 }, 5 * 60 * 1000);
 $("layers").addEventListener("click", (e) => {
   const b = e.target.closest("[data-layer]");
-  if (b) setLayer(b.dataset.layer);
+  if (!b) return;
+  setLayer(b.dataset.layer);
+  if ($("layerBtn").getAttribute("aria-expanded") === "true") {
+    pickLayers(false);
+    $("layerBtn").focus({ preventScroll: true });
+  }
+});
+$("layerBtn").addEventListener("click", () => pickLayers($("layerBtn").getAttribute("aria-expanded") !== "true"));
+document.querySelector(".map-panel").addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || $("layerBtn").getAttribute("aria-expanded") !== "true") return;
+  pickLayers(false);
+  $("layerBtn").focus({ preventScroll: true });
 });
 $("months").addEventListener("click", (e) => {
   const b = e.target.closest("[data-month]");
@@ -1046,6 +1070,7 @@ for (const [group, attr, set] of [["layers", "layer", (b) => setLayer(b.dataset.
 $("play").addEventListener("click", () => togglePlay());
 document.querySelector(".regions").addEventListener("click", (e) => {
   const b = e.target.closest("[data-region]");
+  if (b) pickLayers(false);
   if (b && map) map.fitBounds(VIEWS[b.dataset.region], { padding: viewPadding(), duration: 1200 });
 });
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));

@@ -11,43 +11,25 @@
   const markSeen = (k) => { try { localStorage.setItem("tour:" + k, "done"); } catch {} };
 
   const welcome = {
-    title: "Welcome to Fairweather",
-    text: "See what the weather is like all year anywhere in the US, and when it's nicest. Here's a quick look around.",
-  };
-  const searchStep = {
     target: "#search",
-    title: "Look up any place",
-    text: "Type a zip code or a city, like Denver or Portland, ME, to see its whole year. Or tap the target button to use where you are.",
+    title: "Welcome to Fairweather",
+    text: "See what the weather is like all year anywhere in the US, and when it's nicest. Type a zip code or city here, or tap the target button to use where you are.",
   };
-  const MAP_STEP = { target: ".site-nav a[href='/map']", title: "Explore the map", text: "Compare the whole country at once: temperature, rain, snow, sunshine and the nice weather score, month by month." };
-  const RANKINGS_STEP = { target: ".site-nav a[href='/weather']", title: "City guides and rankings", text: "Month-by-month guides for big US cities, and rankings like the most great days, sunniest and least humid." };
+  const NAV_STEP = { target: ".site-nav", title: "Look around", text: "Compare the whole country on the map, or read the city guides and rankings. The star holds your saved places and settings." };
+  // Keep these short: a few steps each, one idea per step.
   const TOURS = {
-    intro: [
-      welcome,
-      searchStep,
-      MAP_STEP,
-      RANKINGS_STEP,
-      { target: "#placesBtn", title: "Favorites and settings", text: "The places you save live here. Switch °F and °C, light and dark, or send us feedback here too." },
-      { title: "Try it now", text: "Search for a place you know. We'll point out a few more things once its year shows up.", then: () => $("#zip")?.focus() },
-    ],
+    intro: [welcome, { ...NAV_STEP, then: () => $("#zip")?.focus() }],
     results: [
-      { target: "#heroScore", title: "The nice weather score", text: "One number from 0 to 100 for how pleasant the weather is all year. It starts from the day's high, then rain, clouds, muggy air, wind and cold or hot nights take points away." },
-      { target: "#scoreChart", title: "Every day of the year", text: "Point at the chart, or tap it, to see the score for any day. Green is great, orange is poor.", wide: true },
-      { target: "#visitCard", title: "Tap a tile for more", text: "Each tile shows the key number. Tap it to open the full chart, and tap the arrow to close it.", only: "phone" },
-      { target: ".view-toggle", title: "Typical year or Live", text: "Typical year shows the averages. Live shows the weather right now and the next 7 days next to what's normal." },
-      { target: "#saveBtn", title: "Save and share", text: "Save a place to rank it in Favorites, or Share a link to it. Fairweather opens on the last place you looked at.", pad: 6, also: "#shareBtn" },
-      MAP_STEP,
-      RANKINGS_STEP,
-      { target: "#placesBtn", title: "Favorites", text: "Your saved places and settings live here. Sign in to keep them on every device." },
+      { target: "#heroScore", title: "The nice weather score", text: "One number from 0 to 100 for how pleasant the weather is all year. Rain, clouds, muggy air, wind and cold or hot nights take points away." },
+      { target: "#scoreChart", title: "Every day of the year", text: "Point at the chart to see any day's score. Green is great, orange is poor.", wide: true },
+      { target: "#visitCard", title: "Tap a tile for more", text: "Each tile shows the key number. Tap it to open the full chart.", only: "phone" },
+      { target: ".view-toggle", title: "Typical year or Live", text: "Typical year shows the averages. Live shows right now and the next 7 days next to what's normal." },
+      NAV_STEP,
     ],
     map: [
-      { title: "The US weather map", text: "See what the weather is like across the whole country, any month of the year. Here's how it works." },
-      { target: "#layers", title: "Pick what to show", text: "Temperature, rain, snow, humidity, sunshine, air quality, or the nice weather score." },
-      { target: ".months", title: "Pick a month", text: "Tap a month, or press play to watch the year go by." },
-      { target: ".map-view", title: "Typical or Live", text: "Live shows the weather right now, and today's score, from about 150 big cities." },
       { target: "#map", title: "Tap anywhere", text: "Tap or click a spot on the map to see that place's numbers and open its full year.", spot: "center" },
-      { target: "#search .locate-btn", title: "Where are you?", text: "Tap the target button to jump to your own spot on the map." },
-      { target: "#detailBtn", title: "Back to the details", text: "Detailed view takes you back to the full year for the place you were looking at." },
+      { target: ".map-panel", title: "Pick what to show", text: "Choose the nice weather score, temperature, rain, snow and more. Live shows the weather right now." },
+      { target: ".months", title: "Pick a month", text: "Tap a month, or press play to watch the year go by." },
     ],
   };
 
@@ -87,8 +69,8 @@
   function start(key) {
     const steps = TOURS[key].filter(usable);
     if (!steps.length) return;
-    // On a first visit straight to a place's page, the results tour starts with the welcome and the search box.
-    if (key === "results" && !seen("intro")) steps.unshift(welcome, searchStep);
+    // On a first visit straight to a place's page, the results tour starts with the welcome at the search box.
+    if (key === "results" && !seen("intro")) steps.unshift(welcome);
     end(true);
     ui = { ...build(), steps, i: 0, key, last: document.activeElement };
     markSeen(key);

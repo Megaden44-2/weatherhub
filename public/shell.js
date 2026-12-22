@@ -40,7 +40,7 @@ const NAV =
     ? `<a href="${lastZip ? `/?zip=${lastZip}` : "/"}" id="detailBtn" class="places-btn nav-btn" aria-label="Detailed view">${ICONS.detail}<span>Detailed view</span></a>`
     : `<a href="/map" class="places-btn nav-btn" aria-label="Map">${ICONS.map}<span>Map</span></a>`) +
   `<a href="/weather" class="places-btn nav-btn" aria-label="City guides"${inGuides ? ' aria-current="page"' : ""}>${ICONS.guides}<span>City guides</span></a>` +
-  `<button type="button" id="placesBtn" class="places-btn nav-btn" aria-controls="drawer" aria-expanded="false" aria-label="Favorites: home, saved places and settings">` +
+  `<button type="button" id="placesBtn" class="places-btn nav-btn" aria-controls="drawer" aria-expanded="false" aria-label="Favorites: saved places and settings">` +
   `${ICONS.star}<span>Favorites</span><span id="placesCount" class="count"${count ? "" : " hidden"}>${count || ""}</span></button>`;
 const nav = document.querySelector("header .site-nav");
 if (nav) nav.innerHTML = NAV;
@@ -53,6 +53,10 @@ const DRAWER = `<aside id="drawer" class="drawer" aria-label="Favorites and sett
     </button>
   </div>
   <div id="panelPlaces" class="panel">
+  <p id="savedHint" class="summary" hidden></p>
+  <ol id="savedList" class="saved-list"></ol>
+  <p id="savedFull" class="note saved-full" hidden></p>
+  <p id="savedEmpty" class="note">No saved places yet. Open a place and tap Save to add it here.</p>
   <div id="account" class="account" hidden>
     <p id="accountText">A free account unlocks:</p>
     <ul class="perks" aria-label="What a free account adds">
@@ -67,10 +71,6 @@ const DRAWER = `<aside id="drawer" class="drawer" aria-label="Favorites and sett
     </div>
   </div>
   <div id="adfree" class="account adfree" hidden></div>
-  <p id="savedHint" class="summary" hidden></p>
-  <ol id="savedList" class="saved-list"></ol>
-  <p id="savedFull" class="note saved-full" hidden></p>
-  <p id="savedEmpty" class="note">No saved places yet. Open a place and tap Save to add it here.</p>
   </div>
   <section class="drawer-settings" aria-label="Settings">
     <div class="set-row"><span id="unitsLbl">Units</span>

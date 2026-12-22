@@ -26,7 +26,7 @@
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
 <link rel="stylesheet" href="styles.css?v=32">
-<link rel="stylesheet" href="map.css?v=13">
+<link rel="stylesheet" href="map.css?v=14">
 </head>
 <body class="map-page">
 <header class="top map-top">
@@ -46,7 +46,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v14"/></svg>
       <span>City guides</span>
     </a>
-    <button type="button" id="placesBtn" class="places-btn nav-btn" aria-controls="drawer" aria-expanded="false" aria-label="Favorites: home, saved places and settings">
+    <button type="button" id="placesBtn" class="places-btn nav-btn" aria-controls="drawer" aria-expanded="false" aria-label="Favorites: saved places and settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
       <span>Favorites</span><span id="placesCount" class="count" hidden></span>
     </button>
@@ -63,6 +63,10 @@
       <button type="button" data-view="year" aria-pressed="true">Typical year</button>
       <button type="button" data-view="live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span>Live</button>
     </div>
+    <button type="button" id="layerBtn" class="layer-btn" aria-expanded="false" aria-controls="layers">
+      <strong id="layerName"></strong><span id="layerWhen"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg>
+    </button>
     <div class="layers" id="layers" role="radiogroup" aria-label="What to show"></div>
     <div class="map-legend" id="legend" aria-live="polite"></div>
   </section>
@@ -87,11 +91,11 @@
 
 
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
-<script type="module" src="map.js?v=27"></script>
+<script type="module" src="map.js?v=28"></script>
 <script src="theme.js?v=5" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
 <script src="alerts.js?v=5" defer></script>
-<script src="tour.js?v=8" defer></script>
+<script src="tour.js?v=9" defer></script>
 </body>
 </html>
