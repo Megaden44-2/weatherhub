@@ -1,10 +1,11 @@
 /* The /map page: a full-screen map under the site header, with floating frosted controls. */
 
 body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
-.map-top { padding: 28px max(20px, calc((100% - 1120px) / 2)) 12px; background: var(--bg); position: relative; z-index: 3; }
+.map-top { margin: 28px max(20px, calc((100% - 1120px) / 2)) 12px; background: var(--bg); position: relative; z-index: 3; }
+/* Margins, not padding: the page-to-page transition moves this box (styles.css), so it must match the other pages' box too. */
 /* The header sits exactly where the .page header sits on every other page, so it never jumps or resizes. */
-@media (min-width: 1280px) { .map-top { padding-inline: max(20px, calc((100% - 1440px) / 2)); } }
-@media (max-width: 520px) { .map-top { padding: 18px 14px 10px; } }
+@media (min-width: 1280px) { .map-top { margin-inline: max(20px, calc((100% - 1440px) / 2)); } }
+@media (max-width: 520px) { .map-top { margin: 18px 14px 10px; } }
 .map-wrap { position: relative; flex: 1; min-height: 0; }
 .map { position: absolute; inset: 0; background: #dfe7ef; }
 

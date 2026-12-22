@@ -938,7 +938,9 @@ a.pill { text-decoration: none; }
 @view-transition { navigation: auto; }
 .top { view-transition-name: site-header; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.18s; }
-::view-transition-group(site-header) { animation-duration: 0.18s; }
+/* The new page's header shows at once, in place: no sliding, stretching or fading, even from a scrolled page. */
+::view-transition-group(site-header), ::view-transition-new(site-header) { animation: none; }
+::view-transition-old(site-header) { display: none; }
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }
 }
