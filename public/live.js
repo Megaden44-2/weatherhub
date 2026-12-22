@@ -2,7 +2,7 @@
 // what's typical for the date. Data comes from /api/now (National Weather Service, metric units).
 import { band, canScore, forecastInputs, niceScore } from "./score.js?v=7";
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // WMO weather codes: a plain label and which icon to draw.
@@ -74,13 +74,13 @@ export function icon(kind, isDay = 1) {
 }
 
 const hourOf = (iso) => Number(iso.slice(11, 13));
-const hourText = (h) => (h === 0 ? "12 AM" : h === 12 ? "12 PM" : h < 12 ? `${h} AM` : `${h - 12} PM`);
-function timeText(iso) {
+export const hourText = (h) => (h === 0 ? "12 AM" : h === 12 ? "12 PM" : h < 12 ? `${h} AM` : `${h - 12} PM`);
+export function timeText(iso) {
   const h = hourOf(iso);
   const m = iso.slice(14, 16);
   return `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`;
 }
-function dateParts(iso) {
+export function dateParts(iso) {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   return { y, m: m - 1, d, wd: new Date(Date.UTC(y, m - 1, d)).getUTCDay() };
 }
