@@ -16,6 +16,7 @@ test("the sky follows the conditions and the time of day", () => {
   assert.equal(sky(at("16:10", 0)).sky, "dusk");
   assert.equal(sky(at("22:00", 0)).sky, "night");
   assert.equal(sky(at("12:00", 3, { cloud: 100 })).sky, "cloudyDay");
+  assert.equal(sky(at("12:00", 3, { cloud: 75 })).sky, "cloudyDay"); // reads "Cloudy", so no sun
   assert.equal(sky(at("12:00", 63)).sky, "rainDay");
   assert.equal(sky(at("22:00", 73)).sky, "snowNight");
   for (const code of [0, 2, 3, 45, 53, 65, 75, 95]) {
