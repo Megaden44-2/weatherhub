@@ -3,7 +3,7 @@
 // Each place's data is its own /api/now answer, so the two can be in different time zones: hours are
 // matched by the actual moment, days by their date.
 import { canScore, forecastInputs, niceScore } from "./score.js?v=7";
-import { dateParts, hourText, icon, timeText, weather, WEEKDAYS } from "./live.js?v=4";
+import { dateParts, hourText, icon, timeText, weather, WEEKDAYS } from "./live.js?v=5";
 
 // Minutes a time zone is ahead of UTC at a moment.
 function offsetMinutes(tz, ms) {
@@ -50,7 +50,7 @@ export function renderLiveCompare(box, a, b, ctx) {
     const cur = p.live.current;
     const wx = weather(cur.code);
     return `<div class="vs-place"><h3><span class="${cls}"></span>${esc(p.name)}</h3>
-      <div class="vs-now">${icon(wx.kind, cur.isDay)}<span class="num">${deg(cur.temp)}</span></div>
+      <div class="vs-now">${icon(wx.kind, cur.isDay, cur.code)}<span class="num">${deg(cur.temp)}</span></div>
       <div class="sub">${esc(wx.label)}${p.live.time ? ` · ${timeText(p.live.time)}` : ""}</div></div>`;
   };
 
@@ -110,7 +110,7 @@ export function renderLiveCompare(box, a, b, ctx) {
     const D = p.live.days;
     const w = weather(D.code[i]);
     const pop = D.pop?.[i];
-    return `<td><div class="vs-day"><span class="d-icon" title="${esc(w.label)}">${icon(w.kind, 1)}<small>${pop >= 20 ? `${pop}%` : ""}</small></span>
+    return `<td><div class="vs-day"><span class="d-icon" title="${esc(w.label)}">${icon(w.kind, 1, D.code[i])}<small>${pop >= 20 ? `${pop}%` : ""}</small></span>
       <span class="vs-hl"><b>${deg(D.hi[i])}</b> ${deg(D.lo[i])}</span>${pill(s)}</div></td>`;
   };
   const week = days.map((d) => {

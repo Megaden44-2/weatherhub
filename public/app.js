@@ -3,8 +3,9 @@ import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudg
 import { band, yearBand, yearPercentile, SCORE_VERSION, cToF, kmhToMph } from "./score.js?v=7";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive } from "./live.js?v=4";
-import { renderLiveCompare } from "./live-compare.js?v=1";
+import { renderLive, weather } from "./live.js?v=5";
+import { renderLiveCompare } from "./live-compare.js?v=2";
+import { describe, plainSky, Sky, skyColors } from "./sky.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
 import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=2";
@@ -1203,6 +1204,7 @@ function renderView() {
     document.title = `${name} weather ${isLive ? "right now" : "all year"} · Fairweather`;
   }
   document.querySelectorAll(".view-toggle button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+  renderSky();
   if (!isLive || !climate) return;
   const zip = climate.zip;
   // Live weather for other places takes Plus once it can be bought (public/plus.js).
@@ -1212,7 +1214,38 @@ function renderView() {
   else loadLive(zip);
 }
 
+// The sky behind the Live view (public/sky.js): the current conditions once they load, a plain day or
+// night sky until then, and none on the typical year or when there's no live weather to show.
+let sky = null;
+function skySpot() {
+  // The sun and moon hang beside the place's name, in the gap before the buttons when there is one.
+  const at = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+  const name = at($("place")), best = at($("heroBest")), toggle = document.querySelector(".view-toggle").getBoundingClientRect();
+  const y = name.top + name.height / 2 + 12 + scrollY;
+  return toggle.left > best.right + 110 ? [(best.right + toggle.left) / 2, y] : [innerWidth * 0.9, y];
+}
+function renderSky() {
+  const body = document.body;
+  const here = view === "live" && climate && liveFree(climate.zip) && live?.zip === climate.zip && !live.error;
+  body.classList.toggle("sky-on", Boolean(here));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!here) {
+    sky?.hide();
+    body.style.backgroundColor = "";
+    meta.content = document.documentElement.dataset.theme === "dark" ? "#0f1013" : "#f4f5f7";
+    return;
+  }
+  sky ??= new Sky($("sky"), { spot: skySpot, onSlow: () => body.classList.add("sky-lite") });
+  const scene = live.data ? describe(live.data, weather(live.data.current.code).kind) : plainSky(climate.place.lat, climate.place.lon);
+  const [top, middle] = skyColors(scene);
+  body.style.backgroundColor = middle; // under the canvas, and past the ends of the page when it bounces
+  meta.content = top;
+  sky.show(scene);
+}
+addEventListener("themechange", renderSky);
+
 function renderLiveView() {
+  renderSky();
   const el = $("live");
   if (view !== "live" || !climate || !live || live.zip !== climate.zip) return;
   if (live.loading) {
@@ -1227,7 +1260,7 @@ function renderLiveView() {
   const { days } = climate;
   renderLive(el, live.data, {
     fmt, days, dayIndexOf, esc, band, cToF, kmhToMph, tempColor, aqiInfo, dewFeel, windFeel, cloudFeel, uvFeel,
-    bandColors: BAND_COLORS,
+    uvBands: UV_BANDS, aqiBands: AQI_BANDS, bandColors: BAND_COLORS,
     scoreRange: climate.scoreRange, city: climate.place.city || `zip ${climate.zip}`, national,
   });
 }
