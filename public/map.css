@@ -18,6 +18,7 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 .map-view { display: flex; margin: 0 0 10px; }
 .map-view button { flex: 1; justify-content: center; height: 32px; font-size: 13.5px; }
 .months[hidden] { display: none; }
+.layer-btn { display: none; } /* phones only, below */
 .layers { display: flex; flex-wrap: wrap; gap: 6px; }
 .layers button, .month-list button, .regions button {
   height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid rgb(var(--fg) / calc(0.22 * var(--tint))); background: none;
@@ -120,7 +121,7 @@ span.pop-go { opacity: 0.45; }
 @keyframes pop-wait { to { opacity: 0.45; } }
 /* Short phones: a tighter card, and the region buttons make way for it. */
 @media (max-width: 760px) and (max-height: 640px) {
-  .pin-open .regions { visibility: hidden; }
+  .pin-open .regions, .map-wrap:has(.picking) .regions { visibility: hidden; }
   .pin-popup .maplibregl-popup-content { padding: 10px 12px; }
   .pop-main { margin-top: 6px; }
   .pop-go { margin-top: 8px; height: 34px; }
@@ -137,12 +138,28 @@ span.pop-go { opacity: 0.45; }
 [data-theme="dark"] .maplibregl-ctrl-group button + button { border-top-color: var(--card-line); }
 [data-theme="dark"] .maplibregl-ctrl-icon, [data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
 
-/* Phones: layers scroll in one row at the top, legend and months stack at the bottom. */
+/* Phones: the layer shows as one button that opens the full list; legend and months stack at the bottom. */
 @media (max-width: 760px) {
   .map-panel { top: auto; bottom: 66px; left: 8px; right: 8px; width: auto; padding: 10px 12px; border-radius: 16px; }
-  .layers { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
-  .layers::-webkit-scrollbar { display: none; }
-  .map-legend { margin-top: 8px; }
+  .layer-btn {
+    display: flex; align-items: center; gap: 8px; width: 100%; height: 42px; padding: 0 12px 0 14px; border-radius: 14px; cursor: pointer;
+    border: 1px solid rgb(var(--fg) / calc(0.22 * var(--tint))); background: rgb(var(--fg) / calc(0.08 * var(--tint))); color: var(--text); font: 500 13px Inter, sans-serif;
+  }
+  .layer-btn strong { font-size: 15px; font-weight: 600; margin-right: auto; white-space: nowrap; }
+  .layer-btn span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .layer-btn svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: rotate 0.2s; }
+  .layer-btn[aria-expanded="true"] svg { rotate: 180deg; }
+  .map-panel { display: flex; flex-direction: column; box-sizing: border-box; max-height: calc(100% - 74px); }
+  .map-live .map-panel { max-height: calc(100% - 18px); }
+  .map-panel > * { flex-shrink: 0; }
+  .layers { display: none; order: 1; gap: 8px; padding-top: 10px; }
+  .map-panel > .layers { flex-shrink: 1; min-height: 0; overflow-y: auto; }
+  .picking .layers { display: flex; animation: layers-in 0.18s ease-out; }
+  .picking .map-legend { display: none; }
+  .layers button { height: 38px; border-radius: 19px; padding: 0 14px; font-size: 14px; }
+  @keyframes layers-in { from { opacity: 0; transform: translateY(8px); } }
+  .map-legend { margin-top: 10px; }
+  .map-legend-head { display: none; }
   .map-legend-note { display: none; }
   .months { bottom: 10px; left: 8px; right: 8px; transform: none; max-width: none; }
   .regions { top: 8px; right: 8px; left: 8px; overflow-x: auto; scrollbar-width: none; }

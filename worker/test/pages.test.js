@@ -410,3 +410,16 @@ test("the /embed page offers loaded cities, biggest first as the default", async
   assert.match(html, /mountEmbed/);
   for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(m[1]);
 });
+
+test("an unknown address gets a page with ways back; missing files and API calls stay bare", async () => {
+  const res = await get("/no-such-page");
+  assert.equal(res.status, 404);
+  const html = await res.text();
+  assert.match(html, /We can't find that page/);
+  assert.match(html, /name="robots" content="noindex"/);
+  for (const path of ["/api/nope", "/data/nope.json", "/nope.txt"]) {
+    const bare = await get(path);
+    assert.equal(bare.status, 404, path);
+    assert.doesNotMatch(await bare.text(), /<html/, path);
+  }
+});

@@ -11,7 +11,7 @@ import { accounts } from "./accounts.js";
 import { alerts, alertsTick } from "./alerts.js";
 import { emailAlerts, emailAlertsTick, weeklyTick } from "./emailalerts.js";
 import { leaderboard, recordPlace, seedNext } from "./board.js";
-import { pages, setCellBuilder } from "./pages.js";
+import { notFound, pages, setCellBuilder } from "./pages.js";
 import {
   applyPrecipFactors, buildClimate, buildRecent, DATA_VERSION, dayIndex, fillRain, precipFactors, SCORE_VERSION,
   snowFactors, snowTargets, wetCutoffs, withWetCutoffs,
@@ -82,7 +82,10 @@ async function handle(request, env, ctx) {
     console.error(url.pathname, "page failed", err);
     return new Response("Something went wrong. Please try again.", { status: 500 });
   }
-  const page = withAdsMeta(await env.ASSETS.fetch(request), env);
+  const file = await env.ASSETS.fetch(request);
+  // An address with nothing behind it: a real page for people, the bare 404 for missing files and API calls.
+  if (file.status === 404 && ["GET", "HEAD"].includes(request.method) && !url.pathname.startsWith("/api/") && !/\.\w+$/.test(url.pathname.replace(/\.html?$/i, ""))) return notFound(url);
+  const page = withAdsMeta(file, env);
   // Shared place links (/?zip=80202, with &view=live for live weather) name the place in their preview.
   const zip = url.searchParams.get("zip") || "";
   if (url.pathname !== "/" || !/^\d{5}$/.test(zip)) return page;
