@@ -701,9 +701,14 @@ a.pill { text-decoration: none; }
 
 .live { display: none; }
 #results.live-mode .live { display: block; }
-#results.live-mode .grid, #results.live-mode #versus, #results.live-mode .hero-badge, #results.live-mode .hero-label,
-#results.live-mode .hero-best { display: none !important; }
-#results.live-mode .hero h1 { font-size: 34px; color: var(--text); }
+/* The top of the page is the same in both views, so nothing moves when you switch. */
+#results.live-mode .grid, #results.live-mode #versus { display: none !important; }
+/* Tall enough while loading that the page keeps its scroll position and scrollbar. */
+#results.live-mode .live { min-height: 100vh; }
+/* Placeholders about as tall as the cards that replace them. */
+.live-grid.skeleton .live-now { height: 320px; }
+.live-grid.skeleton .live-hours { height: 183px; }
+@media (max-width: 760px) { .live-grid.skeleton .live-now { height: 476px; } }
 
 .live-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .live-now, .live-hours { grid-column: 1 / -1; }

@@ -1211,7 +1211,7 @@ function renderLiveView() {
   const el = $("live");
   if (view !== "live" || !climate || !live || live.zip !== climate.zip) return;
   if (live.loading) {
-    el.innerHTML = `<div class="live-grid skeleton" aria-hidden="true"><div class="card live-now" style="height:220px"></div><div class="card live-hours" style="height:150px"></div></div>`;
+    el.innerHTML = `<div class="live-grid skeleton" aria-hidden="true"><div class="card live-now"></div><div class="card live-hours"></div></div>`;
     return;
   }
   if (live.error) {
