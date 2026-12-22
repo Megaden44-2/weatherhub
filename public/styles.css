@@ -555,8 +555,8 @@ a.pill { text-decoration: none; }
 .vs-place .num { font-size: 56px; font-weight: 300; line-height: 1.05; }
 .vs-place .sub { font-size: 14px; color: var(--muted); }
 .vs-place .swatch-a, .vs-place .swatch-b { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
-.swatch-a { background: #ffffff; }
-.swatch-b { background: #ffb86b; }
+.swatch-a { background: var(--text); }
+.swatch-b { background: var(--vs); }
 .vs-mid { font-size: 14px; color: var(--muted); }
 .vs-table { width: 100%; border-collapse: collapse; margin: 16px 0 8px; font-size: 15px; }
 .vs-table th, .vs-table td { padding: 8px 6px; border-top: 1px solid rgb(var(--fg) / calc(0.12 * var(--tint))); }
@@ -570,6 +570,43 @@ a.pill { text-decoration: none; }
 @media (max-width: 900px) {
   .vs-charts { grid-template-columns: minmax(0, 1fr); }
   .vs-place .num { font-size: 44px; }
+}
+/* the live comparison (public/live-compare.js) */
+.vs-head-live { align-items: end; margin-top: 8px; } /* temperatures line up when one name wraps */
+.vs-head-live .vs-mid { align-self: center; }
+.vs-now { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.vs-now .wx { width: 44px; height: 44px; }
+.vs-verdict { text-align: center; margin: 16px 0 0; }
+.vs-live { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; align-items: start; }
+.vs-live h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.vs-live .vs-table { margin: 8px 0 0; }
+.vs-live .vs-table th { text-align: center; }
+.vs-live .vs-table small { color: var(--muted); font-weight: 400; }
+.vs-live .vs-table td { white-space: nowrap; }
+.vs-live .vs-group th { padding-top: 16px; border-top: none; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.vs-live .vs-group:first-child th { padding-top: 10px; }
+.vs-week tr:first-child > * { border-top: none; }
+.vs-table.vs-week td { width: 42%; padding: 6px 0; }
+.vs-table.vs-week th { color: var(--text); font-weight: 600; }
+.vs-day { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.vs-day .d-icon { width: 30px; }
+.vs-hl { min-width: 62px; color: var(--muted); white-space: nowrap; }
+.vs-hl b { color: var(--text); font-weight: 600; }
+.vs-locked { margin: 0; font-size: 21px; font-weight: 600; }
+@media (max-width: 900px) { .vs-live { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) {
+  .vs-now .wx { width: 32px; height: 32px; }
+  .vs-day { gap: 5px; }
+  .vs-hl { min-width: 54px; font-size: 14px; }
+}
+@media (max-width: 374px) {
+  .vs-live .vs-table { font-size: 14px; }
+  .vs-live .vs-table th, .vs-live .vs-table td { padding-left: 2px; padding-right: 2px; }
+  .vs-day { gap: 3px; }
+  .vs-day .d-icon { width: 24px; }
+  .vs-day .wx { width: 22px; height: 22px; }
+  .vs-day .score-pill { min-width: 28px; padding: 0 4px; }
+  .vs-hl { min-width: 0; font-size: 13px; }
 }
 
 /* "Best time to visit" card in the app */
@@ -702,7 +739,7 @@ a.pill { text-decoration: none; }
 .live { display: none; }
 #results.live-mode .live { display: block; }
 /* The top of the page is the same in both views, so nothing moves when you switch. */
-#results.live-mode .grid, #results.live-mode #versus { display: none !important; }
+#results.live-mode .grid { display: none !important; }
 /* Tall enough while loading that the page keeps its scroll position and scrollbar. */
 #results.live-mode .live { min-height: 100vh; }
 /* Placeholders about as tall as the cards that replace them. */

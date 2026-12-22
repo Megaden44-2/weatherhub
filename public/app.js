@@ -3,7 +3,8 @@ import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudg
 import { band, yearBand, yearPercentile, SCORE_VERSION, cToF, kmhToMph } from "./score.js?v=7";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive } from "./live.js?v=3";
+import { renderLive } from "./live.js?v=4";
+import { renderLiveCompare } from "./live-compare.js?v=1";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
 import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=2";
@@ -1131,7 +1132,9 @@ $("shareBtn").addEventListener("click", async () => {
   const isLive = view === "live";
   const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : `Zip ${climate.zip}`;
   const url = `${location.origin}/${urlFor(climate.zip)}`;
-  const title = isLive ? `${name} weather right now` : `${name} weather all year: ${bestText(climate.best).replace("Best", "best")}`;
+  const other = vsZip && vsClimate?.zip === vsZip && !vsClimate.error ? vsClimate.place : null;
+  const title = other?.city ? `${name} vs ${other.city}, ${other.state}: weather ${isLive ? "right now" : "all year"}`
+    : isLive ? `${name} weather right now` : `${name} weather all year: ${bestText(climate.best).replace("Best", "best")}`;
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try {
       return await navigator.share({ title, url });
@@ -1174,6 +1177,7 @@ async function loadNational() {
 
 async function loadLive(zip) {
   loadNational();
+  if (vsZip && liveFree(vsZip)) loadVsLive();
   live = { zip, loading: true };
   renderLiveView();
   try {
@@ -1187,6 +1191,7 @@ async function loadLive(zip) {
     live = { zip, error: err.message === "Failed to fetch" ? "Couldn't reach Fairweather. Check your connection and try again." : err.message };
   }
   renderLiveView();
+  renderVersus();
 }
 
 // Shows the typical year or the live view, and loads live weather when it's missing or stale.
@@ -1254,7 +1259,9 @@ document.addEventListener("click", (e) => {
 // Plus status arrived or changed (signed in, subscribed, the owner's preview): redraw what it limits.
 addEventListener("pluschange", () => {
   renderSaved();
-  if (view === "live") renderView();
+  if (view !== "live") return;
+  renderVersus();
+  renderView();
 });
 
 // Keep the live view current while it's open.
@@ -1376,11 +1383,13 @@ function renderVersus() {
   $("vsBtn").querySelector("span").textContent = vsZip ? "Comparing" : "Compare";
   $("vsBtn").setAttribute("aria-pressed", String(Boolean(vsZip)));
   $("vsMenuBtn").querySelector("span").textContent = vsZip ? "Stop comparing" : "Compare with another place";
+  if (view !== "live" || !vsZip) delete box.dataset.live;
   if (!vsZip || !climate) {
     box.hidden = true;
     box.innerHTML = "";
     return;
   }
+  if (view === "live") return renderLiveVersus(box);
   box.hidden = false;
   if (vsClimate === "loading" || !vsClimate) {
     box.innerHTML = `<p class="summary">Loading ${vsZip} to compare… The first lookup for an area takes a few seconds.</p>`;
@@ -1466,7 +1475,69 @@ function renderVersus() {
   say(TODAY, charts[0][5](TODAY));
 }
 
+// ---------- Compare two places, live ----------
+let vsLive = null; // live weather for vsZip: { zip, at, data }, { zip, loading: true } or { zip, error }
+
+async function loadVsLive() {
+  const zip = vsZip;
+  if (vsLive?.zip === zip && vsLive.loading) return;
+  vsLive = { zip, loading: true };
+  try {
+    const res = await fetch(`/api/now?zip=${zip}`, FRESH);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || "Couldn't load live weather. Please try again.");
+    if (vsLive?.zip !== zip) return;
+    vsLive = { zip, at: Date.now(), data: body };
+  } catch (err) {
+    if (vsLive?.zip !== zip) return;
+    vsLive = { zip, error: err.message === "Failed to fetch" ? "Couldn't reach Fairweather. Check your connection and try again." : err.message };
+  }
+  if (view === "live") renderVersus();
+}
+
+function renderLiveVersus(box) {
+  const A = climate;
+  const B = vsClimate && vsClimate !== "loading" && vsClimate.zip === vsZip ? vsClimate : null;
+  const mine = live?.zip === A.zip ? live : null;
+  // When this place's own live weather is locked or didn't load, the card below says so.
+  box.hidden = !liveFree(A.zip) || Boolean(mine?.error);
+  if (box.hidden) return;
+  const nameOf = (c) => (c.place.city ? `${c.place.city}, ${c.place.state}` : `Zip ${c.zip}`);
+  const stop = `<button type="button" class="pill" data-vs-close>Stop comparing</button>`;
+  const say = (text, buttons) => {
+    delete box.dataset.live;
+    box.innerHTML = `${text}<div class="vs-actions">${buttons}</div>`;
+  };
+  if (B?.error) return say(`<p class="summary">${esc(B.error)}</p>`, stop);
+  if (!liveFree(vsZip)) {
+    return say(`<p class="plus-kicker">${LOCK_ICON}Fairweather Plus</p><h2 id="vsTitle" class="vs-locked">Compare live weather with ${esc(B ? nameOf(B) : vsZip)}</h2>
+      <p class="summary">Free accounts get live weather where you are and for their first favorite. Plus shows and compares it for every place.</p>`,
+    `<button type="button" class="pill solid" data-plus="live">Get Plus</button>${stop}`);
+  }
+  if (vsLive?.zip !== vsZip) loadVsLive();
+  if (vsLive.error) return say(`<p class="summary">${esc(vsLive.error)}</p>`, `<button type="button" class="pill" data-vs-retry>Try again</button>${stop}`);
+  const pair = `${A.zip} ${vsZip}`;
+  if (!B || !mine?.data || !vsLive.data) {
+    // A refresh keeps showing the last numbers until the new ones arrive.
+    if (box.dataset.live !== pair) say(`<p class="summary">Loading live weather for ${esc(B ? nameOf(B) : vsZip)}…</p>`, stop);
+    return;
+  }
+  const sameCity = A.place.city === B.place.city;
+  const side = (c, data) => ({
+    live: data,
+    name: sameCity && A.place.state === B.place.state ? `${nameOf(c)} ${c.zip}` : nameOf(c),
+    short: !c.place.city ? c.zip : !sameCity ? c.place.city : A.place.state === B.place.state ? c.zip : nameOf(c),
+    normHi: (date) => c.days.hi[dayIndexOf(date)],
+  });
+  renderLiveCompare(box, side(A, mine.data), side(B, vsLive.data), { fmt, esc, band, bandColors: BAND_COLORS, aqiInfo });
+  box.dataset.live = pair;
+}
+
 $("versus").addEventListener("click", (e) => {
+  if (e.target.closest("[data-vs-retry]")) {
+    loadVsLive();
+    return renderVersus();
+  }
   if (e.target.closest("[data-vs-close]")) go(climate.zip);
   else if (e.target.closest("[data-vs-swap]") && vsClimate?.zip) go(vsClimate.zip, climate.zip);
 });
