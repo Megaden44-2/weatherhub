@@ -76,7 +76,9 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   (`.github/workflows/live-day.yml`, every half hour, `scripts/build-live-day.py`): the score from the National Weather
   Service's forecast grids (NDFD, 2.5 km) over each spot's own midnight to midnight (`scripts/timezones/`, built once by
   `scripts/build-timezones.py`), and air quality from every AirNow monitor's hourly file, with NOAA's air quality
-  forecast corrected to the monitors in between. Past 6 hours they blend the cities too.
+  forecast corrected to the monitors in between. Past 6 hours they blend the cities too. GitHub runs this
+  repository's schedules hours late, so each `live-grid.yml` run starts the next one after the 12-minute wait timer of
+  the `live-map-timer` environment, and `live-day.yml` twice an hour.
 - The live map's "Rain & snow" layer (`public/map.js`, `RADAR_URL`) is NOAA's radar mosaic, loaded by the browser
   straight from the National Weather Service's map service, not through the Worker. Pins and saved places read
   the radar's own colours at that spot, so they always say what the map shows.

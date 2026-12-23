@@ -1,6 +1,7 @@
 # Every half hour: today's nice weather score (National Weather Service forecast) and current air quality (EPA
 # monitors) as small pictures for the live map (scripts/build-live-day.py), uploaded to the "live-data" release
-# next to live-grid.yml's. Their sources change once an hour; the second run covers for one GitHub starts late.
+# next to live-grid.yml's. Their sources change once an hour; the second run covers for a late one.
+# live-grid.yml starts these runs on time; the schedule is only a fallback, since GitHub runs it hours late.
 # Past 6 hours without a new one, the live map goes back to blending its 150 cities (worker/livegrid.js).
 name: Live map score and air quality
 
