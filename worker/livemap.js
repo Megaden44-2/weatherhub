@@ -12,6 +12,7 @@ import { METAR_API, metarNow } from "./nws.js";
 export const LIVE_MAP_CITIES = 150;
 const KV_KEY = "live-map:v3";
 const STALE_MS = 20 * 60 * 1000; // the cron refreshes every 15 minutes; refresh on demand past this
+const KEEP_MS = 2 * 3600 * 1000; // a city missing from one answer keeps its last report this long
 const AIR_EVERY_MS = 3 * 3600 * 1000;
 const EDGE_SECONDS = 300;
 const HEADERS = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)" };
@@ -35,10 +36,18 @@ export function fromMetar(m, p, now = Date.now()) {
   const w = metarNow(m, { lat: p.lat, lon: p.lon, elevation: p.elevation || 0, now });
   if (!w) return null;
   const r = (v) => (v == null ? null : Math.round(v * 10) / 10);
-  return { temp: r(w.temp), feels: r(w.feels), dew: r(w.dew), wind: r(w.wind), cloud: w.cloud, precip: r(w.precip), code: w.code, isDay: w.isDay, uv: w.uv };
+  return { temp: r(w.temp), feels: r(w.feels), dew: r(w.dew), wind: r(w.wind), cloud: w.cloud, precip: r(w.precip), code: w.code, isDay: w.isDay, uv: w.uv, at: w.time };
 }
 
-// Fetches fresh conditions and stores them. Keeps the last air quality when it isn't due.
+const NOTHING = { temp: null, feels: null, dew: null, wind: null, cloud: null, precip: null, code: null, isDay: null, uv: null, at: null };
+// A city's last stored conditions, while its report is still recent enough to show.
+function lastConditions(old, now) {
+  if (old?.temp == null || !old.at || now - old.at > KEEP_MS) return null;
+  return Object.fromEntries(Object.keys(NOTHING).map((k) => [k, old[k] ?? null]));
+}
+
+// Fetches fresh conditions and stores them. The METAR service sometimes answers with only some of the
+// stations, so a city it leaves out keeps its last report for a while. Keeps the last air quality when it isn't due.
 export async function refreshLiveMap(env, prev = null) {
   const points = await cityPoints(env);
   const airDue = !prev?.airTime || Date.now() - Date.parse(prev.airTime) >= AIR_EVERY_MS;
@@ -59,6 +68,7 @@ export async function refreshLiveMap(env, prev = null) {
   }
   const airError = air?.error ?? null;
   if (airError) air = null;
+  const before = new Map((prev?.points || []).map((p) => [p.zip, p]));
   const oldAqi = new Map((prev?.points || []).map((p) => [p.zip, p.aqi]));
   const now = new Date().toISOString();
   const body = {
@@ -70,7 +80,7 @@ export async function refreshLiveMap(env, prev = null) {
       for (const id of icao) if (!w) w = fromMetar(reports.get(id), { ...p, elevation });
       return {
         ...p,
-        ...(w || { temp: null, feels: null, dew: null, wind: null, cloud: null, precip: null, code: null, isDay: null, uv: null }),
+        ...(w || lastConditions(before.get(p.zip), Date.now()) || NOTHING),
         score: scores.get(p.zip) ?? null,
         aqi: air ? air[i] : oldAqi.get(p.zip) ?? null,
       };

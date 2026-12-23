@@ -170,6 +170,47 @@ test("/api/live-map reads all cities' airport reports in one call, and keeps air
   assert.equal(again.points[0].aqi, 42);
 });
 
+test("/api/live-map keeps a city's last report for up to 2 hours when an answer leaves it out", async () => {
+  const first = await (await get("/api/live-map")).json();
+  const la = first.points[1];
+  assert.equal(typeof la.temp, "number");
+  const refresh = async (reportAge) => {
+    const stored = JSON.parse(kv.get("live-map:v3"));
+    stored.time = new Date(Date.now() - 3600 * 1000).toISOString();
+    Object.assign(stored.points[1], la, { at: Date.now() - reportAge });
+    kv.set("live-map:v3", JSON.stringify(stored));
+    cached = new Map();
+    globalThis.fetch = async (url) => (String(url).includes("aviationweather.gov") ? json200([]) : fakeOutside(url));
+    return (await (await get("/api/live-map")).json()).points[1];
+  };
+  const kept = await refresh(90 * 60 * 1000);
+  for (const k of ["temp", "feels", "dew", "wind", "cloud", "uv"]) assert.equal(kept[k], la[k], k);
+  assert.equal((await refresh(150 * 60 * 1000)).temp, null, "too old to show as live");
+});
+
+test("/api/live-grid passes on the newest detailed map, keeps the last one through a gap, and drops an old one", async () => {
+  const meta = { time: Date.now() - 20 * 60000, regions: {}, layers: { temp: { file: "temp-202612231600", min: -38, step: 0.3 } } };
+  let up = true;
+  globalThis.fetch = async (u) => {
+    calls.push(String(u));
+    if (!up) return new Response("gone", { status: 404 });
+    return String(u).endsWith("/live-grid.json") ? json200(meta) : new Response("png");
+  };
+  assert.deepEqual(await (await get("/api/live-grid")).json(), meta);
+  const pic = await get("/api/live-grid/temp-202612231600");
+  assert.equal(pic.headers.get("Content-Type"), "image/png");
+  assert.match(calls.at(-1), /live-data\/temp-202612231600\.png$/);
+  assert.equal((await get("/api/live-grid/../secret")).status, 404);
+  assert.equal((await get("/api/live-grid/other-202612231600")).status, 404);
+  await Promise.all(waits);
+  up = false;
+  cached = new Map();
+  assert.deepEqual(await (await get("/api/live-grid")).json(), meta, "the stored copy");
+  kv.set("live-grid:v1", JSON.stringify({ ...meta, time: Date.now() - 4 * 3600 * 1000 }));
+  cached = new Map();
+  assert.equal((await get("/api/live-grid")).status, 503);
+});
+
 test("/api/live-map says so when there is no live weather to show", async () => {
   globalThis.fetch = async () => new Response("busy", { status: 429 });
   const res = await get("/api/live-map", { ...env, CLIMATE: undefined });

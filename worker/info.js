@@ -53,7 +53,7 @@ export const INFO_PAGES = {
   <h2 class="label">Pollen</h2>
   <p>Pollen is estimated from each place's weather, timed to match allergy-station research (Lo et al. 2019), since there's no free US pollen history.</p>
   <h2 class="label">Forecasts and this year so far</h2>
-  <p>Forecasts and live conditions come from the <a href="https://www.weather.gov/">National Weather Service</a> and NOAA's airport reports. The live map's rain and snow layer is the Weather Service's radar, updated about every 5 minutes. This year's line comes from NOAA's daily station records.</p>
+  <p>Forecasts and live conditions come from the <a href="https://www.weather.gov/">National Weather Service</a> and NOAA's airport reports. The live map's temperature, feels like, humidity, wind, clouds and UV come from NOAA's map of current conditions (RTMA), which blends station reports with its weather model about every 1.5 miles; we show it about every 3 miles. The live map's rain and snow layer is the Weather Service's radar, updated about every 5 minutes. This year's line comes from NOAA's daily station records.</p>
   <h2 class="label">The nice weather score</h2>
   <p>${SCORE_TEXT} ${BANDS_TEXT} A date's typical score is the average of its actual days over 10 years, and everyone sees the same score. Air quality and pollen have their own cards and don't change it.</p>
   <h2 class="label">Zip codes</h2>
