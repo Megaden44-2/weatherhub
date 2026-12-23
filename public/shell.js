@@ -8,7 +8,7 @@
 //   any old copy in a cached page is replaced.
 // The page's own script wires the sidebar up: app.js on the home page, map-places.js elsewhere.
 
-import "./plus.js?v=2"; // Fairweather Plus: the sidebar's Plus box, the limits and the "Get Plus" dialog
+import "./plus.js?v=3"; // Fairweather Plus: the sidebar's Plus box, the limits and the "Get Plus" dialog
 
 const ICONS = {
   map: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>',

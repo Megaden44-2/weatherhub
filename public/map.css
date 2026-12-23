@@ -104,6 +104,7 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
   position: relative; isolation: isolate; color: var(--ink, #14171f); align-content: center; line-height: 1.05; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
 }
 .pop-badge::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--c); }
+.pop-badge svg { width: 28px; height: 28px; fill: currentColor; }
 .pop-badge small { font-size: 11px; font-weight: 600; letter-spacing: 0; }
 .pop-text { min-width: 0; display: grid; }
 .pop-text span { font-size: 12.5px; line-height: 17px; min-height: 17px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
