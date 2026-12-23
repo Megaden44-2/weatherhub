@@ -8,8 +8,6 @@ on:
   schedule:
     - cron: "4,19,34,49 * * * *"
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-bwaias] # temporary: try it before merging
 
 permissions:
   contents: write
