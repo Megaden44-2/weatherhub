@@ -8,8 +8,6 @@ on:
   schedule:
     - cron: "24,54 * * * *"
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-bwaias]
 
 permissions:
   contents: write
