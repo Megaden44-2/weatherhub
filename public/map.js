@@ -286,7 +286,14 @@ async function gridValues(region, l) {
   try {
     picture = await gridPicture(file);
   } catch {
+    // Blend the cities for now, and try this picture again in 20 seconds.
     gridBroken.add(file);
+    delete gridPictures[file];
+    setTimeout(() => {
+      gridBroken.delete(file);
+      Object.keys(liveGrids).forEach((k) => delete liveGrids[k]);
+      if (live && GRID_LAYERS[layer.id]) draw();
+    }, 20000);
     return null;
   }
   const { px, width } = picture;

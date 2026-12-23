@@ -202,6 +202,12 @@ test("/api/live-grid passes on the newest detailed map, keeps the last one throu
   assert.match(calls.at(-1), /live-data\/temp-202612231600\.png$/);
   assert.equal((await get("/api/live-grid/../secret")).status, 404);
   assert.equal((await get("/api/live-grid/other-202612231600")).status, 404);
+  // A picture GitHub doesn't have ready yet is asked for again.
+  const answer = globalThis.fetch;
+  let misses = 1;
+  globalThis.fetch = async (u) => (String(u).includes("/dew-") && misses-- > 0 ? new Response("not yet", { status: 404 }) : answer(u));
+  assert.equal((await get("/api/live-grid/dew-202612231600")).status, 200);
+  globalThis.fetch = answer;
   await Promise.all(waits);
   up = false;
   cached = new Map();
