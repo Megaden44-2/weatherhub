@@ -1,0 +1,48 @@
+# Every half hour: today's nice weather score (National Weather Service forecast) and current air quality (EPA
+# monitors) as small pictures for the live map (scripts/build-live-day.py), uploaded to the "live-data" release
+# next to live-grid.yml's. Their sources change once an hour; the second run covers for a late one.
+# live-grid.yml starts these runs on time; the schedule is only a fallback, since GitHub runs it hours late.
+# Past 6 hours without a new one, the live map goes back to blending its 150 cities (worker/livegrid.js).
+name: Live map score and air quality
+
+on:
+  schedule:
+    - cron: "24,54 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-day
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy scipy pillow eccodes
+      - id: build
+        run: python3 scripts/build-live-day.py out
+      - name: Upload
+        # One layer can fail while the other is fine: the run shows as failed, and the good one still goes up.
+        if: ${{ !cancelled() && hashFiles('out/live-day.json') != '' }}
+        run: |
+          gh release view live-data > /dev/null 2>&1 ||
+            gh release create live-data --prerelease --title "Live map data" --notes "Data for the site's live map, replaced by .github/workflows/live-grid.yml and live-day.yml. Not a software release."
+          # The pictures first, then the file that names them, so the site never points at a missing picture.
+          gh release upload live-data out/*.png --clobber
+          gh release upload live-data out/live-day.json --clobber
+          # Keep each layer's last 4 pictures for pages that are already open.
+          for layer in score aqi; do
+            gh release view live-data --json assets --jq '.assets[].name' | grep -E "^$layer-[0-9]{12}\.png$" | sort -r | tail -n +5 |
+              while read -r name; do gh release delete-asset live-data "$name" --yes; done
+          done
