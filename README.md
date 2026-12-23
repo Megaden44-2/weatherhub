@@ -46,7 +46,7 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
 - Accounts work like stackUp's (`worker/accounts.js`): email and password, and saved places in D1.
 - `GET /api/national` returns how the live map's 150 cities score on each of the next days, for the live
   view's "Nicer than X% of big US cities today". The cron refreshes 3 forecasts every 15 minutes
-  (`worker/national.js`). The live map's score layer uses the same forecasts, so it shows the whole day's
+  (`worker/national.js`). The live map's score layer uses the Weather Service's forecasts too, so it shows the whole day's
   score like the live view, not a score of the current conditions.
 - `GET /api/recent?zip=98101` returns this calendar year so far (7-day averages, monthly rain and
   snow, band counts) for the "Compare with this year" overlay, from NOAA's daily records (GHCN-Daily,
@@ -72,6 +72,11 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   (`.github/workflows/live-grid.yml`, every 15 minutes) runs `scripts/build-live-grid.py` and replaces the files on the
   repository's `live-data` release, so nothing is committed or redeployed. Without a map from the last 3 hours, those
   layers blend `/api/live-map`'s 150 cities. A city missing from one airport answer keeps its last report for 2 hours.
+  The same address also names the day's score and air quality maps, from a second Action
+  (`.github/workflows/live-day.yml`, every half hour, `scripts/build-live-day.py`): the score from the National Weather
+  Service's forecast grids (NDFD, 2.5 km) over each spot's own midnight to midnight (`scripts/timezones/`, built once by
+  `scripts/build-timezones.py`), and air quality from every AirNow monitor's hourly file, with NOAA's air quality
+  forecast corrected to the monitors in between. Past 6 hours they blend the cities too.
 - The live map's "Rain & snow" layer (`public/map.js`, `RADAR_URL`) is NOAA's radar mosaic, loaded by the browser
   straight from the National Weather Service's map service, not through the Worker. Pins and saved places read
   the radar's own colours at that spot, so they always say what the map shows.

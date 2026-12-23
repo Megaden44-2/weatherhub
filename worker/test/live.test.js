@@ -217,6 +217,33 @@ test("/api/live-grid passes on the newest detailed map, keeps the last one throu
   assert.equal((await get("/api/live-grid")).status, 503);
 });
 
+test("/api/live-grid adds the day's score and air quality, each with its own time and age limit", async () => {
+  const hours = (n) => Date.now() - n * 3600 * 1000;
+  const now = { time: hours(0.3), regions: { conus: { rows: 1, cols: 1, y: 0 } }, layers: { temp: { file: "temp-202612231600", min: -38, step: 0.3 } } };
+  const layer = (id, time) => ({ file: `${id}-202612231610`, min: 0, step: 0.4, time, regions: { conus: { rows: 2, cols: 2, y: 0 } } });
+  let day = { time: hours(0.2), layers: { score: layer("score", hours(1)), aqi: layer("aqi", hours(2)) } };
+  globalThis.fetch = async (u) => (String(u).endsWith("/live-grid.json") ? json200(now) : String(u).endsWith("/live-day.json") ? json200(day) : new Response("png"));
+  const ask = async () => {
+    cached = new Map();
+    const res = await get("/api/live-grid");
+    await Promise.all(waits);
+    return res;
+  };
+  kv.clear();
+  assert.deepEqual(await (await ask()).json(), { ...now, layers: { ...now.layers, ...day.layers } });
+  assert.equal((await get("/api/live-grid/score-202612231610")).status, 200);
+  // Air quality couldn't be built this time: its last picture stays.
+  const aqi = day.layers.aqi;
+  day = { time: hours(0.1), layers: { score: layer("score", hours(0.5)) } };
+  assert.deepEqual((await (await ask()).json()).layers, { ...now.layers, score: day.layers.score, aqi });
+  // Too old: left out, whichever file it's in.
+  day = { time: hours(0), layers: { score: layer("score", hours(1)), aqi: layer("aqi", hours(7)) } };
+  now.time = hours(4);
+  kv.clear();
+  assert.deepEqual(Object.keys((await (await ask()).json()).layers), ["score"]);
+  kv.clear();
+});
+
 test("/api/live-map says so when there is no live weather to show", async () => {
   globalThis.fetch = async () => new Response("busy", { status: 429 });
   const res = await get("/api/live-map", { ...env, CLIMATE: undefined });

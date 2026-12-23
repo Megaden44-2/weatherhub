@@ -236,21 +236,30 @@ async function liveValueAtZip(l, zip) {
   return p ? pointValue(p, l) : null;
 }
 
-// The detailed grid: NOAA's own map of current conditions (worker/livegrid.js), about every 3 miles. Layers it
-// doesn't have (score, air quality), or all of them when it's down, are blended from the cities instead.
-const GRID_LAYERS = { hi: "temp", feels: "feels", dew: "dew", wind: "wind", cloud: "cloud", uv: "uv" };
+// The detailed grids (worker/livegrid.js), about every 3 miles: NOAA's map of current conditions, the day's score
+// from the Weather Service's forecast maps, and air quality from EPA's monitors. A layer whose source is down is
+// blended from the cities instead.
+const GRID_LAYERS = { hi: "temp", feels: "feels", dew: "dew", wind: "wind", cloud: "cloud", uv: "uv", score: "score", aqi: "aqi" };
+const GRID_NOTES = {
+  uv: "NOAA's map of current conditions, about every 3 miles; UV estimated from sun and clouds",
+  score: "Today's score from the National Weather Service forecast, about every 3 miles",
+  aqi: "EPA's air quality monitors, with NOAA's air quality forecast filling in between them",
+};
 const GRID_EVERY = 4 * 60 * 1000; // ask for a newer one at most this often
-let gridMeta = null; // { time, regions: { name: { time, rows, cols, y } }, layers: { id: { file, min, step } } }
+let gridMeta = null; // { time, regions: { name: { time, rows, cols, y } }, layers: { id: { file, min, step } } }; a layer may have its own time and regions
+let gridTime = 0; // when it arrived
 let gridAsked = 0;
 let gridLoading = null;
 function loadLiveGrid() {
   if (Date.now() - gridAsked < GRID_EVERY) return Promise.resolve(gridMeta);
   gridLoading ||= fetch("/api/live-grid", { cache: "no-cache" })
     .then((r) => (r.ok ? r.json() : null))
-    .catch(() => gridMeta && Date.now() - gridMeta.time < 3 * 3600 * 1000 ? gridMeta : null)
+    .catch(() => gridMeta && Date.now() - gridTime < 3 * 3600 * 1000 ? gridMeta : null)
     .then((d) => {
-      if (d?.layers.temp.file !== gridMeta?.layers.temp.file) Object.keys(liveGrids).forEach((k) => delete liveGrids[k]);
-      if (d) for (const f of Object.keys(gridPictures)) if (!Object.values(d.layers).some((x) => x.file === f)) delete gridPictures[f];
+      const files = Object.values(d?.layers || {}).map((x) => x.file);
+      for (const k of Object.keys(liveGrids)) if (!files.includes(k.split("/")[2])) delete liveGrids[k];
+      if (d !== gridMeta) gridTime = Date.now();
+      if (d) for (const f of Object.keys(gridPictures)) if (!files.includes(f)) delete gridPictures[f];
       gridMeta = d;
       gridAsked = Date.now();
       return d;
@@ -258,7 +267,9 @@ function loadLiveGrid() {
     .finally(() => (gridLoading = null));
   return gridLoading;
 }
-const onGrid = (l) => Boolean(gridMeta?.layers[GRID_LAYERS[l.id]]) && !gridBroken.has(gridMeta.layers[GRID_LAYERS[l.id]].file);
+const gridLayer = (l) => gridMeta?.layers[GRID_LAYERS[l.id]];
+const onGrid = (l) => Boolean(gridLayer(l)) && !gridBroken.has(gridLayer(l).file);
+const gridWhen = (l) => gridLayer(l).time ?? gridMeta.time;
 
 const gridPictures = {}; // file -> Promise<{ px, width }>
 const gridBroken = new Set(); // pictures that wouldn't load: those layers use the cities
@@ -279,9 +290,10 @@ function gridPicture(file) {
 // (finer than the region's typical-year grids).
 async function gridValues(region, l) {
   await loadLiveGrid();
-  const at = gridMeta?.regions[region];
-  if (!at || !onGrid(l)) return null;
-  const { file, min, step } = gridMeta.layers[GRID_LAYERS[l.id]];
+  if (!onGrid(l)) return null;
+  const { file, min, step, regions = gridMeta.regions } = gridLayer(l);
+  const at = regions[region];
+  if (!at) return null;
   let picture;
   try {
     picture = await gridPicture(file);
@@ -312,7 +324,7 @@ async function gridValues(region, l) {
 const liveGrids = {};
 async function liveValues(region, l) {
   await loadLiveGrid();
-  const key = `${region}/${l.id}/${gridMeta?.time}`;
+  const key = `${region}/${l.id}/${gridLayer(l)?.file}`;
   if (liveGrids[key]) return liveGrids[key];
   const detailed = await gridValues(region, l);
   if (detailed) return (liveGrids[key] = detailed);
@@ -799,7 +811,7 @@ function pinMain(l, m, v, yearScore, { estimated, tomorrow }) {
   const label = m === LIVE
     ? l.id === "score" ? (tomorrow ? "Nice weather tomorrow" : "Nice weather today") : `${labelOf(l)} now`
     : `${l.label} · ${m === 0 ? "typical year" : MONTH_NAMES[m - 1]}`;
-  const note = estimated ? (onGrid(l) ? "NOAA's estimate for this spot" : "Estimated from nearby cities") : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
+  const note = estimated ? (onGrid(l) ? `${l.id === "score" ? "Forecast" : l.id === "aqi" ? "EPA and NOAA estimate" : "NOAA's estimate"} for this spot` : "Estimated from nearby cities") : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
   if (v == null) return { badge: "–", color: "#c9d3e0", label, value: "No data here", note };
   if (l.radar) return { badge: "drop", color: stopColor(l, v), label: "Rain or snow now", value: v === DRY ? "None" : pick(RADAR_BANDS, v), note };
   const words = l.temp && l.id !== "dew" && m === LIVE ? tempText(v) : l.id === "gust" ? `Up to ${shortValue(l, v, false).replace(/(\d)([a-z])/, "$1 $2")}` : l.text(v, m === 0).split(" · ").pop();
@@ -1030,7 +1042,7 @@ function renderLegend() {
     (l.radar
       ? `<div class="map-legend-note">NOAA weather radar, updated about every 5 minutes</div>`
       : m === LIVE && onGrid(l)
-      ? `<div class="map-legend-note">NOAA's map of current conditions, about every 3 miles${l.id === "uv" ? "; UV estimated from sun and clouds" : ""}</div>`
+      ? `<div class="map-legend-note">${GRID_NOTES[l.id] || "NOAA's map of current conditions, about every 3 miles"}</div>`
       : m === LIVE
       ? `<div class="map-legend-note">${l.id === "score" ? "Today's score" : "Live weather"} blended from ${liveCities(l)} big cities</div>`
       : l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
@@ -1049,7 +1061,7 @@ const liveCities = (l) => liveData?.points.filter((p) => pointValue(p, l) != nul
 
 // "Live · 7:15 PM": when the cities' conditions were fetched, in the visitor's own time.
 function liveWhen() {
-  const time = layer.radar ? radarTime : onGrid(layer) ? gridMeta.time : liveData?.time;
+  const time = layer.radar ? radarTime : onGrid(layer) ? gridWhen(layer) : liveData?.time;
   if (!time) return "Live";
   const t = new Date(time);
   return `Live · ${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
@@ -1227,7 +1239,7 @@ document.querySelectorAll(".map-view button").forEach((b) => b.addEventListener(
 setInterval(async () => {
   if (!live || document.hidden) return;
   if (layer.radar) return draw().catch(() => {}); // keep the last picture if a new one can't be had
-  const shown = () => (onGrid(layer) ? gridMeta.time : liveData?.time);
+  const shown = () => (onGrid(layer) ? gridWhen(layer) : liveData?.time);
   const before = shown();
   await Promise.all([loadLive(true).catch(() => null), loadLiveGrid()]);
   if (shown() !== before) draw();

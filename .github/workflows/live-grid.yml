@@ -41,7 +41,7 @@ jobs:
           gh release upload live-data out/*.png --clobber
           gh release upload live-data out/live-grid.json --clobber
           # Keep the last 4 sets for pages that are already open.
-          gh release view live-data --json assets --jq '.assets[].name' | grep -E '^[a-z]+-[0-9]{12}\.png$' > names.txt
+          gh release view live-data --json assets --jq '.assets[].name' | grep -E '^(temp|feels|dew|wind|cloud|uv)-[0-9]{12}\.png$' > names.txt
           sed -E 's/^.*-([0-9]+)\.png$/\1/' names.txt | sort -ur | tail -n +5 | while read -r stamp; do
             grep -- "-$stamp.png" names.txt | while read -r name; do gh release delete-asset live-data "$name" --yes; done
           done
