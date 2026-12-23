@@ -38,7 +38,13 @@ async function picture(file, url, ctx) {
   const cacheKey = new Request(`${url.origin}/api/live-grid/${file}`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
-  const res = await fetch(`${RELEASE}/${file}.png`).catch(() => null);
+  // GitHub can answer 404 for a file uploaded a minute ago: try again before giving up.
+  let res = null;
+  for (const wait of [0, 400, 1000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    res = await fetch(`${RELEASE}/${file}.png`).catch(() => null);
+    if (res?.ok) break;
+  }
   if (!res?.ok) return fail(res?.status === 404 ? 404 : 502, "Couldn't load the live map.");
   // A picture never changes: each new map has its own name.
   const response = new Response(res.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400, immutable" } });
