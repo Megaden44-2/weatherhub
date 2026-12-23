@@ -67,6 +67,9 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   added by `scripts/add-metar-stations.py`). Live air quality, here and in the Live view, comes from
   EPA's AirNow API when the `AIRNOW_KEY` secret is set (free key from docs.airnowapi.org); without it
   the live AQI is left out.
+- The live map's "Rain & snow" layer (`public/map.js`, `RADAR_URL`) is NOAA's radar mosaic, loaded by the browser
+  straight from the National Weather Service's map service, not through the Worker. Pins and saved places read
+  the radar's own colours at that spot, so they always say what the map shows.
 
 ## Nice weather score
 

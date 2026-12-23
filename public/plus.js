@@ -23,7 +23,7 @@ export const LOCK_ICON = LOCK;
 const PERKS = [
   ["live", "Live weather for any place, not just where you are"],
   ["places", "Unlimited favorites (free keeps 3)"],
-  ["layers", "Every live map layer: feels like, humidity, wind, clouds, UV and air quality"],
+  ["layers", "Every live map layer: rain and snow radar, feels like, humidity, wind, clouds, UV and air quality"],
   ["ads", "No ads"],
 ];
 
@@ -181,7 +181,7 @@ function renderBox(note = "") {
 const WHY = {
   live: ["Live weather anywhere", "Free accounts get live weather where you are and for your first favorite. Plus shows it for every place."],
   places: ["Save more places", `Free keeps ${FREE_PLACES} favorites. Plus saves as many as you like.`],
-  layers: ["Every live map layer", "Temperature and the nice weather score are free. Plus adds feels like, humidity, wind, clouds, UV and air quality."],
+  layers: ["Every live map layer", "Temperature and the nice weather score are free. Plus adds rain and snow radar, feels like, humidity, wind, clouds, UV and air quality."],
 };
 let dlg = null;
 let why = "live";

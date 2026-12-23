@@ -2,12 +2,12 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
-import "./shell.js?v=6"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import "./shell.js?v=7"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, canScore, climateUrl, forecastInputs, niceScore, yearPercentile } from "./score.js?v=8";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
 import { loadSaved, setupPlaces } from "./map-places.js?v=10";
-import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=2";
+import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=3";
 
 const maplibregl = window.maplibregl;
 const $ = (id) => document.getElementById(id);
@@ -43,6 +43,12 @@ const CLOUD_BANDS = [[20, "Clear"], [40, "Mostly clear"], [60, "Partly cloudy"],
 const UV_BANDS = [[3, "Low"], [6, "Moderate"], [8, "High"], [11, "Very high"], [Infinity, "Extreme"]];
 const AQI_BANDS = [[51, "Good"], [101, "Moderate"], [151, "Unhealthy for some"], [Infinity, "Unhealthy"]];
 
+// Radar echo strength (dBZ) in the National Weather Service's own colours, measured by matching its pictures
+// against the raw radar grid of the same minute (60 and up are too rare to have been checked).
+const RADAR_STOPS = [[-5, "#a8aeb4"], [0, "#8f98b4"], [5, "#6376a8"], [10, "#465f9f"], [15, "#5db1cb"], [20, "#52d6a2"], [25, "#0ece14"], [30, "#0b9110"], [35, "#0a680a"], [40, "#638f06"], [45, "#ffd300"], [50, "#ffa500"], [55, "#ff2200"], [60, "#710000"], [65, "#ff92ff"]];
+const DRY = -Infinity; // nothing on the radar
+const RADAR_BANDS = [[20, "Very light"], [35, "Light"], [45, "Moderate"], [55, "Heavy"], [Infinity, "Extreme"]];
+
 // Each layer: grid name, how a year sums up, colour stops in US units (°F, inches, mph...),
 // and how to show a value (v is in the grid's own units: °C, mm, cm, km/h, %).
 const LAYERS = [
@@ -70,6 +76,13 @@ const LAYERS = [
     id: "feels", label: "Feels like", grid: "feels", year: "mean", temp: true,
     stops: [[-10, "#3d2a8c"], [10, "#2f6db5"], [32, "#7fc4e8"], [50, "#a9dca0"], [65, "#f4e06d"], [80, "#f39c4a"], [95, "#d9452b"], [110, "#8e1b2f"]],
     toUS: cToF, text: (v) => `${tempText(v)} afternoons`,
+  },
+  {
+    // Live view only: NOAA's weather radar, drawn from its own picture tiles. Values are radar echo strength (dBZ).
+    id: "radar", label: "Rain & snow", radar: true, liveOnly: true,
+    stops: RADAR_STOPS.slice(1),
+    ticks: [[20, "Very light"], [32, "Light"], [47, "Moderate"], [57, "Heavy"]],
+    toUS: (v) => v, text: (v) => (v === DRY ? "No rain or snow" : `${pick(RADAR_BANDS, v)} rain or snow`),
   },
   {
     id: "precip", label: "Rain", grid: "precip", year: "sum",
@@ -160,11 +173,18 @@ const LIVE_LAYERS = {
   cloud: { label: "Clouds", key: "cloud" },
   uv: { label: "UV", key: "uv" },
   aqi: { label: "Air quality", key: "aqi" },
+  radar: { label: "Rain & snow" },
 };
-const shownLayers = () => (live ? LAYERS.filter((l) => LIVE_LAYERS[l.id]) : LAYERS);
+const shownLayers = () => LAYERS.filter((l) => (live ? LIVE_LAYERS[l.id] : !l.liveOnly));
+// Rain is a different layer in each view (a month's total, or the radar): switching views switches between them.
+const layerFor = (l) => {
+  const twin = live ? { precip: "radar" } : { radar: "precip" };
+  return twin[l.id] ? LAYERS.find((x) => x.id === twin[l.id]) : l;
+};
 // Live layers beyond temperature and the score take Plus once it can be bought (public/plus.js).
 const layerLocked = (l) => live && limited() && !FREE_LIVE_LAYERS.has(l.id);
 const liveOk = (l) => LIVE_LAYERS[l.id] && !layerLocked(l);
+layer = layerFor(layer);
 if (live && !liveOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
 const labelOf = (l) => (live ? LIVE_LAYERS[l.id]?.label || l.label : l.label);
 
@@ -210,7 +230,7 @@ function liveAtZip(zip) {
   return p;
 }
 async function liveValueAtZip(l, zip) {
-  if (!zip || !LIVE_LAYERS[l.id]) return null;
+  if (!zip || !LIVE_LAYERS[l.id]?.key) return null;
   const p = await liveAtZip(zip).catch(() => null);
   return p ? pointValue(p, l) : null;
 }
@@ -260,6 +280,91 @@ async function liveValues(region, l) {
   }
   liveGrids[key] = out;
   return out;
+}
+
+// ---------- radar ----------
+// NOAA's radar mosaic (lower 48, Alaska, Hawaii, Puerto Rico; a new picture about every 5 minutes),
+// loaded by the browser straight from the National Weather Service: free, no key.
+const RADAR_URL = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer";
+const RADAR_TILE = 512;
+let radarTime = null; // ms: when the newest picture was taken
+const radarTiles = () =>
+  `${RADAR_URL}/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=${RADAR_TILE},${RADAR_TILE}&format=png32&transparent=true&f=image&v=${radarTime}`;
+
+// When the newest lower 48 picture was taken. Asked for without a time, the service sends its newest one;
+// the time in the tiles' addresses (v) only makes browsers fetch each new picture.
+async function loadRadarTime() {
+  const q = "where=category%3D1+AND+idp_subset%3D%27CONUS%27&outFields=idp_validtime&returnGeometry=false&orderByFields=idp_validtime+DESC&resultRecordCount=1&f=json";
+  const res = await fetch(`${RADAR_URL}/query?${q}`, { cache: "no-cache" });
+  const time = res.ok ? (await res.json()).features?.[0]?.attributes?.idp_validtime : null;
+  if (!time) throw new Error(`radar ${res.status}`);
+  radarTime = time;
+}
+
+async function drawRadar(token) {
+  if (!map.getSource("radar")) showLoading("Loading the radar…");
+  showOnly(true); // the last layer's colours mustn't sit under the radar's legend, even if the radar can't load
+  await loadRadarTime();
+  if (token !== drawToken) return;
+  const src = map.getSource("radar");
+  if (src) {
+    if (src.tiles[0] !== radarTiles()) src.setTiles([radarTiles()]);
+  } else {
+    map.addSource("radar", { type: "raster", tiles: [radarTiles()], tileSize: RADAR_TILE, maxzoom: 8 });
+    map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.8, "raster-fade-duration": 0 } }, beforeId());
+  }
+  showLoading(null);
+}
+
+// The radar and the heat map take turns.
+function showOnly(radar) {
+  for (const { id } of map.getStyle().layers) {
+    if (id === "radar" || id.startsWith("heat-")) map.setLayoutProperty(id, "visibility", (id === "radar") === radar ? "visible" : "none");
+  }
+}
+
+// The echo strength at a spot, read from the radar picture's own colours, so pins say what the map shows.
+// DRY = nothing falling, null = the picture couldn't be read.
+const RADAR_Z = 6; // about 1 km a pixel, as fine as the radar mosaic
+const radarPixels = new Map(); // tile url -> Promise<ImageData>
+async function radarAt(lng, lat) {
+  if (!radarTime) return null;
+  const n = 2 ** RADAR_Z;
+  const x = ((lng + 180) / 360) * n;
+  const y = ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n;
+  const half = 20037508.342789244;
+  const size = (2 * half) / n;
+  const [tx, ty] = [Math.floor(x), Math.floor(y)];
+  const bbox = [tx * size - half, half - (ty + 1) * size, (tx + 1) * size - half, half - ty * size].join(",");
+  const url = radarTiles().replace("{bbox-epsg-3857}", bbox);
+  if (!radarPixels.has(url)) {
+    if (radarPixels.size > 24) radarPixels.clear();
+    const p = fetch(url)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`radar ${r.status}`))))
+      .then((b) => createImageBitmap(b))
+      .then((img) => {
+        const ctx = new OffscreenCanvas(RADAR_TILE, RADAR_TILE).getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, RADAR_TILE, RADAR_TILE).data;
+      });
+    p.catch(() => radarPixels.delete(url));
+    radarPixels.set(url, p);
+  }
+  const px = await radarPixels.get(url).catch(() => null);
+  if (!px) return null;
+  const i = (Math.floor((y - ty) * RADAR_TILE) * RADAR_TILE + Math.floor((x - tx) * RADAR_TILE)) * 4;
+  return px[i + 3] < 128 ? DRY : radarValue(px[i], px[i + 1], px[i + 2]);
+}
+let radarColors = null; // [dBZ, colour], one per dBZ
+function radarValue(r, g, b) {
+  radarColors ||= Array.from({ length: 71 }, (_, i) => [i - 5, colorAt(RADAR_STOPS, i - 5)]);
+  let best = 0;
+  let bestD = Infinity;
+  for (const [v, c] of radarColors) {
+    const d = (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2;
+    if (d < bestD) [best, bestD] = [v, d];
+  }
+  return best;
 }
 
 // ---------- data ----------
@@ -398,6 +503,15 @@ async function draw() {
   const l = layer;
   const m = cur();
   renderLegend();
+  if (l.radar) {
+    await drawRadar(token);
+    if (token !== drawToken) return;
+    renderLegend();
+    if (pin) updatePin();
+    updateStars();
+    return;
+  }
+  showOnly(false);
   const regions = Object.keys(meta.regions);
   // The lower 48 first, so the main view shows up without waiting for the rest.
   for (const region of regions) {
@@ -426,6 +540,9 @@ async function draw() {
   updateStars();
 }
 
+// Draws, and says so when live weather can't be had.
+const drawLive = () => draw().catch(() => live && showLoading(`Couldn't load the ${layer.radar ? "radar" : "live weather"}. Please try again in a minute.`));
+
 // Heat goes under the outlines and the place names, over everything else.
 function beforeId() {
   if (map.getLayer("state-lines")) return "state-lines";
@@ -441,6 +558,7 @@ function regionAt(lng, lat) {
 }
 
 async function valueAt(l, m, lng, lat) {
+  if (l.radar) return radarAt(lng, lat);
   const region = regionAt(lng, lat);
   if (!region) return null;
   const r = meta.regions[region];
@@ -606,17 +724,19 @@ function pinMain(l, m, v, yearScore, { estimated, tomorrow }) {
     : `${l.label} · ${m === 0 ? "typical year" : MONTH_NAMES[m - 1]}`;
   const note = estimated ? "Estimated from nearby cities" : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
   if (v == null) return { badge: "–", color: "#c9d3e0", label, value: "No data here", note };
+  if (l.radar) return { badge: "drop", color: stopColor(l, v), label: "Rain or snow now", value: v === DRY ? "None" : pick(RADAR_BANDS, v), note };
   const words = l.temp && l.id !== "dew" && m === LIVE ? tempText(v) : l.id === "gust" ? `Up to ${shortValue(l, v, false).replace(/(\d)([a-z])/, "$1 $2")}` : l.text(v, m === 0).split(" · ").pop();
   return { badge: shortValue(l, v, m === 0), color: stopColor(l, v, m === 0), label, value: words[0].toUpperCase() + words.slice(1), note };
 }
+const DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3.6 4.4 6 7.6 6 10.8a6 6 0 0 1-12 0c0-3.2 2.4-6.4 6-10.8z"/></svg>';
 // "30mph" -> 30 with a small mph under it, so the badge stays square.
-const badgeHtml = (text) => esc(text).replace(/^([\d.]+)(mph|km\/h|mm|cm|d)$/, (_, n, unit) => `${n}<small>${unit === "d" ? "days" : unit}</small>`);
+const badgeHtml = (text) => text === "drop" ? DROP : esc(text).replace(/^([\d.]+)(mph|km\/h|mm|cm|d)$/, (_, n, unit) => `${n}<small>${unit === "d" ? "days" : unit}</small>`);
 // Dark text on light map colours, white on the deep blues and purples.
 const inkOn = (rgb) => {
   const [r, g, b] = rgb.startsWith("#") ? [201, 211, 224] : rgb.match(/\d+/g).map(Number);
   return r * 0.299 + g * 0.587 + b * 0.114 < 120 ? "#fff" : "#14171f";
 };
-const stopColor = (l, v, year) => `rgb(${colorAt(year && l.yearStops ? l.yearStops : l.stops, l.toUS(v)).join(",")})`;
+const stopColor = (l, v, year) => l.radar && v === DRY ? "#c9d3e0" : `rgb(${colorAt(year && l.yearStops ? l.yearStops : l.stops, l.toUS(v)).join(",")})`;
 
 async function updatePin() {
   if (!pin?.lngLat) return;
@@ -638,7 +758,7 @@ async function updatePin() {
     else pin.card.innerHTML = popupHtml(pinMain(l, m, v, yearScore, extra));
   };
   const jobs = [];
-  if (m === LIVE && place) {
+  if (m === LIVE && place && !l.radar) {
     // Live: the nearest zip's own conditions (what its live page shows). If they're slow or can't
     // load, the map's estimate from nearby cities.
     const own = liveValueAtZip(l, place.zip);
@@ -709,13 +829,16 @@ async function updateStars() {
     if (l !== layer || m !== cur()) return;
     const badge = st.el.querySelector(".star-v");
     badge.textContent = v == null ? "–" : shortValue(l, v, m === 0);
-    badge.style.setProperty("--c", v == null ? "#c9d3e0" : `rgb(${colorAt(m === 0 && l.yearStops ? l.yearStops : l.stops, l.toUS(v)).join(",")})`);
+    const color = v == null ? "#c9d3e0" : stopColor(l, v, m === 0);
+    badge.style.setProperty("--c", color);
+    badge.style.color = inkOn(color) === "#fff" ? "#fff" : "";
     st.el.setAttribute("aria-label", `${st.name}, saved place: ${v == null ? "no data" : l.text(v, m === 0)}`);
   }
 }
 
 // Lakeshore and coastal zips can sit in a water cell: use the nearest land cell within about 15 miles.
 async function valueNear(l, m, lng, lat) {
+  if (l.radar) return radarAt(lng, lat); // the radar covers water too
   for (let ring = 0; ring <= 3; ring++) {
     for (let dy = -ring; dy <= ring; dy++) {
       for (let dx = -ring; dx <= ring; dx++) {
@@ -736,6 +859,7 @@ function shortValue(l, v, year) {
   if (l.id === "wet") return `${Math.round(v)}d`;
   if (l.id === "wind" || l.id === "gust") return `${Math.round(us() ? v / 1.609344 : v)}${us() ? "mph" : "km/h"}`;
   if (l.id === "cloud") return `${Math.round(v)}%`;
+  if (l.radar) return v === DRY ? "None" : pick(RADAR_BANDS, v);
   if (l.id === "uv") return v.toFixed(v < 10 ? 1 : 0);
   return String(Math.round(v));
 }
@@ -825,7 +949,9 @@ function renderLegend() {
     `<div class="map-legend-head"><strong>${esc(labelOf(l))}</strong> <span>${when}</span></div>` +
     `<div class="map-legend-bar" style="background:linear-gradient(90deg, ${gradient})"></div>` +
     `<div class="map-legend-ticks${words ? " words" : ""}">${ticks}</div>` +
-    (m === LIVE
+    (l.radar
+      ? `<div class="map-legend-note">NOAA weather radar, updated about every 5 minutes</div>`
+      : m === LIVE
       ? `<div class="map-legend-note">${l.id === "score" ? "Today's score" : "Live weather"} blended from ${liveCities(l)} big cities</div>`
       : l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
 }
@@ -843,8 +969,9 @@ const liveCities = (l) => liveData?.points.filter((p) => pointValue(p, l) != nul
 
 // "Live · 7:15 PM": when the cities' conditions were fetched, in the visitor's own time.
 function liveWhen() {
-  if (!liveData) return "Live";
-  const t = new Date(liveData.time);
+  const time = layer.radar ? radarTime : liveData?.time;
+  if (!time) return "Live";
+  const t = new Date(time);
   return `Live · ${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
 }
 
@@ -852,11 +979,12 @@ function setLive(on) {
   if (on === live) return;
   live = on;
   togglePlay(false);
+  layer = layerFor(layer);
   if (live && !liveOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
   renderLayers();
   setUrl();
   if (live) showLoading("Loading live weather…");
-  draw().catch(() => showLoading("Couldn't load live weather. Please try again in a minute."));
+  drawLive();
 }
 
 function setLayer(id) {
@@ -865,7 +993,7 @@ function setLayer(id) {
   layer = next || layer;
   renderLayers();
   setUrl();
-  draw();
+  drawLive();
 }
 
 function setMonth(m) {
@@ -943,7 +1071,7 @@ async function baseStyle() {
 }
 
 // Our own layers: the heat map images and the state outlines. Everything else comes from the base map.
-const ours = (id) => id === "states" || id === "state-lines" || id.startsWith("heat-");
+const ours = (id) => id === "states" || id === "state-lines" || id === "radar" || id.startsWith("heat-");
 
 // Theme switched: swap the base map under our layers, keeping them and their order.
 window.addEventListener("themechange", async () => {
@@ -990,7 +1118,7 @@ async function init() {
   map.addControl(
     new maplibregl.AttributionControl({
       compact: true,
-      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Air: EPA AirData · Live: <a href="https://aviationweather.gov" target="_blank" rel="noopener">NOAA airport reports</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
+      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Air: EPA AirData · Live: <a href="https://aviationweather.gov" target="_blank" rel="noopener">NOAA airport reports</a>, <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS radar</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
     }),
     phone ? "top-right" : "bottom-right"
   );
@@ -1001,7 +1129,7 @@ async function init() {
       { id: "state-lines", type: "line", source: "states", paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.6], "line-opacity": 0.9 } },
       map.getStyle().layers.find((x) => x.type === "symbol")?.id
     );
-    await draw().catch(() => live && showLoading("Couldn't load live weather. Please try again in a minute."));
+    await drawLive();
     renderStars();
   });
   map.on("mousemove", hover);
@@ -1018,6 +1146,7 @@ document.querySelectorAll(".map-view button").forEach((b) => b.addEventListener(
 // Live conditions refresh every 15 minutes on the server; check every 5 minutes while the page is open.
 setInterval(async () => {
   if (!live || document.hidden) return;
+  if (layer.radar) return draw().catch(() => {}); // keep the last picture if a new one can't be had
   const before = liveData?.time;
   await loadLive(true).catch(() => null);
   if (liveData?.time !== before) draw();
