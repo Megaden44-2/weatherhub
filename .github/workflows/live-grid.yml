@@ -1,0 +1,49 @@
+# Every 15 minutes: turn NOAA's newest map of current conditions (RTMA, 2.5 km) into small pictures for the
+# live map (scripts/build-live-grid.py) and upload them to the "live-data" release, where the site reads them
+# (worker/livegrid.js). Nothing is committed, so the site isn't redeployed. GitHub may start runs late when
+# it's busy; past 3 hours without a new map, the live map goes back to blending its 150 cities.
+name: Live map grid
+
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-bwaias] # temporary: try it before merging
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-grid
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install numpy scipy pillow eccodes
+      - run: python3 scripts/build-live-grid.py out
+      - name: Upload
+        run: |
+          gh release view live-data > /dev/null 2>&1 ||
+            gh release create live-data --prerelease --title "Live map data" --notes "Current conditions for the site's live map, replaced every 15 minutes by .github/workflows/live-grid.yml. Not a software release."
+          # The pictures first, then the file that names them, so the site never points at a missing picture.
+          gh release upload live-data out/*.png --clobber
+          gh release upload live-data out/live-grid.json --clobber
+          # Keep the last 4 sets for pages that are already open.
+          gh release view live-data --json assets --jq '.assets[].name' | grep -E '^[a-z]+-[0-9]{12}\.png$' > names.txt
+          sed -E 's/^.*-([0-9]+)\.png$/\1/' names.txt | sort -ur | tail -n +5 | while read -r stamp; do
+            grep -- "-$stamp.png" names.txt | while read -r name; do gh release delete-asset live-data "$name" --yes; done
+          done

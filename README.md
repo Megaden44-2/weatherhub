@@ -67,6 +67,11 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   added by `scripts/add-metar-stations.py`). Live air quality, here and in the Live view, comes from
   EPA's AirNow API when the `AIRNOW_KEY` secret is set (free key from docs.airnowapi.org); without it
   the live AQI is left out.
+- `GET /api/live-grid` and `/api/live-grid/<layer>-<stamp>` (`worker/livegrid.js`): the live map's temperature, feels
+  like, humidity, wind, clouds and UV, from NOAA's 2.5 km map of current conditions (RTMA). A GitHub Action
+  (`.github/workflows/live-grid.yml`, every 15 minutes) runs `scripts/build-live-grid.py` and replaces the files on the
+  repository's `live-data` release, so nothing is committed or redeployed. Without a map from the last 3 hours, those
+  layers blend `/api/live-map`'s 150 cities. A city missing from one airport answer keeps its last report for 2 hours.
 - The live map's "Rain & snow" layer (`public/map.js`, `RADAR_URL`) is NOAA's radar mosaic, loaded by the browser
   straight from the National Weather Service's map service, not through the Worker. Pins and saved places read
   the radar's own colours at that spot, so they always say what the map shows.

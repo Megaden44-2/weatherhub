@@ -116,6 +116,7 @@ const LAYERS = [
   {
     id: "wind", label: "Wind", grid: "wind", year: "mean",
     stops: [[2, "#7fe3a5"], [5, "#c6ec74"], [8, "#ffcf6e"], [11, "#ff9a76"], [15, "#ff6b6b"], [19, "#b8336a"]],
+    liveStops: [[3, "#7fe3a5"], [10, "#c6ec74"], [18, "#ffcf6e"], [28, "#ff6b6b"], [40, "#b8336a"]], // right now it can blow far harder than a month's average
     toUS: (k) => k / 1.609344,
     text: (k) => `${Math.round(us() ? k / 1.609344 : k)} ${us() ? "mph" : "km/h"} · ${pick(WIND_BANDS, k / 1.609344)}`,
     unit: () => (us() ? " mph" : " km/h"), fromUS: (m) => m * 1.609344, note: "Average wind speed",
@@ -235,12 +236,79 @@ async function liveValueAtZip(l, zip) {
   return p ? pointValue(p, l) : null;
 }
 
+// The detailed grid: NOAA's own map of current conditions (worker/livegrid.js), about every 3 miles. Layers it
+// doesn't have (score, air quality), or all of them when it's down, are blended from the cities instead.
+const GRID_LAYERS = { hi: "temp", feels: "feels", dew: "dew", wind: "wind", cloud: "cloud", uv: "uv" };
+const GRID_EVERY = 4 * 60 * 1000; // ask for a newer one at most this often
+let gridMeta = null; // { time, regions: { name: { time, rows, cols, y } }, layers: { id: { file, min, step } } }
+let gridAsked = 0;
+let gridLoading = null;
+function loadLiveGrid() {
+  if (Date.now() - gridAsked < GRID_EVERY) return Promise.resolve(gridMeta);
+  gridLoading ||= fetch("/api/live-grid", { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => gridMeta && Date.now() - gridMeta.time < 3 * 3600 * 1000 ? gridMeta : null)
+    .then((d) => {
+      if (d?.layers.temp.file !== gridMeta?.layers.temp.file) Object.keys(liveGrids).forEach((k) => delete liveGrids[k]);
+      if (d) for (const f of Object.keys(gridPictures)) if (!Object.values(d.layers).some((x) => x.file === f)) delete gridPictures[f];
+      gridMeta = d;
+      gridAsked = Date.now();
+      return d;
+    })
+    .finally(() => (gridLoading = null));
+  return gridLoading;
+}
+const onGrid = (l) => Boolean(gridMeta?.layers[GRID_LAYERS[l.id]]) && !gridBroken.has(gridMeta.layers[GRID_LAYERS[l.id]].file);
+
+const gridPictures = {}; // file -> Promise<{ px, width }>
+const gridBroken = new Set(); // pictures that wouldn't load: those layers use the cities
+function gridPicture(file) {
+  gridPictures[file] ||= (async () => {
+    const img = new Image();
+    img.src = `/api/live-grid/${file}`;
+    await img.decode();
+    const canvas = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    return { px: ctx.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width };
+  })();
+  return gridPictures[file];
+}
+
+// A region's values from the grid, or null to blend the cities. The array carries its own rows and cols
+// (finer than the region's typical-year grids).
+async function gridValues(region, l) {
+  await loadLiveGrid();
+  const at = gridMeta?.regions[region];
+  if (!at || !onGrid(l)) return null;
+  const { file, min, step } = gridMeta.layers[GRID_LAYERS[l.id]];
+  let picture;
+  try {
+    picture = await gridPicture(file);
+  } catch {
+    gridBroken.add(file);
+    return null;
+  }
+  const { px, width } = picture;
+  const out = new Float32Array(at.rows * at.cols);
+  for (let row = 0; row < at.rows; row++) {
+    for (let col = 0; col < at.cols; col++) {
+      const c = px[((at.y + row) * width + col) * 4];
+      out[row * at.cols + col] = c ? min + (c - 1) * step : NaN;
+    }
+  }
+  return Object.assign(out, { rows: at.rows, cols: at.cols });
+}
+
 // Smooths the cities' values over a region (inverse distance weighting), on the land cells of the
 // region's grid. Regions with no city nearby stay empty.
 const liveGrids = {};
 async function liveValues(region, l) {
-  const key = `${region}/${l.id}`;
+  await loadLiveGrid();
+  const key = `${region}/${l.id}/${gridMeta?.time}`;
   if (liveGrids[key]) return liveGrids[key];
+  const detailed = await gridValues(region, l);
+  if (detailed) return (liveGrids[key] = detailed);
   const [data, mask] = await Promise.all([loadLive(), loadGrid(region, "hi").then((g) => g[0])]);
   const r = meta.regions[region];
   const pad = 4;
@@ -444,7 +512,7 @@ async function values(region, l, m) {
 
 // ---------- colour ----------
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const stopsFor = (l, m) => (m === 0 && l.yearStops ? l.yearStops : l.stops); // live uses the monthly scale
+const stopsFor = (l, m) => (m === 0 && l.yearStops) || (m === LIVE && l.liveStops) || l.stops; // most live layers use the monthly scale
 function colorAt(stops, v) {
   if (v <= stops[0][0]) return hex(stops[0][1]);
   for (let i = 1; i < stops.length; i++) {
@@ -461,7 +529,7 @@ function colorAt(stops, v) {
 // Draws a region's values into an image laid out in web Mercator rows, so it sits right on the map.
 function paint(region, vals, l, m) {
   const r = meta.regions[region];
-  const { rows, cols } = r;
+  const { rows, cols } = vals.rows ? vals : r;
   const height = Math.round(rows * 1.5);
   const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
   const yN = merc(r.north);
@@ -562,10 +630,12 @@ async function valueAt(l, m, lng, lat) {
   const region = regionAt(lng, lat);
   if (!region) return null;
   const r = meta.regions[region];
-  const row = Math.floor(((r.north - lat) / (r.north - r.south)) * r.rows);
-  const col = Math.floor(((lng - r.west) / (r.east - r.west)) * r.cols);
-  if (row < 0 || col < 0 || row >= r.rows || col >= r.cols) return null;
-  const v = (await values(region, l, m))[row * r.cols + col];
+  const vals = await values(region, l, m);
+  const { rows, cols } = vals.rows ? vals : r;
+  const row = Math.floor(((r.north - lat) / (r.north - r.south)) * rows);
+  const col = Math.floor(((lng - r.west) / (r.east - r.west)) * cols);
+  if (row < 0 || col < 0 || row >= rows || col >= cols) return null;
+  const v = vals[row * cols + col];
   return Number.isNaN(v) ? null : v;
 }
 
@@ -722,7 +792,7 @@ function pinMain(l, m, v, yearScore, { estimated, tomorrow }) {
   const label = m === LIVE
     ? l.id === "score" ? (tomorrow ? "Nice weather tomorrow" : "Nice weather today") : `${labelOf(l)} now`
     : `${l.label} · ${m === 0 ? "typical year" : MONTH_NAMES[m - 1]}`;
-  const note = estimated ? "Estimated from nearby cities" : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
+  const note = estimated ? (onGrid(l) ? "NOAA's estimate for this spot" : "Estimated from nearby cities") : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
   if (v == null) return { badge: "–", color: "#c9d3e0", label, value: "No data here", note };
   if (l.radar) return { badge: "drop", color: stopColor(l, v), label: "Rain or snow now", value: v === DRY ? "None" : pick(RADAR_BANDS, v), note };
   const words = l.temp && l.id !== "dew" && m === LIVE ? tempText(v) : l.id === "gust" ? `Up to ${shortValue(l, v, false).replace(/(\d)([a-z])/, "$1 $2")}` : l.text(v, m === 0).split(" · ").pop();
@@ -736,7 +806,7 @@ const inkOn = (rgb) => {
   const [r, g, b] = rgb.startsWith("#") ? [201, 211, 224] : rgb.match(/\d+/g).map(Number);
   return r * 0.299 + g * 0.587 + b * 0.114 < 120 ? "#fff" : "#14171f";
 };
-const stopColor = (l, v, year) => l.radar && v === DRY ? "#c9d3e0" : `rgb(${colorAt(year && l.yearStops ? l.yearStops : l.stops, l.toUS(v)).join(",")})`;
+const stopColor = (l, v, year) => l.radar && v === DRY ? "#c9d3e0" : `rgb(${colorAt(stopsFor(l, year ? 0 : cur()), l.toUS(v)).join(",")})`;
 
 async function updatePin() {
   if (!pin?.lngLat) return;
@@ -824,7 +894,8 @@ async function renderStars() {
 // Each saved place shows its value for the layer and month on screen, coloured like the map.
 async function updateStars() {
   const l = layer, m = cur();
-  for (const st of stars) {
+  // All at once: one slow place mustn't leave the others blank.
+  await Promise.all(stars.map(async (st) => {
     const v = (m === LIVE ? await liveValueAtZip(l, st.zip) : null) ?? (await valueNear(l, m, st.at.lng, st.at.lat).catch(() => null));
     if (l !== layer || m !== cur()) return;
     const badge = st.el.querySelector(".star-v");
@@ -833,7 +904,7 @@ async function updateStars() {
     badge.style.setProperty("--c", color);
     badge.style.color = inkOn(color) === "#fff" ? "#fff" : "";
     st.el.setAttribute("aria-label", `${st.name}, saved place: ${v == null ? "no data" : l.text(v, m === 0)}`);
-  }
+  }));
 }
 
 // Lakeshore and coastal zips can sit in a water cell: use the nearest land cell within about 15 miles.
@@ -951,6 +1022,8 @@ function renderLegend() {
     `<div class="map-legend-ticks${words ? " words" : ""}">${ticks}</div>` +
     (l.radar
       ? `<div class="map-legend-note">NOAA weather radar, updated about every 5 minutes</div>`
+      : m === LIVE && onGrid(l)
+      ? `<div class="map-legend-note">NOAA's map of current conditions, about every 3 miles${l.id === "uv" ? "; UV estimated from sun and clouds" : ""}</div>`
       : m === LIVE
       ? `<div class="map-legend-note">${l.id === "score" ? "Today's score" : "Live weather"} blended from ${liveCities(l)} big cities</div>`
       : l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
@@ -969,7 +1042,7 @@ const liveCities = (l) => liveData?.points.filter((p) => pointValue(p, l) != nul
 
 // "Live · 7:15 PM": when the cities' conditions were fetched, in the visitor's own time.
 function liveWhen() {
-  const time = layer.radar ? radarTime : liveData?.time;
+  const time = layer.radar ? radarTime : onGrid(layer) ? gridMeta.time : liveData?.time;
   if (!time) return "Live";
   const t = new Date(time);
   return `Live · ${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
@@ -1147,9 +1220,10 @@ document.querySelectorAll(".map-view button").forEach((b) => b.addEventListener(
 setInterval(async () => {
   if (!live || document.hidden) return;
   if (layer.radar) return draw().catch(() => {}); // keep the last picture if a new one can't be had
-  const before = liveData?.time;
-  await loadLive(true).catch(() => null);
-  if (liveData?.time !== before) draw();
+  const shown = () => (onGrid(layer) ? gridMeta.time : liveData?.time);
+  const before = shown();
+  await Promise.all([loadLive(true).catch(() => null), loadLiveGrid()]);
+  if (shown() !== before) draw();
 }, 5 * 60 * 1000);
 $("layers").addEventListener("click", (e) => {
   const b = e.target.closest("[data-layer]");
