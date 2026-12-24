@@ -17,7 +17,7 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 
 .map-panel { position: absolute; top: 16px; left: 16px; width: 300px; border-radius: 20px; padding: 14px; z-index: 2; }
 .map-view { display: flex; margin: 0 0 10px; }
-.map-view button { flex: 1; justify-content: center; height: 32px; font-size: 13.5px; }
+.map-view button { flex: 1 1 auto; justify-content: center; height: 32px; padding: 0 10px; font-size: 13.5px; }
 .months[hidden] { display: none; }
 .layer-btn { display: none; } /* phones only, below */
 .layers { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -50,6 +50,7 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 .month-list { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .month-list::-webkit-scrollbar { display: none; }
 .month-list button { border-color: transparent; padding: 0 10px; }
+.months.days .month-list button { padding: 0 14px; }
 .play {
   flex: none; width: 36px; height: 36px; border-radius: 18px; border: none; background: var(--text); color: var(--inv-text); cursor: pointer;
   display: grid; place-items: center;
@@ -167,6 +168,9 @@ span.pop-go { opacity: 0.45; }
   .map-legend-head { display: none; }
   .map-legend-note { display: none; }
   .months { bottom: 10px; left: 8px; right: 8px; transform: none; max-width: none; }
+  .months.days .month-list { flex: 1; gap: 0; }
+  .months.days .month-list button { flex: 1 0 auto; padding: 0 3px; font-size: clamp(12px, 3.8vw, 13.5px); }
+  .months.days .month-list button[aria-checked="true"] { padding: 0 9px; }
   .regions { top: 8px; right: 8px; left: 8px; overflow-x: auto; scrollbar-width: none; }
   .regions button { height: 30px; font-size: 12.5px; padding: 0 10px; box-shadow: none; }
   .maplibregl-ctrl-top-right { top: 40px; }
@@ -194,9 +198,11 @@ a.pill:hover { color: var(--text); background: rgb(var(--fg) / calc(0.12 * var(-
 .map-legend-note a { color: var(--text); }
 @media (max-width: 760px) {
   .map-live .map-panel { bottom: 10px; }
-  .map-view button { height: 30px; }
+  .map-view button { height: 30px; padding: 0 8px; }
 }
 
 /* Live layers that take Fairweather Plus (public/plus.js) */
 .layers button.locked { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
 .layers button.locked svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+/* With a pin open the middle of the map is its card: messages go above it. */
+.pin-open .map-loading { top: 86px; }

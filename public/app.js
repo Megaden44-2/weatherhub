@@ -1,16 +1,16 @@
-import "./shell.js?v=8";
+import "./shell.js?v=9";
 import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=3"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, scoreRing, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=10";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=2";
-import { renderForecast } from "./forecast.js?v=2";
+import { openDay, renderForecast } from "./forecast.js?v=3";
 import { renderLive, weather } from "./live.js?v=14";
 import { yearSourcesHtml } from "./sources.js?v=4";
 import { renderLiveCompare } from "./live-compare.js?v=11";
 import { describe, plainSky, Sky, skyColors } from "./sky.js?v=4";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
-import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=4";
+import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=5";
 import "./embed-ui.js?v=1"; // "Embed" button next to Save and Compare
 
 // Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
@@ -1163,6 +1163,10 @@ function readView(params, zip) {
   view = byDefault ? defaultView(zip) : asked;
 }
 readView(new URLSearchParams(location.search), new URLSearchParams(location.search).get("zip"));
+{
+  const q = new URLSearchParams(location.search);
+  if (q.has("day")) openDay(q.get("zip"), q.get("day")); // from the forecast map
+}
 let live = null; // { zip, at, data } once loaded, { zip, loading: true }, or { zip, error }
 const LIVE_MS = 10 * 60 * 1000;
 const urlFor = (zip) => `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}${byDefault ? "" : `&view=${view}`}`;

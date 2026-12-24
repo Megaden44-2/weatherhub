@@ -89,7 +89,12 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   `scripts/build-timezones.py`), and air quality from every AirNow monitor's hourly file, with NOAA's air quality
   forecast corrected to the monitors in between. Past 6 hours they blend the cities too. GitHub runs this
   repository's schedules hours late, so each `live-grid.yml` run starts the next one after the 12-minute wait timer of
-  the `live-map-timer` environment, and `live-day.yml` twice an hour.
+  the `live-map-timer` environment, `live-day.yml` twice an hour and `forecast-map.yml` once an hour.
+- `GET /api/forecast-grid`: the map's Forecast view (`/map?view=forecast`, optionally `&day=2026-12-25`), a picture for
+  each of the next 7 days and each layer (score, highs, lows, chance of rain or snow, wind, clouds). A third Action
+  (`.github/workflows/forecast-map.yml`) builds them with `scripts/build-forecast.py` from the same NDFD grids, which add
+  up a day as `worker/nws.js` does. Pins and saved places show the zip's own `/api/now` day, like its Forecast page.
+  The grids only have the chance of rain in 12-hour blocks, so a map color can differ from a zip's hourly chance.
 - Zoomed in (zoom 6 and up), both maps are drawn in the browser as tiles that carry each grid square's value to the
   hills and valleys inside it (`public/map-detail.js`): how a layer changes with height is measured from the squares
   around, and applied to the terrain's own heights (Terrarium tiles, open data on AWS, loaded straight from there). Each

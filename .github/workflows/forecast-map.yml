@@ -1,0 +1,46 @@
+# Every hour: the National Weather Service's forecast for each of the next 7 days as small pictures for the map's
+# Forecast view (scripts/build-forecast.py), uploaded to the "live-data" release next to live-grid.yml's.
+# live-grid.yml starts these runs on time; the schedule is only a fallback, since GitHub runs it hours late.
+# Past 12 hours without a new one, the Forecast map says it can't load (worker/livegrid.js).
+name: Forecast map
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forecast-map
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy scipy pillow eccodes
+      - run: python3 scripts/build-forecast.py out
+      # Started by hand on another branch, it only tests the build.
+      - name: Upload
+        if: github.ref == 'refs/heads/main'
+        run: |
+          gh release view live-data > /dev/null 2>&1 ||
+            gh release create live-data --prerelease --title "Live map data" --notes "Data for the site's live and forecast maps, replaced by .github/workflows/live-grid.yml, live-day.yml and forecast-map.yml. Not a software release."
+          # The pictures first, then the file that names them, so the site never points at a missing picture.
+          gh release upload live-data out/*.png --clobber
+          gh release upload live-data out/forecast-grid.json --clobber
+          # Keep the last 3 sets for pages that are already open.
+          gh release view live-data --json assets --jq '.assets[].name' | grep -E '^fcst-[a-z]+-[0-6]-[0-9]{12}\.png$' > names.txt
+          sed -E 's/^.*-([0-9]+)\.png$/\1/' names.txt | sort -ur | tail -n +4 | while read -r stamp; do
+            grep -- "-$stamp.png" names.txt | while read -r name; do gh release delete-asset live-data "$name" --yes; done
+          done

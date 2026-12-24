@@ -33,6 +33,8 @@ function daylight(rise, set) {
 }
 
 let open = { zip: null, date: null }; // the opened day, kept while the page redraws
+// Opens a zip's forecast on this day, for a link that names one (the map's). A date it doesn't have is ignored.
+export const openDay = (zip, date) => (open = { zip, date });
 
 // ctx: as renderLive's (public/live.js), with zip.
 export function renderForecast(el, live, ctx) {

@@ -20,7 +20,7 @@ import { EXTRAS_VERSION, withExtras } from "./air.js";
 import { SOURCES_VERSION, yearSources } from "./sources.js";
 import { liveError, LIVE_SECONDS, zipLive } from "./live.js";
 import { cronLiveMap, liveMap } from "./livemap.js";
-import { liveGrid } from "./livegrid.js";
+import { forecastGrid, liveGrid } from "./livegrid.js";
 import { national, nationalTick } from "./national.js";
 import { ads, withAdsMeta } from "./ads.js";
 import { billing } from "./billing.js";
@@ -68,7 +68,7 @@ async function handle(request, env, ctx) {
   if (account) return account;
   const alerted = (await alerts(request, env)) || (await emailAlerts(request, env));
   if (alerted) return alerted;
-  const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap, "/api/national": national }[url.pathname] || (/^\/api\/live-grid(\/|$)/.test(url.pathname) ? liveGrid : null);
+  const handler = { "/api/climate": climate, "/api/recent": recent, "/api/today": today, "/api/leaderboard": leaderboard, "/api/where": where, "/api/now": now, "/api/live-map": liveMap, "/api/national": national, "/api/forecast-grid": forecastGrid }[url.pathname] || (/^\/api\/live-grid(\/|$)/.test(url.pathname) ? liveGrid : null);
   if (handler) {
     try {
       return await handler(request, url, env, ctx);
