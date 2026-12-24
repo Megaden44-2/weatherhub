@@ -3,7 +3,7 @@
 // Weather Service, metric units). The moving sky behind it is public/sky.js.
 import { band, canScore, forecastInputs, niceScore } from "./score.js?v=9";
 import { moonPath, moonPhase } from "./sky.js?v=4";
-import { liveSourcesHtml } from "./sources.js?v=1";
+import { liveSourcesHtml } from "./sources.js?v=2";
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

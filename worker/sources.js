@@ -77,7 +77,7 @@ export async function liveSource(source, elevation, getJson) {
 
 // National Weather Service forecast offices (api.weather.gov/offices/<id>).
 const OFFICES = {
-  ABQ: "Albuquerque, NM", ABR: "Aberdeen, SD", AFC: "Anchorage, AK", AFG: "Fairbanks, AK", AJK: "Juneau, AK",
+  ABQ: "Albuquerque, NM", ABR: "Aberdeen, SD", AFC: "Anchorage, AK", AER: "Anchorage, AK", ALU: "Anchorage, AK", AFG: "Fairbanks, AK", AJK: "Juneau, AK",
   AKQ: "Wakefield, VA", ALY: "Albany, NY", AMA: "Amarillo, TX", APX: "Gaylord, MI", ARX: "La Crosse, WI",
   BGM: "Binghamton, NY", BIS: "Bismarck, ND", BMX: "Birmingham, AL", BOI: "Boise, ID", BOU: "Denver/Boulder, CO",
   BOX: "Boston/Norton, MA", BRO: "Brownsville/Rio Grande Valley, TX", BTV: "Burlington, VT", BUF: "Buffalo, NY", BYZ: "Billings, MT",

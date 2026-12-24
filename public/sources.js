@@ -97,7 +97,7 @@ export function liveSourcesHtml(live, { us, esc, clock, normals }) {
     f.elevation != null && `Made for ${w.height(f.elevation)}${known ? `, ${w.than(f.elevation, here)}` : ""}`,
   ])], `Forecasters there blend weather models with station, radar and satellite readings into a forecast for each ${us ? "1.5-mile" : "2.5 km"} square, already set for the square's own height, so it isn't tied to a single station and we don't correct it further.`));
   if (live.aqi != null) {
-    parts.push(part("Air quality", live.aqiArea ? [row(esc(live.aqiArea), "", [])] : [], `EPA AirNow's latest reading for ${live.aqiArea ? "this reporting area" : "the reporting area around this zip"}${live.aqiPollutant ? `. The highest pollutant now is ${esc({ O3: "ozone", "PM2.5": "fine particles (PM2.5)", PM10: "coarse particles (PM10)" }[live.aqiPollutant] || live.aqiPollutant)}` : ""}.`));
+    parts.push(part("Air quality", live.aqiArea ? [row(esc(live.aqiArea), "", [])] : [], `EPA AirNow's latest reading for ${live.aqiArea ? "this reporting area" : "the reporting area around this zip"}${live.aqiPollutant ? `. The highest pollutant now is ${esc({ O3: "ozone", OZONE: "ozone", "PM2.5": "fine particles (PM2.5)", PM10: "coarse particles (PM10)" }[live.aqiPollutant] || live.aqiPollutant)}` : ""}.`));
   }
   const names = normals?.stations?.map((x) => `${esc(x.name)} (${w.dist(x.km)})`);
   parts.push(part("UV and normals", [], `UV is worked out from the sun's angle, the clouds and this zip's height.${names?.length ? ` What's normal for the date comes from 10 years at ${list(names)}, corrected to this zip; Typical year shows how.` : ""}`));

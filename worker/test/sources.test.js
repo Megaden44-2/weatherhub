@@ -71,7 +71,7 @@ test("the short snow station list matches the snow normals it stands for", async
 
 test("live weather names the reporting airport and the forecast square", async () => {
   globalThis.fetch = async (url) => (String(url).includes("airnowapi.org")
-    ? json200([{ parameterName: "O3", nowcastAQI: 31, reportingArea: "Seattle", stateCode: "WA" }, { parameterName: "PM2.5", nowcastAQI: 48, reportingArea: "Seattle", stateCode: "WA" }])
+    ? json200([{ parameterName: "OZONE", nowcastAQI: 61, reportingArea: "Seattle", stateCode: "WA" }, { parameterName: "PM2.5", nowcastAQI: 48, reportingArea: "Seattle", stateCode: "WA" }])
     : fakeOutside(url));
   const live = await get("/api/now?zip=98121", { AIRNOW_KEY: "k" });
   const { station, forecast } = live.source;
@@ -81,7 +81,7 @@ test("live weather names the reporting airport and the forecast square", async (
   assert.ok(forecast.km < 4);
   const html = text(liveSourcesHtml(live, { us: true, esc, clock: () => "4:53 PM", normals: null }));
   assert.match(html, /Nearby\/Test Field \(KNEAR\) 4:53 PM report 3\.8 mi away · at 23 ft/);
-  assert.match(html, /Seattle, WA .*highest pollutant now is fine particles/);
+  assert.match(html, /Seattle, WA .*highest pollutant now is ozone/);
   assert.doesNotMatch(html, /undefined|NaN|null/);
 });
 
