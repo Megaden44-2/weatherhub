@@ -23,7 +23,7 @@
       { target: "#heroScore", title: "The nice weather score", text: "One number from 0 to 100 for how pleasant the weather is all year. Rain, clouds, muggy air, wind and cold or hot nights take points away." },
       { target: "#scoreChart", title: "Every day of the year", text: "Point at the chart to see any day's score. Green is great, orange is poor.", wide: true },
       { target: "#visitCard", title: "Tap a tile for more", text: "Each tile shows the key number. Tap it to open the full chart.", only: "phone" },
-      { target: ".view-toggle", title: "Typical year or Live", text: "Typical year shows the averages. Live shows right now and the next 7 days next to what's normal." },
+      { target: ".view-toggle", title: "Historical or Live", text: "Historical shows the averages from past years. Live shows right now and the next 7 days next to what's normal." },
       NAV_STEP,
     ],
     map: [

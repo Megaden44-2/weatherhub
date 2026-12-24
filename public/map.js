@@ -873,7 +873,7 @@ async function valueAt(l, m, lng, lat) {
 const spotValue = async (l, m, lng, lat) =>
   (l.radar ? null : await detailAt(l, m, lng, lat).catch(() => null)) ?? (await valueAt(l, m, lng, lat).catch(() => null));
 
-const whenText = (m) => (m === 0 ? "Typical year" : `Typical ${MONTH_NAMES[m - 1]}`);
+const whenText = (m) => (m === 0 ? "Historical average" : `Typical ${MONTH_NAMES[m - 1]}`);
 
 // ---------- nearest zip ----------
 let zipPoints = null;
@@ -1020,12 +1020,12 @@ function popupHtml(main = null) {
 // What the card says for the layer and month on screen. yearScore is the place's year-round score.
 function pinMain(l, m, v, yearScore, { estimated, tomorrow }) {
   if (l.id === "score" && m === 0) {
-    if (yearScore == null) return { badge: "–", color: "#c9d3e0", label: "Typical year", value: "No data here", note: "" };
+    if (yearScore == null) return { badge: "–", color: "#c9d3e0", label: "Historical average", value: "No data here", note: "" };
     return { badge: Math.round(yearScore), color: stopColor(l, yearScore, true), label: "Average score", value: `Nicer than ${yearPercentile(yearScore)}%`, note: "of US zip codes" };
   }
   const label = m === LIVE
     ? l.id === "score" ? (tomorrow ? "Nice weather tomorrow" : "Nice weather today") : `${labelOf(l)} now`
-    : `${l.label} · ${m === 0 ? "typical year" : MONTH_NAMES[m - 1]}`;
+    : `${l.label} · ${m === 0 ? "historical average" : MONTH_NAMES[m - 1]}`;
   const note = estimated ? (onGrid(l) ? `${l.id === "score" ? "Forecast" : l.id === "aqi" ? "EPA and NOAA estimate" : "NOAA's estimate"} for this spot` : "Estimated from nearby cities") : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
   if (v == null) return { badge: "–", color: "#c9d3e0", label, value: "No data here", note };
   if (l.radar) return { badge: "drop", color: stopColor(l, v), label: "Rain or snow now", value: v === DRY ? "None" : pick(RADAR_BANDS, v), note };

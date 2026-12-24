@@ -3,7 +3,7 @@
 // Each place's data is its own /api/now answer, so the two can be in different time zones: hours are
 // matched by the actual moment, days by their date.
 import { canScore, forecastInputs, niceScore } from "./score.js?v=9";
-import { dateParts, hourText, icon, timeText, weather, WEEKDAYS } from "./live.js?v=12";
+import { dateParts, hourText, icon, timeText, weather, WEEKDAYS } from "./live.js?v=13";
 
 // Minutes a time zone is ahead of UTC at a moment.
 function offsetMinutes(tz, ms) {

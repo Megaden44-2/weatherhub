@@ -3,9 +3,9 @@ import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudg
 import { band, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=9";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive, weather } from "./live.js?v=12";
-import { yearSourcesHtml } from "./sources.js?v=3";
-import { renderLiveCompare } from "./live-compare.js?v=9";
+import { renderLive, weather } from "./live.js?v=13";
+import { yearSourcesHtml } from "./sources.js?v=4";
+import { renderLiveCompare } from "./live-compare.js?v=10";
 import { describe, plainSky, Sky, skyColors } from "./sky.js?v=4";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
@@ -1128,7 +1128,7 @@ function toast(text, ms = 2600) {
   toastTimer = setTimeout(() => { $("toast").textContent = ""; }, ms);
 }
 
-// Shares the view that's open: a Typical year link opens on the typical year, a Live link on live
+// Shares the view that's open: a Historical link opens on the typical year, a Live link on live
 // weather. Phones and tablets get their own share sheet; computers copy the link.
 $("shareBtn").addEventListener("click", async () => {
   if (!climate) return;
@@ -1147,7 +1147,7 @@ $("shareBtn").addEventListener("click", async () => {
   }
   try {
     await navigator.clipboard.writeText(url);
-    toast(isLive ? "Live weather link copied" : "Typical year link copied");
+    toast(isLive ? "Live weather link copied" : "Historical weather link copied");
   } catch {
     toast(url, 12000); // copying isn't allowed here: show the link to copy by hand
   }

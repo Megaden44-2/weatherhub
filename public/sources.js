@@ -1,4 +1,4 @@
-// "Where these numbers come from", at the bottom of the Typical year and Live views: the stations used, how far
+// "Where these numbers come from", at the bottom of the Historical and Live views: the stations used, how far
 // away and how much higher or lower they are, and what was corrected. One line until it's opened. The facts come
 // from worker/sources.js: /api/climate's `sources` (typical year) and /api/now's `source` (live).
 
@@ -113,7 +113,7 @@ export function liveSourcesHtml(live, { us, esc, clock, normals }) {
     parts.push(part("Air quality", live.aqiArea ? [row(esc(live.aqiArea), "", [])] : [], `EPA AirNow's latest reading for ${live.aqiArea ? "this reporting area" : "the reporting area around this zip"}${live.aqiPollutant ? `. The highest pollutant now is ${esc({ O3: "ozone", OZONE: "ozone", "PM2.5": "fine particles (PM2.5)", PM10: "coarse particles (PM10)" }[live.aqiPollutant] || live.aqiPollutant)}` : ""}.`));
   }
   const names = normals?.stations?.map((x) => `${esc(x.name)} (${w.dist(x.km)})`);
-  parts.push(part("UV and normals", [], `UV is worked out from the sun's height, the clouds, the season's usual ozone and this zip's height, in line with NOAA stations that measure it.${names?.length ? ` What's normal for the date comes from 10 years at ${list(names)}, corrected to this zip; Typical year shows how.` : ""}`));
+  parts.push(part("UV and normals", [], `UV is worked out from the sun's height, the clouds, the season's usual ozone and this zip's height, in line with NOAA stations that measure it.${names?.length ? ` What's normal for the date comes from 10 years at ${list(names)}, corrected to this zip; Historical shows how.` : ""}`));
   const now = st ? `Right now from ${esc(st.name || st.id || "a weather station")}${st.km != null ? `, ${w.dist(st.km)} away` : ""}${st.fit ? ", corrected to this zip" : ""}` : "Right now from the forecast";
   return card(`${now}. Forecast from the Weather Service's ${office}${f.elevation != null ? `, for ${w.height(f.elevation)}` : ""}.`, parts);
 }

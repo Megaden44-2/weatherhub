@@ -1,6 +1,6 @@
 // Where a zip's numbers come from, in enough detail to check them: which stations, how far away and how much
 // higher or lower they are, how much each counts, and what was corrected. public/sources.js shows it at the
-// bottom of the Typical year and Live views. The numbers here follow worker/noaa.js synthDaily (typical year)
+// bottom of the Historical and Live views. The numbers here follow worker/noaa.js synthDaily (typical year)
 // and worker/nws.js (live); change them together. Metric, like the rest of the API.
 
 import { snowStations } from "./climate.js";
