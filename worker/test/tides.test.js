@@ -39,6 +39,13 @@ test("the card names the next tide in the page's units, and is left out without 
   assert.equal(card(seattle, { time: "2026-12-26T00:00" }), "", "past the last one");
 });
 
+test("now is the clock where the place is, not the airport's last report", async () => {
+  const { localNow } = await import("../../public/live.js");
+  const at = Date.parse("2026-12-25T05:07:30Z");
+  assert.equal(localNow("America/Los_Angeles", at), "2026-12-24T21:07");
+  assert.equal(localNow("America/New_York", at), "2026-12-25T00:07", "midnight is 00, not 24");
+});
+
 test("a day lists its own highs and lows", () => {
   const [high, low] = tideFacts(seattle, "2026-12-24", true);
   assert.equal(high[0], "High tide");
