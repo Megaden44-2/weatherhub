@@ -7,7 +7,8 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 @media (min-width: 1280px) { .map-top { margin-inline: max(20px, calc((100% - 1440px) / 2)); } }
 @media (max-width: 520px) { .map-top { margin: 18px 14px 10px; } }
 .map-wrap { position: relative; flex: 1; min-height: 0; touch-action: pan-x pan-y; } /* pinching zooms the map, never the page */
-.map { position: absolute; inset: 0; background: #dfe7ef; }
+.map { position: absolute; inset: 0; background: #c2c8ca; } /* the base map's water, so nothing changes colour as it loads */
+[data-theme="dark"] .map { background: #1b1b1d; }
 
 /* Frosted dark cards, matching the site's look over a light map. */
 .map-panel, .months, .regions button, .tip, .map-loading {
@@ -63,7 +64,58 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
   position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none; padding: 6px 10px; border-radius: 10px;
   font-size: 13px; font-weight: 500; white-space: nowrap;
 }
-.map-loading { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 2; padding: 12px 18px; border-radius: 14px; font-size: 15px; }
+.map-loading {
+  position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 2; padding: 11px 18px; border-radius: 24px; font-size: 15px; font-weight: 500;
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; animation: load-in 0.25s both;
+}
+.map-loading.busy { padding-left: 12px; }
+@media (min-width: 761px) { .map-loading { left: calc(50% + 155px); } } /* the middle of the map beside the panel */
+@keyframes load-in { from { opacity: 0; } }
+/* The logo's ring, turning. */
+.load-ring {
+  display: none; flex: none; width: 24px; height: 24px; border-radius: 50%;
+  background: conic-gradient(rgb(var(--fg) / 0.14) 8%, #ff8e72 30%, #ffc46b 52%, #d9ec72 72%, #7fe3a5 88%);
+  --m: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px)), repeating-conic-gradient(#000 0 20deg, transparent 21deg 30deg);
+  -webkit-mask: var(--m); -webkit-mask-composite: source-in; mask: var(--m); mask-composite: intersect; animation: load-turn 1.1s steps(12) infinite;
+}
+.busy .load-ring { display: block; }
+@keyframes load-turn { to { transform: rotate(360deg); } }
+
+/* While the page opens: the country's shape (scripts/build-map-ghost.mjs) with the score's colours drifting across it,
+   placed by placeGhost in map.html. The base map, then its colours, fade in under it. */
+.map-ghost {
+  position: absolute; z-index: 1; aspect-ratio: 1000 / 548; overflow: hidden; pointer-events: none; background: #e4e8e7;
+  -webkit-mask: url("/data/map/us.svg") 0 0 / 100% 100%; mask: url("/data/map/us.svg") 0 0 / 100% 100%; transition: opacity 0.5s, visibility 0s 0.5s;
+}
+[data-theme="dark"] .map-ghost { background: #2b2e34; }
+.map-ghost::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 300%; opacity: 0.8;
+  background: linear-gradient(100deg, transparent 34%, #ff8e72 43%, #ffc46b 48%, #d9ec72 53%, #7fe3a5 58%, transparent 66%);
+  transform: translateX(-67%); animation: ghost-drift 2.6s ease-in-out infinite;
+}
+@keyframes ghost-drift { from { transform: translateX(-67%); } to { transform: translateX(0); } }
+.drawn .map-ghost { opacity: 0; visibility: hidden; }
+.drawn .map-ghost::before { animation-play-state: paused; }
+.map .maplibregl-canvas { opacity: 0; transition: opacity 0.4s; }
+.base .map .maplibregl-canvas { opacity: 1; }
+
+/* The controls keep their size while map.js fills them in, and the credits wait for the map. */
+.months:has(.month-list:empty), .map-wrap:not(.base) .maplibregl-ctrl-attrib { visibility: hidden; }
+.layers:empty, .map-legend:empty { border-radius: 12px; background: rgb(var(--fg) / calc(0.07 * var(--tint))); }
+@media (min-width: 761px) { .layers:empty { height: 146px; } .map-legend:empty { height: 72px; } }
+@media (max-width: 760px) { .map-legend:empty { height: 32px; } }
+
+/* Waiting for a new layer: a shine runs along the legend while the old colours are faded back (map.js). */
+.map-legend-bar { position: relative; overflow: hidden; }
+.waiting .map-legend-bar::after {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.75) 50%, transparent 80%);
+  transform: translateX(-100%); animation: shimmer 1.2s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-ghost::before { animation: none; content: none; }
+  .waiting .map-legend-bar::after { animation: none; content: none; }
+  .load-ring { animation-duration: 6s; }
+}
 
 /* Pin and its card. The pin drops in with a ripple where it lands, then the card grows out of it. */
 .pin { width: 28px; height: 36px; }

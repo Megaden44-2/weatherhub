@@ -26,9 +26,10 @@
 <link rel="expect" href="#siteHeader" blocking="render">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/map/us.svg" as="image" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
 <link rel="stylesheet" href="styles.css?v=39">
-<link rel="stylesheet" href="map.css?v=19">
+<link rel="stylesheet" href="map.css?v=20">
 </head>
 <body class="map-page">
 <header class="top map-top" id="siteHeader">
@@ -59,6 +60,7 @@
 <main class="map-wrap">
   <h1 class="sr-only">US weather map</h1>
   <div id="map" class="map" role="application" aria-label="Map of the United States. Click or tap a place to see its year."></div>
+  <div id="ghost" class="map-ghost" aria-hidden="true"></div>
 
   <section class="map-panel" aria-label="Map layer">
     <div class="view-toggle map-view" role="group" aria-label="View">
@@ -89,12 +91,25 @@
   </section>
 
   <div id="tip" class="tip" hidden></div>
-  <div id="loading" class="map-loading" role="status">Loading the map…</div>
+  <div id="loading" class="map-loading busy" role="status"><i class="load-ring" aria-hidden="true"></i><span id="loadingText">Loading the map…</span></div>
 </main>
+<script>
+/* The lower 48's shape right where the map will draw it, from the first paint. map.js calls this again with the exact
+   room around it (viewPadding) once its panel is filled in. Opening on another spot shows no shape. */
+function placeGhost(room) {
+  var box = document.getElementById("map").getBoundingClientRect(), g = document.getElementById("ghost"), w = box.width, h = box.height;
+  if (location.hash || /[?&]zip=/.test(location.search)) { g.hidden = true; return; }
+  var width = Math.min(w - room.left - room.right, (h - room.top - room.bottom) / 0.548);
+  g.style.width = width + "px";
+  g.style.left = room.left + (w - room.left - room.right - width) / 2 + "px";
+  g.style.top = room.top + (h - room.top - room.bottom - width * 0.548) / 2 + "px";
+}
+placeGhost(innerWidth > 760 ? { top: 70, bottom: 90, left: 340, right: 30 } : { top: 50, bottom: /view=(year|forecast)/.test(location.search) ? 232 : 176, left: 4, right: 4 });
+</script>
 
 
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
-<script type="module" src="map.js?v=39"></script>
+<script type="module" src="map.js?v=40"></script>
 <script src="theme.js?v=6" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>

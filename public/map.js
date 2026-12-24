@@ -168,6 +168,7 @@ const years = {}; // "region/layer" -> Float32Array (days a month: "region/layer
 let map = null;
 let pin = null;
 let drawToken = 0;
+const wrap = document.querySelector(".map-wrap");
 
 // What to draw: a month (0 = whole year, 1-12), LIVE for current conditions, or a forecast day's date ("2026-12-25").
 const LIVE = -1;
@@ -480,7 +481,6 @@ async function loadRadarTime() {
 }
 
 async function drawRadar(token) {
-  if (!map.getSource("radar")) showLoading("Loading the radar…");
   dropDetail(detail);
   hideDetail();
   detail = null;
@@ -494,7 +494,9 @@ async function drawRadar(token) {
     map.addSource("radar", { type: "raster", tiles: [radarTiles()], tileSize: RADAR_TILE, maxzoom: 8 });
     map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.8, "raster-fade-duration": 0 } }, beforeId());
   }
-  showLoading(null);
+  // Its pictures are still on their way: the message goes once they're in.
+  map.once("idle", () => token === drawToken && showLoading(null));
+  map.triggerRepaint();
 }
 
 // The radar and the heat map take turns; null hides both.
@@ -686,9 +688,9 @@ function paint(region, vals, l, m) {
 async function draw() {
   const token = ++drawToken;
   const l = layer;
+  waitFor(l);
   if (view === "forecast") {
     try {
-      if (!forecastMeta) showLoading("Loading the forecast…");
       await loadForecast();
       if (token !== drawToken) return;
       settleDay();
@@ -738,7 +740,8 @@ async function draw() {
     if (src) src.updateImage({ url, coordinates });
     else {
       map.addSource(id, { type: "image", url, coordinates });
-      map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": coarseOpacity(), "raster-resampling": "linear", "raster-fade-duration": 0 } }, beforeId(true));
+      map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": 0, "raster-opacity-transition": { duration: HEAT_FADE }, "raster-resampling": "linear", "raster-fade-duration": 0 } }, beforeId(true));
+      map.once("render", setCoarse); // the first colours fade in
     }
     if (region === "conus") showLoading(null);
   }
@@ -772,7 +775,10 @@ const DETAIL = {
 let detail = null; // { id, l, m, colorOf, fields, ready }: the tiles on screen or on their way
 let detailShown = null; // the one on screen
 
-const coarseOpacity = () => (detailShown ? ["step", ["zoom"], HEAT_OPACITY, DETAIL_ZOOM, 0] : HEAT_OPACITY);
+const HEAT_FADE = 400;
+let waiting = false; // the colours on screen are faded back until the ones asked for arrive
+const heatOpacity = () => (waiting ? 0.25 : HEAT_OPACITY);
+const coarseOpacity = () => (detailShown ? ["step", ["zoom"], heatOpacity(), DETAIL_ZOOM, 0] : heatOpacity());
 
 const elevations = {}; // region -> Promise<{ rows, cols, h }>, average height of each square in meters
 function loadElevation(region) {
@@ -926,7 +932,7 @@ function showDetail() {
   if (!d || d === detailShown || map.getZoom() < DETAIL_ZOOM || !map.getSource(d.id) || !map.isSourceLoaded(d.id)) return;
   const old = detailShown;
   detailShown = d;
-  map.setPaintProperty(d.id, "raster-opacity", HEAT_OPACITY);
+  map.setPaintProperty(d.id, "raster-opacity", heatOpacity());
   setCoarse();
   dropDetail(old);
 }
@@ -1459,7 +1465,6 @@ function setView(next) {
   renderLayers();
   renderMonths();
   setUrl();
-  if (view === "live") showLoading("Loading live weather…");
   drawSafe();
 }
 
@@ -1545,10 +1550,38 @@ function setUnits(u) {
   updateStars();
 }
 
-function showLoading(text) {
-  const el = $("loading");
-  el.hidden = !text;
-  if (text) el.textContent = text;
+// The message over the map: with a spinner while something loads (busy), plain for news and errors.
+function showLoading(text, busy = false) {
+  $("loading").hidden = !text;
+  $("loading").classList.toggle("busy", busy);
+  if (text) $("loadingText").textContent = text;
+  if (busy) return;
+  clearTimeout(waitTimer);
+  setWaiting(false);
+  wrap.classList.add("drawn"); // the first colours are in (or aren't coming): the loading picture fades away
+}
+
+// What's being drawn is usually ready at once. When it isn't, the last colours fade back and the message says what's coming.
+let waitTimer = 0;
+function waitFor(l) {
+  clearTimeout(waitTimer);
+  if (!wrap.classList.contains("drawn")) return; // the page opens with its own message
+  const show = () => {
+    setWaiting(true);
+    showLoading(`Loading ${labelOf(l)}…`, true);
+  };
+  if (waiting) show();
+  else waitTimer = setTimeout(show, 250);
+}
+
+function setWaiting(on) {
+  if (waiting === on) return;
+  waiting = on;
+  wrap.classList.toggle("waiting", on);
+  setCoarse();
+  if (!detailShown || !map.getLayer(detailShown.id)) return;
+  map.setPaintProperty(detailShown.id, "raster-opacity-transition", { duration: HEAT_FADE });
+  map.setPaintProperty(detailShown.id, "raster-opacity", heatOpacity());
 }
 
 // ---------- map ----------
@@ -1629,6 +1662,7 @@ async function init() {
   const [m, style] = await Promise.all([fetch("/data/map/meta.json").then((r) => r.json()), baseStyle()]);
   meta = m;
   renderLegend();
+  window.placeGhost(viewPadding());
   const placed = Boolean(location.hash); // the address says where to look (the map writes its own once it's up)
   map = new maplibregl.Map({
     container: "map",
@@ -1646,6 +1680,10 @@ async function init() {
   map.touchZoomRotate.disableRotation();
   // Coming from a place's details: its pin is open from the start. A map position in the address wins over the zoom.
   if (openZip) showZip(openZip, { zoom: placed ? 0 : 6.5, jump: true }).then(() => document.activeElement?.blur()).catch(() => {});
+  // The base map fades in once it's whole, or as far as it has come on a slow connection.
+  const showBase = () => wrap.classList.add("base");
+  map.once("load", showBase);
+  setTimeout(showBase, 2500);
   const phone = innerWidth < 760;
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
   map.addControl(
@@ -1679,7 +1717,6 @@ async function init() {
 
 // ---------- events ----------
 // Zooming with a trackpad pinch (or Ctrl and the wheel) is for the map, never the page around it.
-const wrap = document.querySelector(".map-wrap");
 wrap.addEventListener("wheel", (e) => e.ctrlKey && e.preventDefault(), { passive: false });
 // Safari on a Mac reports a trackpad pinch only as gesture events, which MapLibre doesn't handle.
 // Touch screens send them too, next to the touches MapLibre does handle.
@@ -1777,7 +1814,7 @@ attachSearch($("search"), $("zip"), {
 // A message over the map that goes away by itself.
 function flash(text) {
   showLoading(text);
-  setTimeout(() => $("loading").textContent === text && showLoading(""), 6000);
+  setTimeout(() => $("loadingText").textContent === text && showLoading(""), 6000);
 }
 // "Use my location" on the map: fly there and drop a pin, whose card names the nearest zip.
 addLocateButton($("search"), async () => {
