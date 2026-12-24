@@ -4,6 +4,7 @@
 import { band, canScore, forecastInputs, niceScore, scoreRing } from "./score.js?v=10";
 import { dateParts, hourStrip, icon, MONTH_SHORT, percentBelow, timeText, weather, WEEKDAYS } from "./live.js?v=14";
 import { liveSourcesHtml } from "./sources.js?v=4";
+import { tideFacts } from "./tides.js?v=1";
 
 const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const HOURLY = ["time", "temp", "feels", "dew", "pop", "wind", "gust", "cloud", "precip", "code", "isDay"];
@@ -100,6 +101,7 @@ export function renderForecast(el, live, ctx) {
       gusts.length && ["Gusts up to", wind(Math.max(...gusts, D.wind[i]))],
       ["Peak UV", Math.round(D.uv[i])],
       !D.sunrise[i].endsWith("T00:00") && ["Daylight", daylight(D.sunrise[i], D.sunset[i])],
+      ...tideFacts(live.tides, D.date[i], fmt.windUnit() === "mph"),
     ].filter(Boolean);
     const words = [`${esc(weather(D.code[i]).label)}.`, s == null ? "" : `Fairweather score ${s} out of 100 (${band(s)}), ${against(i)}${nat?.length >= 40 ? ` and nicer than ${Math.max(1, Math.min(99, percentBelow(nat, s)))}% of big US cities that day` : ""}.`];
     return `<p>${words.join(" ")}</p>${hourStrip(H, { ...ctx, labelledBy: `fcDay${i}` })}
