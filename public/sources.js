@@ -22,6 +22,7 @@ function words(us) {
   return w;
 }
 
+const NSRDB = "from the US Department of Energy's National Solar Radiation Database";
 const percent = (v) => (v ? `${v > 0 ? "+" : "−"}${Math.abs(v)}%` : "no change");
 const list = (xs) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const row = (title, side, lines) => `<li><p><b>${title}</b>${side ? `<span>${side}</span>` : ""}</p>${lines.filter(Boolean).map((l) => `<p>${l}</p>`).join("")}</li>`;
@@ -71,7 +72,10 @@ export function yearSourcesHtml(c, { us, esc }) {
   if (a) {
     parts.push(part("Air quality", [], `EPA monitors: ${a.stations === 1 ? `one in ${esc(a.county)}, ${w.dist(a.km)} away` : `the ${a.stations} nearest, from ${w.dist(a.km)} (${esc(a.county)}) to ${w.dist(a.farKm)} away. Closer ones count more`}.`));
   }
-  parts.push(part("Clouds, UV and pollen", [], `Clouds are from ERA5, a worldwide weather reanalysis, for the ${us ? "17-mile" : "28 km"} square around this zip, since airport sensors miss clouds above ${us ? "12,000 ft" : "3,700 m"} (contains modified Copernicus Climate Change Service information). UV is worked out from the sun's angle, those clouds and this zip's height. Pollen is estimated from the weather above.`));
+  parts.push(part("Clouds, UV and pollen", [], (s.satellite
+    ? `Daytime clouds and UV are from weather satellites, every 30 minutes within about ${us ? "5 miles" : "8 km"} of here, ${years} (${NSRDB}). Airport sensors miss clouds above ${us ? "12,000 ft" : "3,700 m"}. UV also counts the sun's height, the season's usual ozone and this zip's height.`
+    : `Clouds are from ERA5, a worldwide weather reanalysis, for the ${us ? "17-mile" : "28 km"} square around this zip, since the satellite record we use stops south of here (contains modified Copernicus Climate Change Service information). UV is worked out from the sun's height, those clouds and this zip's height.`) +
+    " Pollen is estimated from the weather above."));
   const [first, ...rest] = s.stations;
   return card(`${esc(first.name)}, ${w.dist(first.km)} away${rest.length ? `, and ${rest.length} more station${rest.length > 1 ? "s" : ""}` : ""}, corrected to this zip at ${w.height(here)}`, parts);
 }
@@ -109,7 +113,7 @@ export function liveSourcesHtml(live, { us, esc, clock, normals }) {
     parts.push(part("Air quality", live.aqiArea ? [row(esc(live.aqiArea), "", [])] : [], `EPA AirNow's latest reading for ${live.aqiArea ? "this reporting area" : "the reporting area around this zip"}${live.aqiPollutant ? `. The highest pollutant now is ${esc({ O3: "ozone", OZONE: "ozone", "PM2.5": "fine particles (PM2.5)", PM10: "coarse particles (PM10)" }[live.aqiPollutant] || live.aqiPollutant)}` : ""}.`));
   }
   const names = normals?.stations?.map((x) => `${esc(x.name)} (${w.dist(x.km)})`);
-  parts.push(part("UV and normals", [], `UV is worked out from the sun's angle, the clouds and this zip's height.${names?.length ? ` What's normal for the date comes from 10 years at ${list(names)}, corrected to this zip; Typical year shows how.` : ""}`));
+  parts.push(part("UV and normals", [], `UV is worked out from the sun's height, the clouds, the season's usual ozone and this zip's height, in line with NOAA stations that measure it.${names?.length ? ` What's normal for the date comes from 10 years at ${list(names)}, corrected to this zip; Typical year shows how.` : ""}`));
   const now = st ? `Right now from ${esc(st.name || st.id || "a weather station")}${st.km != null ? `, ${w.dist(st.km)} away` : ""}${st.fit ? ", corrected to this zip" : ""}` : "Right now from the forecast";
   return card(`${now}. Forecast from the Weather Service's ${office}${f.elevation != null ? `, for ${w.height(f.elevation)}` : ""}.`, parts);
 }

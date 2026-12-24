@@ -28,7 +28,7 @@ for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort()
   const snow = snowFactors(raw.daily, snowTargets(snowStations, lat, lon, elevation), factors);
   const scaled = applyPrecipFactors(raw.daily, factors, snow);
   const wetMm = wetCutoffs(scaled, wetTargets);
-  const c = buildClimate(withWetCutoffs(scaled, wetMm), Math.round(lat * 4) / 4, elevation);
+  const c = buildClimate(withWetCutoffs(scaled, wetMm));
   const avg = Math.round(c.days.score.reduce((a, b) => a + b, 0) / c.days.score.length);
   console.log(JSON.stringify({
     zip, elevation, stations: raw.stations, grid: raw.grid, avg, great: c.counts.year.great,

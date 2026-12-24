@@ -18,12 +18,12 @@ How a zip's day is made (2016-2025, the same 10 years the site averages now):
   - Clouds: airport ceilometers only see below 12,000 ft, so their cloud cover runs ~5-20 points
     low. Clouds come from ERA5 instead (NSF NCAR's copy on AWS, s3://nsf-ncar-era5, Copernicus
     licence: free, commercial use allowed with credit), daily mean for the zip's 0.25° cell
-    (the nearest one that is mostly land).
+    (the nearest one that is mostly land). scripts/build-sun.py then replaces them, and adds UV, from
+    satellites everywhere but northern Alaska: run it after `data`.
   - Rain: the nearest station that reports hourly rain. The Worker then scales it to the zip's
     NOAA normals and wet-day counts, exactly as it does ERA5's rain today.
   - Snow: rain on days averaging below freezing (linear from -1 to 3 °C), at 7:1 like Open-Meteo,
     which the Worker's existing snow correction scales to the NOAA station normals.
-  - Sunshine (for the UV estimate): from cloud cover (Kasten & Czeplak, x0.81 as build-map.py).
 
 Downloads (all public, no keys), cached in the download dir (~6 GB peak, ~1 GB kept):
   s3://noaa-isd-pds/isd-history.csv, s3://noaa-global-hourly-pds/<year>/<station>.csv,
@@ -42,7 +42,8 @@ does here), all in public/data/noaa/:
                      2016-2025, from the station's own days); then 6 blocks of one value a day x10:
                      tmax, tmin, apparent max, dew point (°C), wind (km/h, as measured), rain (mm).
                      Missing: -32768.
-  cloud/<tile>.bin   uint8 daily cloud % for each 0.25° cell a zip uses, one block per cell (255 missing).
+  cloud/<tile>.bin   uint8 daily cloud % for each 0.25° cell a zip uses, one block per cell (255 missing);
+                     rewritten by build-sun.py.
   zips/<abc>.json    {zip: [elevation m, [[station, km x10, wind factor % (added by build-wind-local.py; rerun it after this)], ...], rain station or null, cloud tile,
                      cell's block in it, 24 nClimGrid monthly tmax then tmin means x10 or null]}
 Needs numpy, pandas, netCDF4, h5py, fsspec, scipy, pillow.
@@ -83,7 +84,6 @@ ERA_N, ERA_W, ERA_ROWS, ERA_COLS = 72.0, 180.0, 221, 461
 STATION_KM = 150  # stations farther than this aren't used
 STATIONS_PER_ZIP = 3
 WIND_SCALE = 0.86
-SUN_SCALE = 0.81
 LAPSE = 0.0065  # °C per m
 DEW_LAPSE = 0.002
 KM_PER_DEG = 111.2
@@ -314,7 +314,6 @@ def synth(lat, lon, elev, stations, grid, clouds, every, rainy, local_wind=None)
     snowfall = precip * snow_part * 0.7  # cm, Open-Meteo's 7:1
     e, es = vapour(out["dew"]), vapour(tmean)
     rh = np.clip(100 * e / es, 0, 100)
-    shortwave = sunshine(lat, elev, cloud)
 
     def col(a, digits=1):
         return [None if (v is None or np.isnan(v)) else round(float(v), digits) for v in a]
@@ -330,23 +329,9 @@ def synth(lat, lon, elev, stations, grid, clouds, every, rainy, local_wind=None)
         "relative_humidity_2m_mean": col(rh, 0),
         "cloud_cover_mean": col(cloud, 0),
         "snowfall_sum": col(snowfall, 2),
-        "shortwave_radiation_sum": col(shortwave, 2),
     }
     return {"elevation": elev, "daily": daily, "stations": [[sid, round(km)] for km, sid in near],
             "rainStation": rain_st[0][1] if rain_st else None, "grid": target is not None}
-
-
-def sunshine(lat, elev, cloud):
-    """Daily shortwave (MJ/m²): FAO-56 clear-sky amount times the sunshine cloud lets through."""
-    doy = DOY.astype(np.float64)
-    phi = math.radians(lat)
-    dr = 1 + 0.033 * np.cos(2 * math.pi * doy / 365)
-    d = 0.409 * np.sin(2 * math.pi * doy / 365 - 1.39)
-    ws = np.arccos(np.clip(-math.tan(phi) * np.tan(d), -1, 1))
-    ra = 24 * 60 / math.pi * 0.082 * dr * (ws * math.sin(phi) * np.sin(d) + math.cos(phi) * np.cos(d) * np.sin(ws))
-    rso = (0.75 + 2e-5 * elev) * ra
-    sun = np.clip(SUN_SCALE * (1 - 0.75 * (cloud / 100) ** 3.4), 0.1, 1)
-    return rso * sun
 
 
 class StationIndex:

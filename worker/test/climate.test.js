@@ -159,7 +159,7 @@ test("buildRecent lays this year on the calendar and stops where data stops", ()
   const part = {};
   for (const [k, v] of Object.entries(daily)) part[k] = v.slice(start, n);
   part.temperature_2m_max = part.temperature_2m_max.concat([null]); // a trailing empty day is ignored
-  const r = buildRecent(part, 47.5, 50);
+  const r = buildRecent(part);
   assert.equal(r.through, "2024-03-31");
   assert.equal(r.days.score.length, 89 + 1);
   assert.equal(r.precip[3], null, "no April yet");
@@ -169,9 +169,9 @@ test("buildRecent lays this year on the calendar and stops where data stops", ()
 });
 
 test("uvEstimate is high on clear summer days and low in winter and under clouds", () => {
-  assert.ok(uvEstimate(180, 30, 0, 30) > 9, "clear summer noon in the South");
-  assert.ok(uvEstimate(350, 47.6, 0, 5) < 2, "Seattle in December");
-  assert.ok(uvEstimate(180, 40, 0, 8) < uvEstimate(180, 40, 0, 28), "clouds cut UV");
+  assert.ok(uvEstimate(180, 30, 0, 0) > 9, "clear summer noon in the South");
+  assert.ok(uvEstimate(350, 47.6, 0, 80) < 2, "Seattle in December");
+  assert.ok(uvEstimate(180, 40, 0, 100) < uvEstimate(180, 40, 0, 20), "clouds cut UV");
   assert.equal(uvEstimate(180, 40, 0, null), null);
 });
 

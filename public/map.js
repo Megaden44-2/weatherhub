@@ -24,7 +24,7 @@ const VIEWS = {
   pr: [[-67.3, 17.9], [-65.2, 18.55]],
 };
 // Bump when the files in /data/map/ change, so browsers don't keep the old ones for hours.
-const DATA_V = 6;
+const DATA_V = 7;
 const PIN_MAX_KM = 60; // farther than this from any zip (open sea, wilderness): no zip page to offer
 
 let units = localStorage.getItem("units") === "metric" ? "metric" : "us";

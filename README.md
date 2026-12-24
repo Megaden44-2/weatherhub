@@ -18,8 +18,8 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
      normals (5 km grid; Alaska, Hawaii and Puerto Rico use the lapse rate), dew point shifted
      2 °C per km of height, wind adjusted from each airport to where the zip's people
      live (NOAA's HRRR model, `scripts/build-wind-local.py`; lower 48) and x0.86 (the level the site showed with ERA5), rain from the nearest
-     station that reports it, and cloud cover from ERA5 (NSF NCAR's copy on AWS), since airport
-     ceilometers only see clouds below 12,000 ft.
+     station that reports it, and daytime cloud cover and UV from satellites (NSRDB,
+     `scripts/build-sun.py`), since airport ceilometers only see clouds below 12,000 ft.
   3. Scales the daily rain and snow, month by month, so each month's average matches NOAA's
      1991-2020 gauge-based normals for the zip (`public/data/precip/`, see below), and raises the
      wet-day cutoff per month until wet days are as common as 1 mm days at nearby gauges. Snow is
@@ -29,7 +29,7 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   5. Stores each zip's result in the optional `CLIMATE` KV namespace, and caches each zip's answer
      at Cloudflare's edge for 30 days.
   6. Also counts actual days in each score band (great and poor days a year), totals snowfall, and
-     estimates the daily peak UV index from sun angle and cloud cover (the history has no UV).
+     takes the daily peak UV index as the clear-sky peak (`clearSkyUv`) times the share the satellites saw get through the clouds.
      Daily peak wind gusts (the fastest 5-second wind, GHCN-Daily WSF5) come from the nearest of
      ~945 airports that record them, within 150 km (`public/data/noaa/gust/`, built by
      `scripts/build-gust.py`): the typical peak, its usual range (10th to 90th percentile of the
@@ -59,7 +59,7 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   the frosted cards, then the motion.
 - `GET /api/now?zip=98101` (Live view) and `GET /api/today?zip=98101` (Today card): the National
   Weather Service's forecast grid and the nearest station's latest report (`worker/nws.js`), with UV
-  estimated from sun angle and cloud cover. The grid cell and station per zip are kept in KV for 30 days.
+  estimated from the sun's height, ozone, elevation and cloud cover. The grid cell and station per zip are kept in KV for 30 days.
 - "Right now" starts from the nearest airport's report and is fitted to the zip (`worker/spots.js`): temperature, dew
   point and wind move by what NOAA's 2.5 km map of current conditions (RTMA) says differs between the airport and the
   zip, less so with distance. The map's values at every zip and airport are in `live-spots.bin`, made with the live
@@ -116,11 +116,14 @@ rebuild `YEAR_PERCENTILES` (`scripts/zip-scores.mjs`, then `scripts/year-percent
 
 - Weather history: NOAA's [Integrated Surface Database](https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database)
   (hourly airport records, 2016-2025) and [nClimGrid](https://www.ncei.noaa.gov/products/land-based-station/nclimgrid-monthly)
-  monthly temperatures, both public domain. Cloud cover: ERA5 from NSF NCAR's copy on AWS
-  (`s3://nsf-ncar-era5`), under the Copernicus licence, which allows commercial use with the credit
+  monthly temperatures, both public domain. Clouds and UV: the
+  [National Solar Radiation Database](https://nsrdb.nrel.gov/) (`s3://nrel-pds-nsrdb`, CC BY 3.0 US: commercial use allowed
+  with credit), GOES satellites every 30 minutes on a 4 km grid. Zips north of 60°N keep ERA5 cloud from NSF NCAR's copy
+  on AWS (`s3://nsf-ncar-era5`), under the Copernicus licence, which allows commercial use with the credit
   "Contains modified Copernicus Climate Change Service information". Zip elevations: Terrarium tiles
   on AWS (`s3://elevation-tiles-prod`). Rebuild with `npm run noaa -- stations DIR`, `clouds DIR` and
-  `data DIR` (about 90 minutes, ~6 GB of downloads; see the top of `scripts/build-noaa.py`). About 20
+  `data DIR` (about 90 minutes, ~6 GB of downloads; see the top of `scripts/build-noaa.py`), then
+  `scripts/build-sun.py` (about 1.1 TB read from AWS, an hour; `scripts/check-sun.py` compares it with measured sky cover and UV). About 20
   zips (Guam, American Samoa) have no station or cloud data and say so.
 - Forecasts and live weather: the [National Weather Service API](https://www.weather.gov/documentation/services-web-api)
   and NOAA's [Aviation Weather Center](https://aviationweather.gov/data/api/) METAR reports; this year
