@@ -3,7 +3,7 @@
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
 import "./shell.js?v=7"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { band, canScore, climateUrl, forecastInputs, niceScore, yearPercentile } from "./score.js?v=8";
+import { band, canScore, climateUrl, forecastInputs, niceScore, yearPercentile } from "./score.js?v=9";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
 import { loadSaved, setupPlaces } from "./map-places.js?v=10";

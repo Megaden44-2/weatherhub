@@ -25,7 +25,7 @@
 <link rel="expect" href="#siteHeader" blocking="render">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="styles.css?v=37">
 </head>
 <body class="sky-on sky-calm">
 <div class="sky" aria-hidden="true"><canvas id="sky"></canvas></div>
@@ -273,12 +273,13 @@
         </section>
         <div class="ad-slot span4" hidden><span class="ad-label">Advertisement</span></div>
       </div>
+      <div id="yearSources"></div>
     </div>
 
   </main>
 
   <footer class="foot">
-    <p>Weather from NOAA and the <a href="https://www.weather.gov/">National Weather Service</a>, cloud cover from ERA5 (Copernicus), air quality from EPA.</p>
+    <p class="foot-credit">Weather from NOAA and the <a href="https://www.weather.gov/">National Weather Service</a>, cloud cover from ERA5 (Copernicus), air quality from EPA.</p>
     <p><a href="/weather">Best time to visit: city guides</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
     <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
@@ -305,7 +306,7 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=43"></script>
+<script type="module" src="app.js?v=44"></script>
 <script src="theme.js?v=6" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>

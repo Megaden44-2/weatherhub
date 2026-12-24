@@ -1,10 +1,11 @@
 import "./shell.js?v=7";
 import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=3"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { band, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=8";
+import { band, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=9";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive, weather } from "./live.js?v=9";
-import { renderLiveCompare } from "./live-compare.js?v=6";
+import { renderLive, weather } from "./live.js?v=10";
+import { yearSourcesHtml } from "./sources.js?v=1";
+import { renderLiveCompare } from "./live-compare.js?v=7";
 import { describe, plainSky, Sky, skyColors } from "./sky.js?v=4";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
@@ -368,6 +369,7 @@ function render() {
   renderCounts();
   renderSnowUv();
   renderAirPollen();
+  $("yearSources").innerHTML = yearSourcesHtml(c, { us: units === "us", esc });
   renderMinis(days, months, best);
 
   // Daily highs and lows: the normal range, with this year's highs and lows laid over it
@@ -1271,6 +1273,7 @@ function renderLiveView() {
     fmt, days, dayIndexOf, esc, band, cToF, kmhToMph, tempColor, aqiInfo, dewFeel, windFeel, cloudFeel, uvFeel,
     uvBands: UV_BANDS, aqiBands: AQI_BANDS, bandColors: BAND_COLORS,
     scoreRange: climate.scoreRange, city: climate.place.city || `zip ${climate.zip}`, national,
+    us: units === "us", sources: climate.sources,
   });
 }
 

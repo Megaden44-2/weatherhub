@@ -14,7 +14,7 @@ export const SCORE_VERSION = 3; // 3: the universal score, averaged over real da
 
 // Where the pages get a zip's typical year. Browsers keep the answer for 30 days, so the address names the
 // score, data and extras versions (a test checks they match the Worker's) and changes when any of them does.
-export const CLIMATE_VERSION = "3.5.3";
+export const CLIMATE_VERSION = "3.5.3.1";
 export const climateUrl = (zip) => `/api/climate?zip=${encodeURIComponent(zip)}&v=${CLIMATE_VERSION}`;
 
 // Marks a saved place's stored numbers as current; any other mark gets them fetched again. Bump it with

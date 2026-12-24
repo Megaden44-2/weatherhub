@@ -35,7 +35,7 @@ export const INFO_PAGES = {
     body: `
 <section class="hero">
   <h1>About the data</h1>
-  <p class="intro">Where each number on a zip code's page comes from, and how the nice weather score is put together.</p>
+  <p class="intro">Where each number on a zip code's page comes from, and how the nice weather score is put together. To see the stations behind one place, with their distance, height and corrections, open "Where these numbers come from" at the bottom of its page.</p>
 </section>
 <section class="card prose">
   <h2 class="label">Temperature, humidity and wind</h2>
