@@ -7,7 +7,9 @@
 
 import { aqiAtPoints } from "./airnow.js";
 import { todayScores } from "./national.js";
+import { distanceKm } from "./air.js";
 import { METAR_API, metarNow } from "./nws.js";
+import { fitToZip, loadSpots } from "./spots.js";
 
 export const LIVE_MAP_CITIES = 150;
 const KV_KEY = "live-map:v3";
@@ -31,10 +33,12 @@ async function cityPoints(env) {
 }
 
 // One METAR report -> the map's fields (metric), or null if it has no temperature. The same
-// reading as a zip's live view (worker/nws.js metarNow), rounded the same way.
-export function fromMetar(m, p, now = Date.now()) {
-  const w = metarNow(m, { lat: p.lat, lon: p.lon, elevation: p.elevation || 0, now });
-  if (!w) return null;
+// reading as a zip's live view (worker/nws.js metarNow), fitted to the city's zip and rounded the same way.
+export function fromMetar(m, p, now = Date.now(), spots = null) {
+  const report = metarNow(m, { lat: p.lat, lon: p.lon, elevation: p.elevation || 0, now });
+  if (!report) return null;
+  const km = typeof m.lat === "number" ? distanceKm(p.lat, p.lon, m.lat, m.lon) : null;
+  const w = fitToZip(report, spots, { zip: p.zip, station: m.icaoId, km, at: report.time, now });
   const r = (v) => (v == null ? null : Math.round(v * 10) / 10);
   return { temp: r(w.temp), feels: r(w.feels), dew: r(w.dew), wind: r(w.wind), cloud: w.cloud, precip: r(w.precip), code: w.code, isDay: w.isDay, uv: w.uv, at: w.time };
 }
@@ -52,10 +56,11 @@ export async function refreshLiveMap(env, prev = null) {
   const points = await cityPoints(env);
   const airDue = !prev?.airTime || Date.now() - Date.parse(prev.airTime) >= AIR_EVERY_MS;
   const ids = [...new Set(points.flatMap((p) => p.icao))];
-  let [wx, air, scores] = await Promise.all([
+  let [wx, air, scores, spots] = await Promise.all([
     fetch(`${METAR_API}?format=json&ids=${ids.join(",")}`, { headers: HEADERS }).catch(() => null),
     airDue ? aqiAtPoints(points, env) : null,
     todayScores(env).catch((err) => (console.error("live map scores", err), new Map())),
+    loadSpots().catch(() => null),
   ]);
   if (!wx?.ok) {
     console.error("metar", wx?.status);
@@ -77,7 +82,7 @@ export async function refreshLiveMap(env, prev = null) {
     airStatus: air ? "AirNow" : airDue ? airError : prev?.airStatus ?? null, // why there's no AQI, if none
     points: points.map(({ icao, elevation, ...p }, i) => {
       let w = null;
-      for (const id of icao) if (!w) w = fromMetar(reports.get(id), { ...p, elevation });
+      for (const id of icao) if (!w) w = fromMetar(reports.get(id), { ...p, elevation }, Date.now(), spots);
       return {
         ...p,
         ...(w || lastConditions(before.get(p.zip), Date.now()) || NOTHING),

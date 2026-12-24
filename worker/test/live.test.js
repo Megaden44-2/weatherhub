@@ -61,7 +61,7 @@ test("/api/now answers live weather from the National Weather Service, and cache
   assert.match(body.days.sunrise[1], /T0[78]:\d\d$/, "Seattle sunrise is around 7 to 8 AM");
   assert.equal(body.aqi, null, "no AirNow key, no live AQI");
   assert.equal(body.aqiSource, "no key");
-  assert.ok(calls.every((u) => ["api.weather.gov", "aviationweather.gov"].includes(new URL(u).hostname)));
+  assert.ok(calls.every((u) => ["api.weather.gov", "aviationweather.gov"].includes(new URL(u).hostname) || u.endsWith("/live-data/live-spots.bin")));
   assert.ok(calls.some((u) => u.includes("/points/")));
   assert.ok(calls.some((u) => u.includes("bbox=")), "current conditions from the nearest airport's report");
   assert.ok(!calls.some((u) => u.includes("/observations/latest")), "the NWS station only when no airport reports");
@@ -71,10 +71,10 @@ test("/api/now answers live weather from the National Weather Service, and cache
   const before = calls.length;
   await get("/api/now?zip=98121");
   assert.equal(calls.length, before, "second request comes from the cache");
-  // A new 10-minute slot: the grid point comes from KV, so only grid + airport reports are fetched.
+  // A new 10-minute slot: the grid point comes from KV, so only the grid, airport reports and NOAA's map values are fetched.
   cached = new Map();
   await get("/api/now?zip=98121");
-  assert.equal(calls.length - before, 2);
+  assert.equal(calls.length - before, 3);
 });
 
 test("/api/now adds AirNow's current AQI when a key is set, and says when NWS is down", async () => {
