@@ -186,7 +186,7 @@ export async function comparePage(url, env, keyA, keyB) {
       <span class="hero-label">Nicer than ${yearPercentile(p.avg)}% of US zip codes${p.great != null ? ` · ${p.great} great days` : ""}</span>
     </a>`).join(`<span class="vs-mid">vs</span>`)}
   </div>
-  <a class="cta" href="/?zip=${a.zip}&amp;vs=${b.zip}">Compare them in the app →</a>
+  <a class="cta" href="/?zip=${a.zip}&amp;vs=${b.zip}&amp;view=year">Compare them in the app →</a>
 </section>
 
 <div class="vs-grid">

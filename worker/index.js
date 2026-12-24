@@ -88,7 +88,7 @@ async function handle(request, env, ctx) {
   // An address with nothing behind it: a real page for people, the bare 404 for missing files and API calls.
   if (file.status === 404 && ["GET", "HEAD"].includes(request.method) && !url.pathname.startsWith("/api/") && !/\.\w+$/.test(url.pathname.replace(/\.html?$/i, ""))) return notFound(url);
   const page = withAdsMeta(file, env);
-  // Shared place links (/?zip=80202, with &view=live or &view=forecast) name the place in their preview.
+  // Shared place links (/?zip=80202, with &view=live, forecast or year) name the place in their preview.
   const zip = url.searchParams.get("zip") || "";
   if (url.pathname !== "/" || !/^\d{5}$/.test(zip)) return page;
   const place = await lookupZip(zip, url, env).catch(() => null);

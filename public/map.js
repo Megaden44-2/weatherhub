@@ -152,9 +152,9 @@ const LAYERS = [
 const params = new URLSearchParams(location.search);
 let layer = LAYERS.find((l) => l.id === params.get("layer")) || LAYERS[0];
 let month = params.has("month") ? Math.max(0, Math.min(12, Number(params.get("month")) || 0)) : 0; // 0 = whole year, 1-12
-// The live view: current conditions instead of the typical year. In addresses it's view=live, as on the place page;
-// older links say live=1.
-let live = params.get("view") === "live" || params.get("live") === "1";
+// The live view, which the map opens on: current conditions instead of the typical year (view=year, or an address
+// that names a month or a layer only the typical year has). Older links say live=1. The place page's forecast opens on live.
+let live = params.has("view") ? params.get("view") !== "year" : params.get("live") === "1" || !params.has("month");
 const openZip = /^\d{5}$/.test(params.get("zip") || "") ? params.get("zip") : null; // the pin to open with (setUrl keeps it)
 let meta = null;
 const grids = {}; // "region/grid" -> Promise<Float32Array[12]> (NaN = no data)
@@ -189,6 +189,7 @@ const layerFor = (l) => {
 // Live layers beyond temperature and the score take Plus once it can be bought (public/plus.js).
 const layerLocked = (l) => live && limited() && !FREE_LIVE_LAYERS.has(l.id);
 const liveOk = (l) => LIVE_LAYERS[l.id] && !layerLocked(l);
+if (!params.has("view") && !params.has("live") && !LIVE_LAYERS[layer.id]) live = false;
 layer = layerFor(layer);
 if (live && !liveOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
 const labelOf = (l) => (live ? LIVE_LAYERS[l.id]?.label || l.label : l.label);
@@ -1029,7 +1030,7 @@ function popupHtml(main = null) {
   const go = live ? "See live weather" : "See the whole year";
   return (
     `<div class="pop-head">${head}</div><div class="pop-main"${main ? "" : ' aria-busy="true"'}>${body}</div>` +
-    (p ? `<a class="pop-go" href="/?zip=${p.zip}${live ? "&view=live" : ""}">${go}${ARROW}</a>` : p === undefined ? `<span class="pop-go" aria-hidden="true">${go}${ARROW}</span>` : "")
+    (p ? `<a class="pop-go" href="/?zip=${p.zip}&view=${live ? "live" : "year"}">${go}${ARROW}</a>` : p === undefined ? `<span class="pop-go" aria-hidden="true">${go}${ARROW}</span>` : "")
   );
 }
 
@@ -1291,7 +1292,7 @@ function setUrl() {
   const q = new URLSearchParams();
   if (layer !== LAYERS[0]) q.set("layer", layer.id);
   if (month && !live) q.set("month", month);
-  if (live) q.set("view", "live");
+  q.set("view", live ? "live" : "year");
   if (pin?.place) q.set("zip", pin.place.zip);
   linkDetails();
   history.replaceState(null, "", `${location.pathname}${q.toString() ? `?${q}` : ""}${location.hash}`);
@@ -1301,7 +1302,7 @@ function setUrl() {
 const lastPlace = new URL($("detailBtn").href).searchParams.get("zip"); // from shell.js
 function linkDetails() {
   const zip = pin?.place?.zip || lastPlace;
-  const q = new URLSearchParams({ ...(zip && { zip }), ...(live && { view: "live" }) });
+  const q = new URLSearchParams({ ...(zip && { zip }), view: live ? "live" : "year" });
   $("detailBtn").href = `/${q.size ? `?${q}` : ""}`;
 }
 
@@ -1586,7 +1587,7 @@ document.querySelectorAll(".units button").forEach((b) => b.addEventListener("cl
 // A search opens that place's pin, as tapping it on the map does.
 attachSearch($("search"), $("zip"), {
   onPick: async ({ zip }) => {
-    if (!map) return void (location.href = `/?zip=${zip}`); // the map couldn't load
+    if (!map) return void (location.href = `/?zip=${zip}&view=${live ? "live" : "year"}`); // the map couldn't load
     $("zip").blur(); // puts a phone's keyboard away
     pickLayers(false);
     const found = await showZip(zip).catch(() => null);

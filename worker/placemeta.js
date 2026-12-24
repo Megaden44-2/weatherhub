@@ -10,6 +10,13 @@ export function placeMeta(origin, { zip, city, state }, view) {
       description: `The week ahead in ${name}: the best day to be outside, a nice weather score for every day, and each day hour by hour.`,
     };
   }
+  if (view !== "live" && view !== "year") {
+    return {
+      url: `${origin}/?zip=${zip}`,
+      title: `${name} weather`,
+      description: `Weather right now, the week ahead and a typical year in ${name}, with a nice weather score for every day.`,
+    };
+  }
   return view === "live"
     ? {
       url: `${origin}/?zip=${zip}&view=live`,
@@ -17,7 +24,7 @@ export function placeMeta(origin, { zip, city, state }, view) {
       description: `Current conditions and the next 24 hours in ${name}, next to what's normal for the date.`,
     }
     : {
-      url: `${origin}/?zip=${zip}`,
+      url: `${origin}/?zip=${zip}&view=year`,
       title: `${name} weather all year`,
       description: `When the weather is nicest in ${name}: temperature, rain, humidity, wind and clouds through a typical year.`,
     };

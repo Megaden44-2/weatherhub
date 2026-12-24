@@ -189,6 +189,7 @@ a:hover { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .skeleton .card::after, .sk-bar::after { animation: none; } }
 /* The place page's loading skeleton (index.html #skeleton): the hero, then cards the size of the real ones,
    so nothing jumps when the place arrives. Fades in after a moment, so a fast load never blinks it. */
+#skeleton.year .sk-live, #skeleton:not(.year) .grid { display: none; }
 #skeleton { animation: sk-in 0.25s 0.12s both; }
 @keyframes sk-in { from { opacity: 0; } }
 .sk-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 4px 0 20px; min-height: 136px; box-sizing: border-box; }
@@ -828,7 +829,7 @@ a.pill { text-decoration: none; }
 .h-plot i { position: absolute; left: 50%; width: 13px; height: 13px; border-radius: 50%; background: var(--text); border: 3px solid var(--dot, var(--card)); transform: translate(-50%, -50%); }
 .h-bar { display: flex; align-items: flex-end; width: 100%; height: 34px; padding: 0 5px; border-bottom: 1px solid rgb(var(--fg) / calc(0.2 * var(--tint))); }
 .h-bar i { flex: 1; background: var(--rain-bar); border-radius: 4px 4px 0 0; opacity: 0.85; }
-.hours2 .h-pop { min-height: 18px; line-height: 20px; }
+.hours2 .h-pop { height: 20px; line-height: 20px; }
 .r-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--rain-bar); margin-right: 4px; }
 
 .hours-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

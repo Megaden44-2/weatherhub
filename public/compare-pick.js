@@ -15,7 +15,7 @@ function open(a, b) {
   const keys = [keyOf(a), keyOf(b)];
   location.href = keys.every((k) => cities.has(k)) && keys[0] !== keys[1]
     ? `/compare/${keys.sort().join("-vs-")}`
-    : `/?zip=${a.zip}&vs=${b.zip}`;
+    : `/?zip=${a.zip}&vs=${b.zip}&view=year`;
 }
 
 inputs.forEach((input, i) => {

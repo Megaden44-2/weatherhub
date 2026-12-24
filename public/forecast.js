@@ -14,7 +14,7 @@ export function hoursOn(week, date) {
   return Object.fromEntries(HOURLY.map((k) => [k, at.map((i) => week?.[k]?.[i] ?? null)]));
 }
 
-// Rain (mm) or snow (cm) worth naming for day i, or null: past about 3 days the forecast gives a chance but no amount.
+// Rain (mm) or snow (cm) worth naming for day i, or null: the later days often have a chance but no amount yet.
 export function amountOn(D, i) {
   if (D.snow[i] >= 0.5) return { snow: D.snow[i] };
   return D.precip[i] >= 0.3 ? { rain: D.precip[i] } : null;
@@ -23,6 +23,13 @@ export function amountOn(D, i) {
 // The day to be outside: the best score, the sooner of two equals. -1 when no day can be scored.
 export function bestDay(scores) {
   return scores.reduce((best, s, i) => (s != null && (best < 0 || s > scores[best]) ? i : best), -1);
+}
+
+// "9h 8m" between two local times. Alaska's June sunsets come after midnight.
+function daylight(rise, set) {
+  const min = (iso) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
+  const n = (min(set) - min(rise) + 1440) % 1440;
+  return `${Math.floor(n / 60)}h ${n % 60}m`;
 }
 
 let open = { zip: null, date: null }; // the opened day, kept while the page redraws
@@ -83,14 +90,14 @@ export function renderForecast(el, live, ctx) {
     const gusts = H.gust.filter((v) => v != null);
     const amount = amountOn(D, i);
     const facts = [
-      ["Feels like, at its warmest", deg(D.feels[i])],
+      ["Feels like, at most", deg(D.feels[i])],
       ["Normal for the date", `${deg(days.hi[k])} / ${deg(days.lo[k])}`],
       amount && [amount.snow ? "Snow" : "Rain", amount.snow ? fmt.snow(amount.snow) : fmt.precip(amount.rain, 2)],
       ["Humidity", `Dew point ${deg(D.dew[i])}`],
       ["Clouds", `${D.cloud[i]}%`],
       gusts.length && ["Gusts up to", wind(Math.max(...gusts, D.wind[i]))],
       ["Peak UV", Math.round(D.uv[i])],
-      !D.sunrise[i].endsWith("T00:00") && ["Sunrise and sunset", `${timeText(D.sunrise[i])}, ${timeText(D.sunset[i])}`],
+      !D.sunrise[i].endsWith("T00:00") && ["Daylight", daylight(D.sunrise[i], D.sunset[i])],
     ].filter(Boolean);
     const words = [`${esc(weather(D.code[i]).label)}.`, s == null ? "" : `Nice weather score ${s} (${band(s)}), ${against(i)}${nat?.length >= 40 ? ` and nicer than ${Math.max(1, Math.min(99, percentBelow(nat, s)))}% of big US cities that day` : ""}.`];
     return `<p>${words.join(" ")}</p>${hourStrip(H, { ...ctx, labelledBy: `fcDay${i}` })}

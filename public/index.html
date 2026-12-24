@@ -87,6 +87,7 @@
         </div>
         <span class="sk-bar sk-pills"></span>
       </div>
+      <div class="sk-live live-grid skeleton"><div class="card live-now"></div><div class="card live-hours"></div></div>
       <div class="grid">
         <div class="card span4 sk-score"></div>
         <div class="card span2 sk-side"></div>
@@ -96,6 +97,7 @@
         <div class="card span2 sk-tile"></div>
       </div>
     </div>
+    <script>if (/[?&]view=year/.test(location.search)) document.getElementById("skeleton").className += " year";</script>
     <noscript><style>#welcome { display: block !important; } #skeleton { display: none !important; }</style></noscript>
 
     <div id="results" hidden>
@@ -110,8 +112,8 @@
         </div>
         <div class="hero-actions">
           <div class="view-toggle" role="group" aria-label="View">
-            <button type="button" data-view="year" aria-pressed="true">Historical</button>
-            <button type="button" data-view="live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span>Live</button>
+            <button type="button" data-view="year" aria-pressed="false">Historical</button>
+            <button type="button" data-view="live" aria-pressed="true"><span class="live-dot" aria-hidden="true"></span>Live</button>
             <button type="button" data-view="forecast" aria-pressed="false">Forecast</button>
           </div>
           <div class="hero-btns">

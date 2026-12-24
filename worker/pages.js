@@ -21,7 +21,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 36;
+const TEMPLATE_VERSION = 37;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -202,7 +202,7 @@ async function embed(request, url, env, ctx) {
       guide = cityPath(entry[1], entry[2]);
     } else {
       name = place[2] ? `${place[2]}, ${place[3]} ${zip}` : `Zip ${zip}`;
-      guide = `/?zip=${zip}`;
+      guide = `/?zip=${zip}&view=year`;
     }
     const cell = await storedCell(env, zip, place[0], place[1]);
     if (!cell) return embedResponse(embedMissing(url.origin, { name, zip, guide }, opts), 404);
@@ -349,7 +349,7 @@ async function cityPage(url, env, state, citySlug) {
   <div class="hero-score">${avg}</div>
   <div class="hero-label">Year-round nice weather score · nicer than ${yearPercentile(avg)}% of US zip codes</div>
   <div class="hero-best">Nicest ${esc(stretchText(cell.best))}</div>
-  <a class="cta" href="/?zip=${zip}">Open the interactive year for ${esc(city)} →</a>
+  <a class="cta" href="/?zip=${zip}&amp;view=year">Open the interactive year for ${esc(city)} →</a>
   <button type="button" class="pill embed-btn" data-embed data-city="${esc(city)}" data-state="${state}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span>Embed on your site</span></button>
 </section>
 
@@ -527,7 +527,7 @@ function infoPage(url, env, path) {
 export function notFound(url, city = null) {
   const body = city
     ? `<section class="hero"><h1>${esc(city.city)}, ${esc(city.state)} is on its way</h1>
-<p class="intro">We're still loading this city's 10-year weather history. Its guide will be ready within a day or two. Meanwhile, <a href="/?zip=${city.zip}">see ${esc(city.city)}'s year in the app</a>, or <a href="/weather">browse the cities that are ready</a>.</p></section>`
+<p class="intro">We're still loading this city's 10-year weather history. Its guide will be ready within a day or two. Meanwhile, <a href="/?zip=${city.zip}&amp;view=year">see ${esc(city.city)}'s year in the app</a>, or <a href="/weather">browse the cities that are ready</a>.</p></section>`
     : `<section class="hero lost">
   <div class="lost-badge" aria-hidden="true"><b>404</b><span>Poor</span></div>
   <h1>We can't find that page</h1>

@@ -1133,7 +1133,7 @@ function toast(text, ms = 2600) {
 $("shareBtn").addEventListener("click", async () => {
   if (!climate) return;
   const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : `Zip ${climate.zip}`;
-  const url = `${location.origin}/${urlFor(climate.zip)}`;
+  const url = `${location.origin}/?zip=${climate.zip}${vsZip ? `&vs=${vsZip}` : ""}&view=${view}`;
   const other = vsZip && vsClimate?.zip === vsZip && !vsClimate.error ? vsClimate.place : null;
   const title = other?.city ? `${name} vs ${other.city}, ${other.state}: ${{ year: "weather all year", live: "weather right now", forecast: "7-day forecast" }[view]}`
     : view === "live" ? `${name} weather right now` : view === "forecast" ? `${name} 7-day forecast` : `${name} weather all year: ${bestText(climate.best).replace("Best", "best")}`;
@@ -1153,16 +1153,24 @@ $("shareBtn").addEventListener("click", async () => {
 });
 
 // ---------- Live and Forecast views ----------
-// The page's modes: "year" (Historical), "live" and "forecast". Live and Forecast share /api/now's answer.
-const viewFrom = (params) => (["live", "forecast"].includes(params.get("view")) ? params.get("view") : "year");
-let view = viewFrom(new URLSearchParams(location.search));
+// The page's modes: "live", "forecast" and "year" (Historical). Live and Forecast share /api/now's answer. An address
+// without one opens on Live, or on Historical where Live would only show the Plus lock or can't load.
+const defaultView = (zip) => ((zip && !liveFree(zip)) || navigator.onLine === false ? "year" : "live");
+let view = "live";
+let byDefault = true; // nobody has picked a view yet
+function readView(params, zip) {
+  const asked = params.get("view");
+  byDefault = !["live", "forecast", "year"].includes(asked);
+  view = byDefault ? defaultView(zip) : asked;
+}
+readView(new URLSearchParams(location.search), new URLSearchParams(location.search).get("zip"));
 let live = null; // { zip, at, data } once loaded, { zip, loading: true }, or { zip, error }
 const LIVE_MS = 10 * 60 * 1000;
-const urlFor = (zip) => `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}${view === "year" ? "" : `&view=${view}`}`;
+const urlFor = (zip) => `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}${byDefault ? "" : `&view=${view}`}`;
 
 // The header's Map button opens the map in the same view (map.js reads the same view=), with this place's pin open.
 function linkMap(zip) {
-  document.querySelector('.site-nav a[href^="/map"]').href = zip ? `/map?zip=${zip}${view === "year" ? "" : `&view=${view}`}` : "/map";
+  document.querySelector('.site-nav a[href^="/map"]').href = zip ? `/map?zip=${zip}${byDefault ? "" : `&view=${view}`}` : "/map";
 }
 
 // The two views blend into each other where the browser can (styles.css: html.switching).
@@ -1170,6 +1178,7 @@ let blend = null;
 function setView(next) {
   if (next === view) return;
   view = next;
+  byDefault = false;
   if (climate) {
     history.replaceState(null, "", urlFor(climate.zip));
     linkMap(climate.zip);
@@ -1320,6 +1329,10 @@ document.addEventListener("click", (e) => {
 // Plus status arrived or changed (signed in, subscribed, the owner's preview): redraw what it limits.
 addEventListener("pluschange", () => {
   renderSaved();
+  if (byDefault && climate && view !== defaultView(climate.zip)) {
+    view = defaultView(climate.zip);
+    return render();
+  }
   if (view === "year") return;
   renderVersus();
   renderView();
@@ -1343,6 +1356,7 @@ function showStatus(text, canRetry) {
 let slowTimer;
 async function load(zip) {
   lastZip = zip;
+  if (byDefault) view = defaultView(zip);
   linkMap(zip);
   localStorage.setItem("lastZip", zip); // the map's "Detailed view" button comes back here
   // Where the bare home page opens next time. A guess from the internet connection doesn't count until
@@ -1351,6 +1365,8 @@ async function load(zip) {
   $("welcome").hidden = true;
   $("results").hidden = true;
   $("skeleton").hidden = false;
+  $("skeleton").classList.toggle("year", view === "year");
+  if (view !== "year" && liveFree(zip)) loadLive(zip); // alongside the year, which it's shown against
   // The skeleton says it's loading; the words only come up when it's slow (an area's first lookup), so a
   // quick load doesn't flash a line of text that pushes the skeleton down and back up.
   $("status").hidden = true;
@@ -1713,7 +1729,7 @@ function fromUrl() {
   if (!zip && !askedWhere) return openOnLocalZip();
   const vs = params.get("vs");
   vsZip = vs && /^\d{5}$/.test(vs) && vs !== zip ? vs : null;
-  view = viewFrom(params);
+  readView(params, zip);
   if (zip && /^\d{5}$/.test(zip)) {
     $("zip").value = zip;
     linkMap(zip);

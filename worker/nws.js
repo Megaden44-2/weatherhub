@@ -290,8 +290,8 @@ export function buildLive(grid, obs, { zip = null, tz, lat, lon, elevation, now 
     hours.isDay.push(isDay[h]);
   }
 
-  // Every hour from now through the last day below, for the Forecast view. Amounts and gusts are null past
-  // where the forecasters stop issuing them (about 3 days out).
+  // Every hour from now through the last day below, for the Forecast view. Rain amounts are null past
+  // where the local office stops issuing them (3 to 7 days out).
   const week = { time: [], temp: [], feels: [], dew: [], pop: [], wind: [], gust: [], cloud: [], precip: [], code: [], isDay: [] };
 
   // Next 7 local days, today first (late at night, tomorrow first). Each hour belongs to its local date.
