@@ -18,7 +18,7 @@ before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "weatherhub-"));
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   proc = spawn(path.join(root, "node_modules", ".bin", "wrangler"),
-    ["dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", dir, "--show-interactive-dev-session=false", "--var", "ADMIN_EMAIL:Boss@b.co"],
+    ["dev", "--port", String(PORT), "--ip", "127.0.0.1", "--host", "localhost", "--persist-to", dir, "--show-interactive-dev-session=false", "--var", "ADMIN_EMAIL:Boss@b.co"],
     { cwd: root, stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
   for (let i = 0; i < 300; i++) {
     try {

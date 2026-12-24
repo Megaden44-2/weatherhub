@@ -4,6 +4,7 @@
 import { band, canScore, forecastInputs, niceScore, scoreRing } from "./score.js?v=10";
 import { moonPath, moonPhase } from "./sky.js?v=4";
 import { liveSourcesHtml } from "./sources.js?v=4";
+import { tideCard } from "./tides.js?v=1";
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -277,7 +278,7 @@ export function renderLive(el, live, ctx) {
     ${aqi == null ? tile("Air quality", "", "—", "No reading here", "col") : tile("Air quality", dial(aqi, 250, ctx.aqiBands, Math.round(aqi)), "", ctx.aqiInfo(aqi).label, "col mid")}
   </section>`;
 
-  el.innerHTML = `<div class="live-grid">${nowCard}${hourCard}${sunCard}${windCard}${tiles}</div>
+  el.innerHTML = `<div class="live-grid">${nowCard}${hourCard}${tideCard(live.tides, { time: live.time, us: fmt.windUnit() === "mph", esc })}${sunCard}${windCard}${tiles}</div>
     <p class="live-foot">${live.time ? `Updated ${timeText(live.time)} local time` : ""}</p>
     ${liveSourcesHtml(live, { us: ctx.us, esc, clock: timeText, normals: ctx.sources })}`;
 }

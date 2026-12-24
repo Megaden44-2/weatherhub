@@ -62,7 +62,20 @@ export function fakeOutside(url) {
   }
   if (u.hostname === "www.ncei.noaa.gov") return json200(fakeGhcn(url));
   if (u.hostname === "aviationweather.gov") return json200(fakeMetars(url));
+  if (u.hostname === "api.tidesandcurrents.noaa.gov") return json200(fakeTides(u.searchParams));
   return new Response("unexpected " + url, { status: 500 });
+}
+
+// NOAA's predicted tides, high at midnight and noon and low at 6, for the days asked.
+function fakeTides(q) {
+  const day = (k) => Date.parse(q.get(k).replace(/(....)(..)(..)/, "$1-$2-$3"));
+  const hilo = q.get("interval") === "hilo", step = hilo ? 6 * 60 : Number(q.get("interval"));
+  const predictions = [];
+  for (let t = day("begin_date"); t < day("end_date") + 86400000; t += step * 60000) {
+    const angle = ((t / 3600000) % 12) / 12 * 2 * Math.PI;
+    predictions.push({ t: new Date(t).toISOString().slice(0, 16).replace("T", " "), v: (1 + Math.cos(angle)).toFixed(3), ...(hilo && { type: Math.cos(angle) > 0 ? "H" : "L" }) });
+  }
+  return { predictions };
 }
 
 // METAR reports for the ids asked (aviationweather.gov JSON). KJRB (New York's first station)
