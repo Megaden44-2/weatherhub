@@ -1,6 +1,6 @@
 // Fairweather Worker: serves the static site, plus GET /api/climate?zip=98101.
 // The climate for a zip code comes from 10 years (2016-2025) of free NOAA data: daily records from
-// the nearest airport stations, shifted to the zip's own temperature normals, with ERA5 cloud cover
+// the nearest airport stations, shifted to the zip's own temperature normals, with satellite cloud cover
 // (worker/noaa.js, files built by scripts/build-noaa.py). Rain and snow are then matched to NOAA's
 // gauge normals (public/data/precip/), averaged into one year and scored. The zip's averaged year
 // is kept in the optional CLIMATE KV namespace and in the edge cache. This year so far comes from
@@ -173,7 +173,7 @@ export async function getCell(env, ctx, { zip, lat, lon }, { withFactors = false
     precipFactors: factors,
     snowFactors: snow,
     wetMm,
-    ...buildClimate(withWetCutoffs(scaled, wetMm), snap(lat), built.elevation),
+    ...buildClimate(withWetCutoffs(scaled, wetMm)),
   };
   if (env.CLIMATE) await env.CLIMATE.put(kvKey, JSON.stringify(cell));
   return { cell, key, lastYear, fresh: !stored };
@@ -188,7 +188,7 @@ async function recent(request, url, env, ctx) {
   const zip = (url.searchParams.get("zip") || "").trim();
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
   const today = new Date().toISOString().slice(0, 10);
-  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa7`);
+  const cacheKey = new Request(`${url.origin}/api/recent?zip=${zip}&d=${today}&v=${SCORE_VERSION}.${DATA_VERSION}.noaa8`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
 
@@ -213,7 +213,7 @@ async function recent(request, url, env, ctx) {
     }
     if (!built) return json({ error: `There's no weather station near zip code ${zip} yet. Try a nearby zip.` }, 404);
     const daily = applyPrecipFactors(built.daily, cell.precipFactors, cell.snowFactors);
-    body = { year, ...buildRecent(withWetCutoffs(daily, cell.wetMm), snap(lat), cell.elevation) };
+    body = { year, ...buildRecent(withWetCutoffs(daily, cell.wetMm)) };
     // Typical values stand in where this year's hourly reports are missing; with too few real
     // ones the line would just trace the typical one, so leave it off.
     if (built.dewMeasured * 2 < built.measured) delete body.days.dew;

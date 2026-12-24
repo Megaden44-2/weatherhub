@@ -21,12 +21,12 @@ on grids of 1/8, 1/48 and 1/60 degree:
                                             temperature, so hills and valleys stay sharp
   wind     mean wind speed, km/h            hourly normals, blended between stations, scaled
                                             to ERA5's level (see WIND_SCALE)
-  cloud    mean cloud cover, %              hourly normals (clear / few / scattered / broken /
+  cloud    mean cloud cover, %              satellites, by scripts/build-sun.py map; until then hourly normals (clear / few / scattered / broken /
                                             overcast shares, as 0 / 19 / 44 / 75 / 100%)
   feels    feels-like daytime high, °C      the high, adjusted for humidity and wind with the
                                             apparent-temperature formula Open-Meteo uses
   uv       estimated peak UV index          the site's own estimate (worker/climate.js
-                                            uvEstimate), with sunshine estimated from cloud cover
+                                            clearSkyUv) and build-sun.py's cloud data
   aqi      typical air quality index         EPA stations in public/data/air.json, the 3 nearest
                                             within 250 km (as worker/air.js does for a zip)
   score    nice weather score, 0 to 100     public/score.js's formula on the month's averages
@@ -85,9 +85,8 @@ MONTH_START = np.cumsum([0] + MONTH_DAYS[:-1])
 KM_PER_DEG = 111.2
 # The zip pages use ERA5, and the map should agree with them. Checked at 8 cities (12/2026):
 # - airport anemometers read ~25% above ERA5's wind (the site keeps ERA5's), so station wind x 0.76
-# - ERA5's measured sunshine runs below the cloud-cover estimate, so sunshine x 0.81 (UV x ~0.85)
+# The cloud and UV layers are replaced by scripts/build-sun.py map, from the zip pages' satellite data.
 WIND_SCALE = 0.76
-SUN_SCALE = 0.81
 
 # How each layer is stored: [min, step, sqrt]. 254 steps from min.
 ENCODING = {
@@ -298,22 +297,30 @@ def apparent(t, dew, wind_kmh):
     return t + 0.33 * e - 0.70 * (wind_kmh / 3.6) - 4.0
 
 
-def uv_month(lat, elev, cloud):
-    """Average over each month of the site's daily UV estimate (worker/climate.js uvEstimate), with
-    sunshine (shortwave over clear-sky shortwave) estimated from cloud cover (Kasten & Czeplak)."""
-    out = np.zeros((12, *lat.shape), np.float32)
-    phi = np.radians(lat)
-    for m in range(12):
-        sun = np.clip(SUN_SCALE * (1 - 0.75 * (cloud[m] / 100) ** 3.4), 0.1, 1)
-        acc = np.zeros(lat.shape, np.float64)
-        for i in range(MONTH_START[m], MONTH_START[m] + MONTH_DAYS[m]):
-            doy = i + 1
-            decl = 23.44 * math.sin(2 * math.pi * (284 + doy) / 365)
-            cos_noon = np.cos(np.radians(lat - decl))
-            clear = 12.5 * np.clip(cos_noon, 0, None) ** 2.42 * (1 + 0.06 * np.maximum(0, elev) / 1000)
-            acc += clear * sun ** 0.75
-        out[m] = acc / MONTH_DAYS[m]
-    return out
+OZONE_40N = [332, 333, 346, 350, 336, 314, 304, 297, 285, 280, 282, 297]
+OZONE_PER_DEG = [4.5, 4.5, 4.6, 3.8, 2.2, 2.2, 2, 1.1, 0.4, 0.9, 2.7, 3.1]
+
+
+def clear_uv(i, lat, elev):
+    """Clear-sky peak UV index on day i (0-364), as worker/climate.js clearSkyUv."""
+    doy = i + 1
+    at = (doy / 30.42 + 11.5) % 12
+    k, part = int(at), at % 1
+    between = lambda xs: xs[k] * (1 - part) + xs[(k + 1) % 12] * part
+    ozone = between(OZONE_40N) + between(OZONE_PER_DEG) * (np.minimum(65, lat) - 40)
+    noon = np.clip(np.cos(np.radians(lat - 23.44 * math.sin(2 * math.pi * (284 + doy) / 365))), 0, None)
+    return (10.86 * (1 + 0.131 * np.maximum(0, elev) / 1000) * (300 / ozone) ** 1.23
+            * (1 + 0.033 * math.cos(2 * math.pi * doy / 365)) * noon ** 2.581)
+
+
+def clear_uv_month(lat, elev):
+    """Its average over each month."""
+    return np.stack([np.mean([clear_uv(i, lat, elev) for i in range(start, start + n)], axis=0) for start, n in zip(MONTH_START, MONTH_DAYS)])
+
+
+def uv_share(cloud):
+    """The share of it that gets through the clouds (worker/climate.js uvEstimate)."""
+    return 1 - 0.487 * (cloud / 100) ** 5.42
 
 
 # ---------- output ----------
@@ -473,7 +480,7 @@ def build_region(region, folder, coords, hourly, wet_st, snow_st, air_st):
                         np.array([s[4] for s in air_st], np.float64), cells, k=3, min_km=2, max_km=250)[0])
 
     feels = apparent(hi, dew, wind)
-    uv = uv_month(LAT, elev, cloud)
+    uv = clear_uv_month(LAT, elev) * uv_share(cloud)
     sc = score(hi, lo, dew, wet, precip, cloud, wind)
 
     layers = {"hi": hi, "lo": lo, "feels": feels, "dew": dew, "precip": precip, "snow": snow, "wet": wet,

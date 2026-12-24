@@ -3,12 +3,12 @@
 // from the forecast grid. Answers in the same shape the Live view and Today card already use
 // (metric: °C, km/h, mm, cm; times are local to the zip, like "2026-12-15T09:00").
 //
-// NWS has no UV forecast, so UV is estimated from sun angle and forecast cloud cover, like the
-// typical year. Weather icons are worked out from the grid's weather and sky cover and mapped to
+// NWS has no UV forecast, so UV is estimated from the sun's height, ozone, elevation and cloud cover
+// (clearSkyUv in worker/climate.js). Weather icons are worked out from the grid's weather and sky cover and mapped to
 // WMO codes, which is what the page draws.
 
 import { distanceKm } from "./air.js";
-import { dayIndex, uvEstimate } from "./climate.js";
+import { clearSkyUv, dayIndex, uvEstimate, UV_SUN } from "./climate.js";
 import { fitToZip, loadSpots } from "./spots.js";
 
 const API = "https://api.weather.gov";
@@ -230,33 +230,24 @@ export function feelsLike(t, dew, wind) {
 
 const rh = (t, dew) => (t == null || dew == null ? null : Math.min(100, 100 * Math.exp((17.625 * dew) / (243.04 + dew) - (17.625 * t) / (243.04 + t))));
 
-// Peak UV for a local date, from sun angle and the day's cloud cover (the typical year's estimate,
-// with shortwave from cloud cover as worker/noaa.js does it, but without its 0.81 scale).
+const solarDay = (date) => { const i = dayIndex(date); return i < 0 ? 58 : i; }; // Feb 29 as Feb 28
+
+// Peak UV for a local date, from the sun, height and the day's cloud cover (the typical year's estimate).
 function peakUv(date, lat, elevation, cloud) {
-  const i = dayIndex(date);
-  if (i < 0) return null;
-  const doy = i + 1;
-  const phi = lat * RAD;
-  const dr = 1 + 0.033 * Math.cos((2 * Math.PI * doy) / 365);
-  const d = 0.409 * Math.sin((2 * Math.PI * doy) / 365 - 1.39);
-  const ws = Math.acos(Math.max(-1, Math.min(1, -Math.tan(phi) * Math.tan(d))));
-  const ra = ((24 * 60) / Math.PI) * 0.082 * dr * (ws * Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.sin(ws));
-  const rso = (0.75 + 2e-5 * (elevation || 0)) * ra;
-  // Kasten & Czeplak. Unlike the typical year's (x0.81, scaled to match ERA5's average sunshine),
-  // a clear sky here gets the full clear-sky UV: these are real cloud reports and forecasts.
-  const sun = Math.max(0.1, Math.min(1, 1 - 0.75 * ((cloud ?? 50) / 100) ** 3.4));
-  return uvEstimate(i, lat, elevation, rso * sun);
+  return uvEstimate(solarDay(date), lat, elevation, cloud ?? 50);
 }
 
-// UV right now: the day's peak scaled by how high the sun is compared with noon, with the same
-// power of the sun's angle as the clear-sky noon estimate (UV ~ cos(zenith)^2.42, Madronich).
-function uvNow(ms, lat, lon, peak) {
-  if (peak == null) return null;
+// UV right now: the clear-sky peak scaled by how high the sun is compared with noon, then cut by the clouds
+// overhead. An overcast moment loses more than an overcast day's peak does, hence its own curve (fitted to
+// the same stations' half-hour readings, scripts/check-sun.py).
+function uvNow(ms, lat, lon, elevation, cloud) {
   const alt = sunAltitude(ms, lat, lon);
   if (alt <= 0) return 0;
+  const i = solarDay(new Date(ms + lon * 240000).toISOString().slice(0, 10));
   const { decl } = sunAt(ms);
   const noonAlt = 90 - Math.abs(lat - decl / RAD);
-  return peak * Math.min(1, (Math.sin(alt * RAD) / Math.sin(Math.max(1, noonAlt) * RAD)) ** 2.42);
+  const sun = Math.min(1, (Math.sin(alt * RAD) / Math.sin(Math.max(1, noonAlt) * RAD)) ** UV_SUN);
+  return clearSkyUv(i, lat, elevation) * sun * (1 - 0.556 * ((cloud ?? 50) / 100) ** 2.87);
 }
 
 // ---------- the answer ----------
@@ -374,7 +365,7 @@ export function buildLive(grid, obs, { zip = null, tz, lat, lon, elevation, now 
     cur.code = o && (o.presentWeather?.length || cur.cloud != null) ? metarCode(o.presentWeather, cur.cloud) : code[h];
     if (!cur.wind) cur.dir = null; // calm: no direction
     cur.isDay = sunAltitude(now, lat, lon) > 0 ? 1 : 0;
-    cur.uv = o ? uvAt(now, lat, lon, elevation, cur.cloud) : uvNow(now, lat, lon, days.uv[0]);
+    cur.uv = uvAt(now, lat, lon, elevation, cur.cloud);
   }
   if (from) {
     const { fit, ...fitted } = fitToZip(cur, spots, { zip, station: from.id, km: from.km, at: obsTime, now });
@@ -435,8 +426,7 @@ function middle(geometry) {
 
 // Estimated UV index at a place right now, given the cloud cover now.
 export function uvAt(ms, lat, lon, elevation, cloud) {
-  const solarDate = new Date(ms + lon * 240000).toISOString().slice(0, 10);
-  return round(uvNow(ms, lat, lon, peakUv(solarDate, lat, elevation, cloud)));
+  return round(uvNow(ms, lat, lon, elevation, cloud));
 }
 
 // ---------- airport reports (METAR) ----------

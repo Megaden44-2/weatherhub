@@ -51,7 +51,7 @@ function fakeArchive(url) {
       temperature_2m_max: 15 + 12 * season, temperature_2m_min: 5 + 10 * season, apparent_temperature_max: 15 + 12 * season,
       precipitation_sum: d.getUTCDate() % (season < 0 ? 2 : 6) === 0 ? 5 : 0, wind_speed_10m_mean: 12,
       dew_point_2m_mean: 5 + 8 * season, relative_humidity_2m_mean: 70, cloud_cover_mean: 50 - 25 * season,
-      snowfall_sum: season < -0.8 && d.getUTCDate() % 5 === 0 ? 3 : 0, shortwave_radiation_sum: 15,
+      snowfall_sum: season < -0.8 && d.getUTCDate() % 5 === 0 ? 3 : 0, uv_index_max: 5 + 4 * season,
     };
     for (const k of DAILY_VARS) daily[k].push(v[k]);
   }

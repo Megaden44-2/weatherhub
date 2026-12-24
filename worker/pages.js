@@ -605,8 +605,8 @@ ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(
 ${body}
   </main>
   <footer class="foot">
-    <p>Averages of 10 years of daily records from the nearest NOAA airport weather stations, with temperatures adjusted to the zip code's own NOAA normals, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals. Cloud cover from ERA5.</p>
-    <p>Weather history from NOAA · Cloud cover: contains modified Copernicus Climate Change Service information (ERA5) · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="/rankings">Rankings</a> · <a href="/embed">Free weather widget</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
+    <p>Averages of 10 years of daily records from the nearest NOAA airport weather stations, with temperatures adjusted to the zip code's own NOAA normals, smoothed over 31 days. Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals. Cloud cover from weather satellites (NSRDB).</p>
+    <p>Weather history from NOAA · Cloud cover from the US Department of Energy's National Solar Radiation Database; in northern Alaska, contains modified Copernicus Climate Change Service information (ERA5) · Zip code locations from the US Census Bureau · <a href="/weather">All city guides</a> · <a href="/compare">Compare cities</a> · <a href="/rankings">Rankings</a> · <a href="/embed">Free weather widget</a> · <a href="#feedback" class="feedback-btn">Send feedback</a></p>
     <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>

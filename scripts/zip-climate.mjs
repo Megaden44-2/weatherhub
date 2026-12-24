@@ -23,7 +23,6 @@ const readBytes = (p) => {
 };
 export const jsonCache = new Map();
 const getJson = async (p) => (jsonCache.has(p) ? jsonCache.get(p) : (jsonCache.set(p, readJson(p)), jsonCache.get(p)));
-const snap = (deg) => Math.round(deg / 0.25) * 0.25;
 const snowStations = readJson("/data/snow.json");
 
 // A zip's average year, or null without a weather station nearby.
@@ -35,5 +34,5 @@ export async function zipClimate(zip, lat, lon) {
   const factors = precipFactors(daily, normals);
   const snow = snowFactors(daily, snowTargets(snowStations, lat, lon, built.elevation), factors);
   const scaled = applyPrecipFactors(daily, factors, snow);
-  return buildClimate(withWetCutoffs(scaled, wetCutoffs(scaled, wetTargets)), snap(lat), built.elevation);
+  return buildClimate(withWetCutoffs(scaled, wetCutoffs(scaled, wetTargets)));
 }

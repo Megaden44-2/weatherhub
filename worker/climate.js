@@ -12,12 +12,13 @@ export { SCORE_VERSION, bestStretch };
 // 4: built from NOAA station data instead of ERA5 via Open-Meteo (worker/noaa.js).
 // 5: daily peak wind gusts (days.gust, gustLo, gustHi; months.gust, gustyDays; year.gust, gustyDays).
 // 6: wind adjusted from the airports to the zip (scripts/build-wind-local.py).
-export const DATA_VERSION = 6;
+// 7: daytime clouds and UV from satellites (scripts/build-sun.py), instead of ERA5's day and night clouds.
+export const DATA_VERSION = 7;
 // Stored results the leaderboard and city pages may show. Older rows are rebuilt by the cron
 // (worker/board.js seedNext), one per run, and hidden until then.
 // Rows from before the universal score (3.x) stay visible until the cron has rebuilt each place, with
 // current scores filled in (worker/cityscores.js).
-export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "3.5", "2.5", "2.4", "1.4"];
+export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "3.6", "3.5", "2.5", "2.4", "1.4"];
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
@@ -70,34 +71,36 @@ export const DAILY_VARS = [
   "relative_humidity_2m_mean",
   "cloud_cover_mean",
   "snowfall_sum",
-  "shortwave_radiation_sum",
+  "uv_index_max",
   "wind_gusts_10m_max",
 ];
 
 const SNOW_DAY_CM = 1; // 1 cm (0.4 in) of new snow or more counts as a snow day
 
-// Estimated daily peak UV index. Open-Meteo's history has no UV, so this takes the clear-sky
-// UV index at solar noon (sun angle, typical ozone, elevation) and scales it by how much
-// sunshine actually got through that day: measured shortwave radiation over the clear-sky amount.
-export function uvEstimate(i, latDeg, elevationM, shortwaveMJ) {
+// Peak UV index under a clear sky on day i (0..364): sun height at noon, the season's usual ozone, the Earth's
+// distance from the sun, and height. Fitted, like the cloud curve below, to UV measured at 14 of NOAA's
+// SURFRAD and SOLRAD stations (scripts/check-sun.py): clear days are off by 0.4 on average.
+const OZONE_40N = [332, 333, 346, 350, 336, 314, 304, 297, 285, 280, 282, 297]; // Dobson units, by month
+const OZONE_PER_DEG = [4.5, 4.5, 4.6, 3.8, 2.2, 2.2, 2, 1.1, 0.4, 0.9, 2.7, 3.1]; // more per degree north
+export const UV_SUN = 2.581; // UV ~ sine of the sun's height to this power
+export function clearSkyUv(i, latDeg, elevationM) {
   const rad = Math.PI / 180;
   const doy = i + 1;
   const decl = 23.44 * Math.sin((2 * Math.PI * (284 + doy)) / 365);
   const cosNoon = Math.cos((latDeg - decl) * rad);
   if (cosNoon <= 0) return 0;
-  const elevBoost = 1 + 0.06 * Math.max(0, elevationM || 0) / 1000;
-  const clearUv = 12.5 * cosNoon ** 2.42 * elevBoost;
-  if (shortwaveMJ == null || Number.isNaN(shortwaveMJ)) return null;
-  // FAO-56 extraterrestrial radiation, then clear-sky radiation at the surface.
-  const phi = latDeg * rad;
-  const dr = 1 + 0.033 * Math.cos((2 * Math.PI * doy) / 365);
-  const d = 0.409 * Math.sin((2 * Math.PI * doy) / 365 - 1.39);
-  const ws = Math.acos(Math.max(-1, Math.min(1, -Math.tan(phi) * Math.tan(d))));
-  const ra = ((24 * 60) / Math.PI) * 0.082 * dr * (ws * Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.sin(ws));
-  const rso = (0.75 + 2e-5 * (elevationM || 0)) * ra;
-  if (rso <= 0) return 0;
-  const sun = Math.max(0.1, Math.min(1, shortwaveMJ / rso));
-  return clearUv * sun ** 0.75; // UV gets through clouds a little better than total sunlight
+  const m = (doy / 30.42 + 11.5) % 12; // months since mid-January
+  const between = (xs) => xs[Math.floor(m)] * (1 - (m % 1)) + xs[(Math.floor(m) + 1) % 12] * (m % 1);
+  const ozone = between(OZONE_40N) + between(OZONE_PER_DEG) * (Math.min(65, latDeg) - 40);
+  const distance = 1 + 0.033 * Math.cos((2 * Math.PI * doy) / 365);
+  return 10.86 * (1 + (0.131 * Math.max(0, elevationM || 0)) / 1000) * (300 / ozone) ** 1.23 * distance * cosNoon ** UV_SUN;
+}
+
+// The day's peak UV index with this much of the daytime sky covered (%). Peaks come through gaps, so clouds
+// only cut them much on overcast days (by about half).
+export function uvEstimate(i, latDeg, elevationM, cloudPct) {
+  if (cloudPct == null || Number.isNaN(cloudPct)) return null;
+  return clearSkyUv(i, latDeg, elevationM) * (1 - 0.487 * (Math.max(0, Math.min(100, cloudPct)) / 100) ** 5.42);
 }
 
 // A few dozen zips have weather stations nearby but none that measured rain. Stand in days that match the
@@ -253,8 +256,7 @@ export function withWetCutoffs(daily, cutoffs) {
 }
 
 // daily: Open-Meteo's `daily` object (metric units). Returns the average year, all metric.
-// lat and elevation are for the UV estimate.
-export function buildClimate(daily, lat = 40, elevation = 0) {
+export function buildClimate(daily) {
   const fields = {
     hi: "temperature_2m_max",
     lo: "temperature_2m_min",
@@ -292,7 +294,7 @@ export function buildClimate(daily, lat = 40, elevation = 0) {
       add("snowfall", i, sn);
       add("snow", i, sn >= SNOW_DAY_CM ? 100 : 0);
     }
-    add("uv", i, uvEstimate(i, lat, elevation, daily.shortwave_radiation_sum?.[t]));
+    add("uv", i, daily.uv_index_max?.[t]);
     const inputs = dayInputs(daily, t);
     if (inputs) {
       const s = niceScore(inputs);
@@ -465,7 +467,7 @@ export function countDays(daily) {
 
 // This year so far, laid on the same 365-day calendar: actual values smoothed over 7 days so the
 // line is readable, monthly rain totals, and how many days landed in each band.
-export function buildRecent(daily, lat = 40, elevation = 0) {
+export function buildRecent(daily) {
   const fields = {
     hi: "temperature_2m_max",
     lo: "temperature_2m_min",
@@ -493,7 +495,7 @@ export function buildRecent(daily, lat = 40, elevation = 0) {
     if (s == null) return; // ERA5 runs about 5 days behind; later days come back empty
     raw.score[i] = s;
     raw.wet[i] = isWet(daily, t) ? 100 : 0;
-    raw.uv[i] = uvEstimate(i, lat, elevation, daily.shortwave_radiation_sum?.[t]);
+    raw.uv[i] = daily.uv_index_max?.[t] ?? null;
     snow[Number(date.slice(5, 7)) - 1] += daily.snowfall_sum?.[t] || 0;
     count[BAND_KEYS[band(s)]]++;
     precip[Number(date.slice(5, 7)) - 1] += daily.precipitation_sum[t];

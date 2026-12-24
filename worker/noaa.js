@@ -1,11 +1,13 @@
 // 10 years of daily weather for a zip code, built from free NOAA data instead of Open-Meteo.
 //
 // scripts/build-noaa.py picks, for every zip, the up to 3 nearest NOAA airport stations (hourly
-// Integrated Surface Database, ~2,000 US stations), the nearest station that reports rain, and the
-// 0.25° ERA5 cell for cloud cover, and writes their daily records to public/data/noaa/ (format at
-// the top of that script). This module puts them back together into an object shaped like
+// Integrated Surface Database, ~2,000 US stations), and the nearest station that reports rain, and
+// writes their daily records to public/data/noaa/ (format at the top of that script). Clouds and UV come
+// from satellites (scripts/build-sun.py; ERA5 cloud north of 60°N, where those stop). This module puts them back together into an object shaped like
 // Open-Meteo's `daily`, so the rest of the pipeline (rain and snow correction, buildClimate) runs
 // unchanged. It does exactly what synth() in build-noaa.py does; scripts/noaa-check.mjs compares them.
+
+import { clearSkyUv, dayIndex, uvEstimate } from "./climate.js";
 
 export const NOAA_FIRST = 2016;
 export const NOAA_LAST = 2025;
@@ -15,7 +17,6 @@ const WIND_SCALE = 0.86; // keeps wind at the level the site showed with ERA5
 // What a station's wind is multiplied by for a zip. local: the station entry's third value, in % (how windy the zip
 // is next to that airport, from scripts/build-wind-local.py); none outside the lower 48.
 export const windFactor = (local) => (WIND_SCALE * (local ?? 100)) / 100;
-const SUN_SCALE = 0.81;
 const LAPSE = 0.0065; // °C per m
 const DEW_LAPSE = 0.002;
 const MONTH_MID = [15.5, 45, 74.5, 105, 135.5, 166, 196.5, 227.5, 258, 288.5, 319, 349.5];
@@ -69,26 +70,17 @@ export function parseStation(buffer) {
   };
 }
 
-// Daily cloud % for one cell from a cloud tile file.
+// Daytime cloud % for each day at one place from a cloud tile file.
 export function parseCloud(buffer, slot) {
   const v = new Uint8Array(buffer, slot * N_DAYS, N_DAYS);
   return Float64Array.from(v, (x) => (x === 255 ? NaN : x));
 }
 
-function sunshine(lat, elevation, cloud, cal = CALENDAR) {
-  const phi = (lat * Math.PI) / 180;
-  const rso = new Float64Array(367);
-  for (let doy = 1; doy <= 366; doy++) {
-    const dr = 1 + 0.033 * Math.cos((2 * Math.PI * doy) / 365);
-    const d = 0.409 * Math.sin((2 * Math.PI * doy) / 365 - 1.39);
-    const ws = Math.acos(Math.max(-1, Math.min(1, -Math.tan(phi) * Math.tan(d))));
-    const ra = ((24 * 60) / Math.PI) * 0.082 * dr * (ws * Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.sin(ws));
-    rso[doy] = (0.75 + 2e-5 * elevation) * ra;
-  }
-  return Float64Array.from(cloud, (c, i) => {
-    const sun = Math.max(0.1, Math.min(1, SUN_SCALE * (1 - 0.75 * (c / 100) ** 3.4)));
-    return rso[cal.doy[i]] * sun;
-  });
+// The usual share of the clear-sky peak UV that gets through the clouds on each day of the year, from a UV
+// tile file; null where there's no satellite record.
+export function parseUv(buffer, slot) {
+  const v = new Uint8Array(buffer, slot * 365, 365);
+  return v[0] === 255 ? null : Float64Array.from(v, (x) => x / 250);
 }
 
 const SCALE = [1, 10, 100];
@@ -96,8 +88,8 @@ const r1 = (x, digits = 1) => (x === x ? Math.round(x * SCALE[digits]) / SCALE[d
 
 // info: the zip's entry from public/data/noaa/zips/ (see build-noaa.py). stations: { id: parsed
 // station }, cloud: the cell's daily cloud. Returns Open-Meteo-shaped `daily`. cal: the days the
-// station arrays cover (2016-2025 unless given).
-export function synthDaily(lat, info, stations, cloud, cal = CALENDAR) {
+// station arrays cover (2016-2025 unless given). uvShare: parseUv's; without it UV is worked out from the clouds.
+export function synthDaily(lat, info, stations, cloud, cal = CALENDAR, uvShare = null) {
   const [elevation, near, rainId, , , z24] = info;
   const N_DAYS = cal.n;
   const tmax = new Float64Array(N_DAYS), tmin = new Float64Array(N_DAYS), app = new Float64Array(N_DAYS);
@@ -135,9 +127,8 @@ export function synthDaily(lat, info, stations, cloud, cal = CALENDAR) {
     temperature_2m_max: new Array(N_DAYS), temperature_2m_min: new Array(N_DAYS), apparent_temperature_max: new Array(N_DAYS),
     precipitation_sum: new Array(N_DAYS), wind_speed_10m_mean: new Array(N_DAYS), dew_point_2m_mean: new Array(N_DAYS),
     relative_humidity_2m_mean: new Array(N_DAYS), cloud_cover_mean: new Array(N_DAYS), snowfall_sum: new Array(N_DAYS),
-    shortwave_radiation_sum: new Array(N_DAYS),
+    uv_index_max: new Array(N_DAYS),
   };
-  const shortwave = sunshine(lat, elevation, cloud, cal);
   for (let i = 0; i < N_DAYS; i++) {
     const t = wT[i] > 0 ? tmax[i] / wT[i] : NaN;
     const n = wN[i] > 0 ? tmin[i] / wN[i] : NaN;
@@ -153,7 +144,8 @@ export function synthDaily(lat, info, stations, cloud, cal = CALENDAR) {
     out.relative_humidity_2m_mean[i] = r1(Math.max(0, Math.min(100, (100 * vapour(dw)) / vapour(mean))), 0);
     out.cloud_cover_mean[i] = r1(cloud[i], 0);
     out.snowfall_sum[i] = r1(p * Math.max(0, Math.min(1, (3 - mean) / 4)) * 0.7, 2);
-    out.shortwave_radiation_sum[i] = r1(shortwave[i], 2);
+    const day = Math.max(0, dayIndex(cal.time[i]));
+    out.uv_index_max[i] = r1(uvShare ? clearSkyUv(day, lat, elevation) * uvShare[day] : uvEstimate(day, lat, elevation, cloud[i]), 2);
   }
   return out;
 }
@@ -199,18 +191,20 @@ export async function noaaDaily(zip, lat, getJson, getBytes, lon = null) {
   if (!info) return null;
   const [elevation, near, rainId, tile, slot] = info;
   const ids = [...new Set([...near.map(([id]) => id), ...(rainId ? [rainId] : [])])];
-  const [cloudBytes, ...stationBytes] = await Promise.all([
+  const [cloudBytes, uvBytes, ...stationBytes] = await Promise.all([
     getBytes(`/data/noaa/cloud/${tile}.bin`),
+    getBytes(`/data/noaa/uv/${tile}.bin`),
     ...ids.map((id) => getBytes(`/data/noaa/st/${id}.bin`)),
   ]);
   if (!cloudBytes || stationBytes.some((b) => !b)) return null;
   const stations = Object.fromEntries(ids.map((id, k) => [id, parseStation(stationBytes[k])]));
+  const uvShare = uvBytes ? parseUv(uvBytes, slot) : null;
   // Optional: without them the zip simply has no gusts.
   const gustStation = nearestGust(await Promise.resolve(getJson("/data/noaa/gust.json")).catch(() => null), lat, lon);
   const gustBytes = gustStation ? await Promise.resolve(getBytes(`/data/noaa/gust/${gustStation.id}.bin`)).catch(() => null) : null;
   return {
     elevation,
-    daily: withGusts(synthDaily(lat, info, stations, parseCloud(cloudBytes, slot)), gustBytes ? parseGust(gustBytes) : null),
+    daily: withGusts(synthDaily(lat, info, stations, parseCloud(cloudBytes, slot), CALENDAR, uvShare), gustBytes ? parseGust(gustBytes) : null),
     stations: near.map(([id, km10]) => [id, km10 / 10]),
     gustStation: gustBytes ? [gustStation.id, gustStation.km] : null,
   };
@@ -286,9 +280,9 @@ const DAY0_2025 = 3288; // 2025-01-01 in the 2016-2025 daily files
 // This year from Jan 1 through `through` (an ISO date) at a zip, Open-Meteo-shaped like
 // noaaDaily. Dew point and cloud cover come from the same stations' hourly records (yearStations),
 // and so does wind where the daily records have none.
-// Airport ceilometers only see clouds below about 12,000 ft, while the typical year uses ERA5's
-// total cloud, so this year's cloud is shifted by the gap between the two over 2025 at this zip
-// (public/data/noaa/c25/<station>.bin, from scripts/isd-cloud-2025.py, against the zip's ERA5 cell).
+// Airport ceilometers only see clouds below about 12,000 ft, day and night, while the typical year has the
+// whole daytime sky from satellites, so this year's cloud is shifted by the gap between the two over 2025 at this zip
+// (public/data/noaa/c25/<station>.bin, from scripts/isd-cloud-2025.py, against the zip's cloud record).
 // Where neither has a value, those come from the zip's typical year for the date (typical: its
 // days.dew, days.cloud, days.hi, days.feels, days.wind; feels like is this year's high plus the
 // typical feels-like gap): without wind no day could be scored and the whole overlay came back
@@ -380,14 +374,14 @@ export async function recentDaily(zip, lat, year, through, typical, getJson, get
 }
 
 // This year's daily cloud cover at a zip from the given airports' hourly reports (weighted like
-// temperature), shifted onto ERA5's scale: the shift is the average gap, over the 2025 days both
-// have, between the zip's ERA5 cell (its cloud tile) and the same airports' 2025 ceilometer cloud
+// temperature), shifted onto the typical year's scale: the shift is the average gap, over the 2025 days both
+// have, between the zip's cloud record and the same airports' 2025 ceilometer cloud
 // (c25: one 365-byte file per station, 255 = none). NaN where there's no reading, or no 2025
 // overlap to shift by (then the typical year's cloud is used).
 function airportCloud(near, hourly, cal, c25, cloudBytes, slot) {
   const out = new Float64Array(cal.n).fill(NaN);
   if (!cloudBytes || slot == null) return out;
-  const era = new Uint8Array(cloudBytes, slot * N_DAYS, N_DAYS);
+  const usual = new Uint8Array(cloudBytes, slot * N_DAYS, N_DAYS);
   const ws = near.map(([, km10]) => 1 / Math.max(km10 / 10, 5) ** 2);
   const blend = (get) => {
     let sum = 0, w = 0;
@@ -399,7 +393,7 @@ function airportCloud(near, hourly, cal, c25, cloudBytes, slot) {
   };
   let gap = 0, n = 0;
   for (let d = 0; d < 365; d++) {
-    const e = era[DAY0_2025 + d];
+    const e = usual[DAY0_2025 + d];
     if (e === 255) continue;
     const a = blend((k) => (c25[k] && new Uint8Array(c25[k])[d] !== 255 ? new Uint8Array(c25[k])[d] : NaN));
     if (a === a) { gap += e - a; n++; }

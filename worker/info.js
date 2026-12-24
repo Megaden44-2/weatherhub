@@ -21,7 +21,7 @@ export const INFO_PAGES = {
   <h2 class="label">What it shows</h2>
   <p>Look up any US zip code or city to see its average year: temperature, feels-like temperature, rain and snow, humidity, wind, clouds, UV, air quality and pollen. A nice weather score rates every day of the year from 0 to 100, the same way for everyone. The <a href="/map">weather map</a> compares the whole country, and the <a href="/weather">city guides</a> show the best time to visit the biggest US cities.</p>
   <h2 class="label">Where the numbers come from</h2>
-  <p>Daily weather history (2016 to 2025) comes from the nearest <a href="https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database">NOAA</a> airport weather stations, with temperatures adjusted to each zip code's own NOAA nClimGrid normals. Cloud cover comes from ERA5 reanalysis (contains modified Copernicus Climate Change Service information), since airport sensors only see low clouds. Rain and snow are matched to NOAA's 1991-2020 station normals, air quality is EPA's measured daily AQI, and zip code locations come from the US Census Bureau. Forecasts and live conditions come from the <a href="https://www.weather.gov/">National Weather Service</a> and NOAA's airport reports, the live map's rain and snow from the Weather Service's radar, this year so far from NOAA's daily station records, and live air quality from EPA's <a href="https://www.airnow.gov/">AirNow</a>. Pollen is an estimate from each place's weather, since there is no free US pollen history.</p>
+  <p>Daily weather history (2016 to 2025) comes from the nearest <a href="https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database">NOAA</a> airport weather stations, with temperatures adjusted to each zip code's own NOAA nClimGrid normals. Daytime cloud cover and UV come from weather satellites, through the US Department of Energy's National Solar Radiation Database (NSRDB), since airport sensors only see low clouds. Rain and snow are matched to NOAA's 1991-2020 station normals, air quality is EPA's measured daily AQI, and zip code locations come from the US Census Bureau. Forecasts and live conditions come from the <a href="https://www.weather.gov/">National Weather Service</a> and NOAA's airport reports, the live map's rain and snow from the Weather Service's radar, this year so far from NOAA's daily station records, and live air quality from EPA's <a href="https://www.airnow.gov/">AirNow</a>. Pollen is an estimate from each place's weather, since there is no free US pollen history.</p>
   <h2 class="label">Who runs it</h2>
   <p>Fairweather is an independent project${ads ? ", supported by ads. Signed-in visitors can remove the ads with a subscription" : ""}. It isn't affiliated with any weather service or government agency.</p>
   <h2 class="label">Contact</h2>
@@ -46,9 +46,10 @@ export const INFO_PAGES = {
   <h2 class="label">Rain and snow</h2>
   <p>Rain, rainy days and snow are matched to NOAA's 1991-2020 station normals for each zip code.</p>
   <h2 class="label">Cloud cover</h2>
-  <p>Cloud cover comes from ERA5 reanalysis, since airport sensors only see clouds below 12,000 feet. Contains modified Copernicus Climate Change Service information.</p>
+  <p>Clouds are the share of the daytime sky covered, 2016 to 2025, from weather satellites: the US Department of Energy's <a href="https://nsrdb.nrel.gov/">National Solar Radiation Database</a> (NSRDB) turns their pictures into clouds and sunlight every 30 minutes on a 2.5-mile grid, and we average the 5 miles around each zip code. Airport sensors only see clouds below 12,000 feet.</p>
+  <p>We tested this against 14 NOAA stations that measure how much of the sky is covered. Our cloud cover for a single day was off by 6 points on average, against 14 for the weather model (ERA5) we used before. In northern Alaska, which the satellite record doesn't cover, clouds still come from ERA5 (contains modified Copernicus Climate Change Service information).</p>
   <h2 class="label">UV index</h2>
-  <p>UV is estimated from sun angle and cloud cover, since the weather history has no UV readings.</p>
+  <p>UV is the day's peak, worked out from the sun's height, the season's usual ozone, elevation and how much sunlight the satellites saw getting through the clouds. The formula is fitted to UV measured at the same NOAA stations, where a single day's peak is off by 0.5 on average. Live UV uses the same formula with the clouds reported or forecast.</p>
   <h2 class="label">Air quality</h2>
   <p>Air quality is EPA's measured daily AQI from <a href="https://www.epa.gov/outdoor-air-quality-data">EPA AirData</a>, blended from the 3 nearest monitoring stations within 155 miles. Live air quality comes from EPA's <a href="https://www.airnow.gov/">AirNow</a>.</p>
   <h2 class="label">Pollen</h2>
@@ -126,7 +127,7 @@ export const INFO_PAGES = {
   <h2 class="label">Your account</h2>
   <p>Keep your password to yourself. You're responsible for what happens under your account. We may remove accounts that abuse the site.</p>
   <h2 class="label">Fair use</h2>
-  <p>Please don't scrape the site in bulk, overload it, or try to get around its limits. The weather data comes from US government sources (NOAA, the National Weather Service, EPA) and ERA5 (Copernicus); if you want the raw data, get it from them.</p>
+  <p>Please don't scrape the site in bulk, overload it, or try to get around its limits. The weather data comes from US government sources (NOAA, the National Weather Service, EPA, the Department of Energy) and ERA5 (Copernicus); if you want the raw data, get it from them.</p>
   <h2 class="label">No warranty</h2>
   <p>The site is provided as is, without warranties of any kind. To the extent the law allows, we aren't liable for any loss from using it or relying on it.</p>
   <h2 class="label">Changes</h2>
