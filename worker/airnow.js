@@ -23,11 +23,20 @@ export async function currentAqi(lat, lon, env) {
     }
     const rows = await res.json();
     const aqis = (Array.isArray(rows) ? rows : []).map(aqiOf).filter((v) => typeof v === "number" && v >= 0);
-    return aqis.length ? { aqi: Math.max(...aqis), source: "AirNow" } : { aqi: null, source: "no monitor nearby" };
+    const worst = Math.max(...aqis);
+    const row = aqis.length ? rows.find((r) => aqiOf(r) === worst) : null;
+    return row ? { aqi: worst, source: "AirNow", area: areaOf(row), pollutant: row.parameterName ?? row.ParameterName ?? null } : { aqi: null, source: "no monitor nearby" };
   } catch (err) {
     console.error("airnow", err);
     return { aqi: null, source: "AirNow unreachable" };
   }
+}
+
+// The reporting area a row covers, like "Seattle-Bellevue-Kent Valley, WA", or null.
+function areaOf(r) {
+  const name = r.reportingArea ?? r.reportingAreaName ?? r.ReportingArea;
+  const state = r.stateCode ?? r.StateCode;
+  return typeof name === "string" && name ? `${name}${state ? `, ${state}` : ""}` : null;
 }
 
 // The AQI in a row, whichever spelling AirNow uses (new services: nowcastAQI; older: AQI).

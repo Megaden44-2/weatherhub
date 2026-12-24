@@ -10,7 +10,9 @@ export function fakeGrid(now = Date.now()) {
   const iso = (h) => new Date(t0 + h * 3600000).toISOString().replace(".000Z", "+00:00");
   const hourly = (f) => ({ values: Array.from({ length: 216 }, (_, i) => ({ validTime: `${iso(i - 24)}/PT1H`, value: f(i) })) });
   return {
+    geometry: { type: "Polygon", coordinates: [[[-122.3017, 47.5996], [-122.3079, 47.6202], [-122.3383, 47.616], [-122.3321, 47.5954], [-122.3017, 47.5996]]] },
     properties: {
+      updateTime: iso(-1), elevation: { unitCode: "wmoUnit:m", value: 73.152 }, forecastOffice: "https://api.weather.gov/offices/SEW", gridId: "SEW", gridX: 125, gridY: 68,
       validTimes: `${iso(-24)}/P9D`,
       temperature: hourly((h) => 4 + 11 * Math.max(0, Math.sin(((h % 24) - 14) * Math.PI / 12 + Math.PI / 2))),
       dewpoint: hourly(() => 2),
@@ -78,7 +80,7 @@ export function fakeMetars(url) {
       // Chicago's airports (live-map city), at a farther distance than the box's own nearest.
       { ...cityReport("KMDW", now), lat: lat + 0.2, lon },
       { ...cityReport("KORD", now), lat: lat + 0.25, lon },
-      { icaoId: "KNEAR", lat: lat + 0.05, lon, obsTime: now - 1200, temp: 7.2, dewp: 5, wspd: 9 / 1.852, wdir: 200, wxString: "-RA", precip: 0.02, cover: "OVC", clouds: [{ cover: "OVC", base: 1500 }] },
+      { icaoId: "KNEAR", name: "Nearby/Test Fld, WA, US", elev: 7, lat: lat + 0.05, lon, obsTime: now - 1200, temp: 7.2, dewp: 5, wspd: 9 / 1.852, wdir: 200, wxString: "-RA", precip: 0.02, cover: "OVC", clouds: [{ cover: "OVC", base: 1500 }] },
     ];
   }
   return q.get("ids").split(",").map((id) => cityReport(id, now));

@@ -3,7 +3,7 @@
 // Each row opens the place's year; the pin button shows it on the map.
 
 import { googleLink } from "./nudge.js?v=3";
-import { climateUrl, SAVED_VERSION, yearBand } from "./score.js?v=8";
+import { climateUrl, SAVED_VERSION, yearBand } from "./score.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 const SAVED_KEY = "savedPlaces";

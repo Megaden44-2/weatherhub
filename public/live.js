@@ -1,8 +1,9 @@
 // Live view for a zip: current conditions, the next 24 hours and the next 7 days, each set against
 // what's typical for the date, with a picture for each reading. Data comes from /api/now (National
 // Weather Service, metric units). The moving sky behind it is public/sky.js.
-import { band, canScore, forecastInputs, niceScore } from "./score.js?v=8";
+import { band, canScore, forecastInputs, niceScore } from "./score.js?v=9";
 import { moonPath, moonPhase } from "./sky.js?v=4";
+import { liveSourcesHtml } from "./sources.js?v=1";
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -277,5 +278,6 @@ export function renderLive(el, live, ctx) {
   </section>`;
 
   el.innerHTML = `<div class="live-grid">${nowCard}${hourCard}${weekCard}<div class="stack">${sunCard}${windCard}</div>${tiles}</div>
-    <p class="live-foot">${live.time ? `Updated ${timeText(live.time)} local time · ` : ""}Forecast from the <a href="https://www.weather.gov/">National Weather Service</a>, normals from 10 years of history</p>`;
+    <p class="live-foot">${live.time ? `Updated ${timeText(live.time)} local time` : ""}</p>
+    ${liveSourcesHtml(live, { us: ctx.us, esc, clock: timeText, normals: ctx.sources })}`;
 }

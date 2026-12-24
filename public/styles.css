@@ -431,6 +431,8 @@ a.nav-btn[aria-current="page"]:hover { background: var(--text); color: var(--inv
 
 .foot { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.5; }
 .foot p { margin: 4px 0; }
+/* A place on the page names its own sources (public/sources.js), so the general credit line steps aside. */
+main:has(#results:not([hidden]) .sources) + .foot .foot-credit { display: none; }
 .foot-links a, .set-legal a { color: var(--muted); }
 .set-legal { margin: 8px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
 
@@ -903,6 +905,29 @@ a.pill { text-decoration: none; }
 .therm .fl { width: 24px; height: 24px; background: #fff; border: 5px solid #14171f; box-shadow: 0 0 0 2px #fff; }
 .live-foot { font-size: 13px; color: var(--muted); text-align: center; margin: 14px 0 0; }
 .live .skeleton .card { min-height: 120px; }
+
+/* "Where these numbers come from" (public/sources.js), under both views. */
+.sources { margin-top: 16px; }
+#results.live-mode #yearSources { display: none; }
+.sources summary { display: block; position: relative; padding-right: 36px; cursor: pointer; list-style: none; }
+.sources summary::-webkit-details-marker { display: none; }
+.sources summary::after {
+  content: ""; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; margin-top: -7px;
+  border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.sources[open] summary::after { transform: translateY(5px) rotate(225deg); }
+.src-line { display: block; margin-top: 8px; font-size: 15px; line-height: 1.4; }
+.src-parts { columns: 2; column-gap: 40px; margin-top: 20px; }
+.src-parts section { break-inside: avoid; padding-bottom: 20px; }
+.src-parts h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+.src-parts p, .src-more { font-size: 14px; line-height: 1.45; margin: 0; color: var(--muted); }
+.src-parts ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.src-parts li { padding: 8px 0; border-top: 1px solid var(--card-line); }
+.src-parts li p:first-child { display: flex; justify-content: space-between; gap: 12px; color: var(--text); }
+.src-parts li b { font-weight: 600; }
+.src-parts li span { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.src-more a { color: inherit; }
+@media (max-width: 760px) { .sources { margin-top: 12px; } .src-parts { columns: 1; } }
 
 @media (max-width: 760px) {
   .live-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }

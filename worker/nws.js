@@ -7,6 +7,7 @@
 // typical year. Weather icons are worked out from the grid's weather and sky cover and mapped to
 // WMO codes, which is what the page draws.
 
+import { distanceKm } from "./air.js";
 import { dayIndex, uvEstimate } from "./climate.js";
 
 const API = "https://api.weather.gov";
@@ -267,7 +268,8 @@ const sum = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v
 
 // Builds the live answer from the grid forecast and the latest observation (null if none).
 // now: ms. Exported for tests.
-export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now(), metar = null }) {
+// source says where it came from, for the page's "Where these numbers come from" (public/sources.js).
+export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now(), metar = null, obsAt = null, square = null }) {
   const local = localFormatter(tz);
   const t0 = Date.parse(grid.validTimes?.split("/")[0]) || Math.floor(now / 3600000) * 3600000 - 12 * 3600000;
   const n = Math.max(48, Math.ceil((now - t0) / 3600000) + (DAYS + 1) * 24);
@@ -335,9 +337,11 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
   const h = Math.min(nowH, n - 1);
   let cur;
   let obsTime = null;
+  let from = null; // the station the current conditions are from; null: the forecast's own hour
   if (metar) {
-    const { time, station, ...m } = metar;
+    const { time, station, at, ...m } = metar;
     obsTime = time;
+    from = { id: station, ...at, skyFromForecast: m.cloud == null };
     cur = { ...m, cloud: m.cloud ?? sky[h] };
     if (m.cloud == null) cur.uv = uvAt(now, lat, lon, elevation, cur.cloud);
     cur.code ??= code[h];
@@ -345,7 +349,10 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
     cur.rh = rh(cur.temp, cur.dew) ?? humid[h];
   } else {
     const o = obs && now - Date.parse(obs.timestamp) < 2 * 3600000 ? obs : null;
-    if (o) obsTime = Date.parse(o.timestamp);
+    if (o) {
+      obsTime = Date.parse(o.timestamp);
+      from = { ...obsAt, skyFromForecast: layersCloud(o.cloudLayers) == null };
+    }
     const val = (k) => (o?.[k] && o[k].value != null ? o[k].value : null);
     cur = {
       temp: val("temperature") ?? temp[h],
@@ -367,7 +374,18 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
   // A report with rain in the last hour but no weather words: say rain, as the grid has it if it can.
   if (cur.code <= 3 && cur.precip >= 0.2) cur.code = code[h] > 3 ? code[h] : 61;
   const current = Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, k === "code" || k === "isDay" ? v : round(v, k === "rh" || k === "dir" || k === "cloud" ? 0 : 1)]));
-  return { tz, today, time: local(obsTime ?? now), current, hours, days };
+  const issued = Date.parse(grid.updateTime);
+  const source = {
+    station: from,
+    forecast: {
+      office: grid.forecastOffice?.split("/").pop() || grid.gridId || null,
+      square: grid.gridId ? `${grid.gridId} ${grid.gridX},${grid.gridY}` : null,
+      elevation: grid.elevation?.value ?? null,
+      km: square ? round(distanceKm(lat, lon, ...square)) : null, // to the middle of the square
+      issued: issued ? local(issued) : null,
+    },
+  };
+  return { tz, today, time: local(obsTime ?? now), current, hours, days, source };
 }
 
 // Live weather at a zip: { tz, today, time, current, hours, days }. Throws NwsError when NWS is down.
@@ -381,9 +399,21 @@ export async function nwsLive(zip, lat, lon, elevation, env, { observation = tru
   ]);
   // No airport report near: the NWS's own station, then the forecast grid.
   const obs = !metar && p.station && observation
-    ? await nwsJson(`${API}/stations/${p.station}/observations/latest`).then((r) => r.properties).catch(() => null)
+    ? await nwsJson(`${API}/stations/${p.station}/observations/latest`).catch(() => null)
     : null;
-  return buildLive(grid.properties, obs, { tz: p.tz, lat, lon, elevation, metar });
+  return buildLive(grid.properties, obs?.properties, {
+    tz: p.tz, lat, lon, elevation, metar, square: middle(grid.geometry), obsAt: obs && {
+      id: p.station, name: obs.properties?.stationName || null, elevation: obs.properties?.elevation?.value ?? null,
+      km: obs.geometry?.coordinates ? round(distanceKm(lat, lon, obs.geometry.coordinates[1], obs.geometry.coordinates[0])) : null,
+    },
+  });
+}
+
+// [lat, lon] of the middle of a forecast square (a GeoJSON polygon whose last corner repeats the first).
+function middle(geometry) {
+  const ring = geometry?.coordinates?.[0]?.slice(0, -1);
+  if (!ring?.length) return null;
+  return [1, 0].map((k) => ring.reduce((a, c) => a + c[k], 0) / ring.length);
 }
 
 // Estimated UV index at a place right now, given the cloud cover now.
@@ -438,15 +468,19 @@ export function metarNow(m, { lat, lon, elevation = 0, now = Date.now() }) {
 }
 
 // The first of the preferred stations (ids, nearest first) with a usable report, else the nearest
-// reporting station within about 60 km. Returns metarNow's answer plus { station }, or null.
+// reporting station within about 60 km. Returns metarNow's answer plus { station, at: { name, km, elevation } }, or null.
 export async function nearestMetar(lat, lon, elevation, ids = [], now = Date.now()) {
   const d = 0.6;
   const box = [lat - d, lon - d / Math.cos(lat * RAD), lat + d, lon + d / Math.cos(lat * RAD)].map((v) => v.toFixed(2)).join(",");
   const reports = await fetchMetars(`bbox=${box}`);
   const at = { lat, lon, elevation, now };
+  const found = (w, m) => ({
+    ...w, station: m.icaoId,
+    at: { name: m.name || null, km: typeof m.lat === "number" ? round(distanceKm(lat, lon, m.lat, m.lon)) : null, elevation: m.elev ?? null },
+  });
   for (const id of ids) {
     const w = metarNow(reports.get(id), at);
-    if (w) return { ...w, station: id };
+    if (w) return found(w, reports.get(id));
   }
   let best = null;
   for (const m of reports.values()) {
@@ -454,7 +488,7 @@ export async function nearestMetar(lat, lon, elevation, ids = [], now = Date.now
     const km = 111.2 * Math.hypot(m.lat - lat, (m.lon - lon) * Math.cos(lat * RAD));
     if (km > 60 || (best && km >= best.km)) continue;
     const w = metarNow(m, at);
-    if (w) best = { km, w: { ...w, station: m.icaoId } };
+    if (w) best = { km, w: found(w, m) };
   }
   return best?.w ?? null;
 }

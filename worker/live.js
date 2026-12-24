@@ -5,6 +5,7 @@
 
 import { currentAqi } from "./airnow.js";
 import { nwsLive, NwsError } from "./nws.js";
+import { liveSource } from "./sources.js";
 
 export const LIVE_SECONDS = 600;
 
@@ -25,14 +26,17 @@ async function stationsOf(zip, env) {
   return row?.[5] || [];
 }
 
-// Returns { data: { tz, time, current, hours, days, aqi, aqiSource } } or { status } when NWS is down.
+// Returns { data: { tz, time, current, hours, days, source, aqi, aqiSource, aqiArea, aqiPollutant } } or { status } when NWS is down.
 export async function zipLive(zip, lat, lon, env, { air: withAir = true } = {}) {
   try {
     const [weather, air] = await Promise.all([
-      Promise.all([elevationOf(zip, env), stationsOf(zip, env)]).then(([elevation, stations]) => nwsLive(zip, lat, lon, elevation, env, { stations })),
+      Promise.all([elevationOf(zip, env), stationsOf(zip, env)]).then(async ([elevation, stations]) => {
+        const live = await nwsLive(zip, lat, lon, elevation, env, { stations });
+        return { ...live, source: await liveSource(live.source, elevation, (path) => asset(path, env)) };
+      }),
       withAir ? currentAqi(lat, lon, env) : null,
     ]);
-    return { data: { ...weather, aqi: air?.aqi ?? null, aqiSource: air?.source } };
+    return { data: { ...weather, aqi: air?.aqi ?? null, aqiSource: air?.source, aqiArea: air?.area ?? null, aqiPollutant: air?.pollutant ?? null } };
   } catch (err) {
     if (err instanceof NwsError) return { status: err.status };
     console.error("live", err);

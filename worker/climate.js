@@ -166,20 +166,26 @@ const SNOW_STATIONS = 3;
 // up to 3 within 50 km and 200 m, weighted by 1 / distance squared. stations: public/data/snow.json.
 // Null when there's none, or when the zip's elevation is unknown.
 export function snowTargets(stations, lat, lon, elevation) {
+  const use = snowStations(stations, lat, lon, elevation);
+  if (!use) return null;
+  const weights = use.map(([km]) => 1 / Math.max(km, 1) ** 2);
+  const total = weights.reduce((a, b) => a + b, 0);
+  return Array.from({ length: 12 }, (_, m) => round(use.reduce((a, [, vals], k) => a + weights[k] * vals[m], 0) / total, 1));
+}
+
+// The stations snowTargets blends, nearest first: [km, monthly normals, elevation m], or null.
+export function snowStations(stations, lat, lon, elevation) {
   if (!Array.isArray(stations) || elevation == null) return null;
   const near = [];
   const cos = Math.cos((lat * Math.PI) / 180);
   for (const [slat, slon, selev, vals] of stations) {
     if (Math.abs(slat - lat) > 0.5 || Math.abs(selev - elevation) > SNOW_ELEV_M) continue;
     const km = 111.2 * Math.hypot(slat - lat, (slon - lon) * cos);
-    if (km <= SNOW_KM) near.push([km, vals]);
+    if (km <= SNOW_KM) near.push([km, vals, selev]);
   }
   if (!near.length) return null;
   near.sort((a, b) => a[0] - b[0]);
-  const use = near.slice(0, SNOW_STATIONS);
-  const weights = use.map(([km]) => 1 / Math.max(km, 1) ** 2);
-  const total = weights.reduce((a, b) => a + b, 0);
-  return Array.from({ length: 12 }, (_, m) => round(use.reduce((a, [, vals], k) => a + weights[k] * vals[m], 0) / total, 1));
+  return near.slice(0, SNOW_STATIONS);
 }
 
 // Multipliers for ERA5's monthly snowfall: to the station normals where there are some and ERA5
