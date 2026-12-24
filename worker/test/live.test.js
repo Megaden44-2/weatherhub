@@ -64,20 +64,29 @@ test("/api/now answers live weather from the National Weather Service, and cache
   assert.match(body.days.sunrise[1], /T0[78]:\d\d$/, "Seattle sunrise is around 7 to 8 AM");
   assert.equal(body.aqi, null, "no AirNow key, no live AQI");
   assert.equal(body.aqiSource, "no key");
-  assert.ok(calls.every((u) => ["api.weather.gov", "aviationweather.gov"].includes(new URL(u).hostname) || u.endsWith("/live-data/live-spots.bin")));
+  assert.ok(calls.every((u) => ["api.weather.gov", "aviationweather.gov", "api.tidesandcurrents.noaa.gov"].includes(new URL(u).hostname) || u.endsWith("/live-data/live-spots.bin")));
   assert.ok(calls.some((u) => u.includes("/points/")));
   assert.ok(calls.some((u) => u.includes("bbox=")), "current conditions from the nearest airport's report");
   assert.ok(!calls.some((u) => u.includes("/observations/latest")), "the NWS station only when no airport reports");
   assert.equal(body.current.precip, 0.5);
+  assert.match(body.tides.station.name, /^Seattle/, "tides from the station on Elliott Bay");
+  assert.equal(body.tides.times.filter((x) => x.time.startsWith(body.days.date[6] ?? body.days.date.at(-1))).length, 4, "through the last day shown");
+  assert.equal(body.tides.curve.m.length, 4 * 48);
 
   await Promise.all(waits);
   const before = calls.length;
   await get("/api/now?zip=98121");
   assert.equal(calls.length, before, "second request comes from the cache");
-  // A new 10-minute slot: the grid point comes from KV, so only the grid, airport reports and NOAA's map values are fetched.
+  // A new 10-minute slot: the grid point comes from KV, so only the grid, airport reports, NOAA's map values and the tides (kept at the edge for a day) are fetched.
   cached = new Map();
   await get("/api/now?zip=98121");
-  assert.equal(calls.length - before, 3);
+  assert.equal(calls.length - before, 5);
+});
+
+test("/api/now has no tides inland, and doesn't ask NOAA for them", async () => {
+  const body = await (await get("/api/now?zip=80202")).json();
+  assert.equal(body.tides, null);
+  assert.ok(!calls.some((u) => u.includes("tidesandcurrents")));
 });
 
 test("/api/now adds AirNow's current AQI when a key is set, and says when NWS is down", async () => {

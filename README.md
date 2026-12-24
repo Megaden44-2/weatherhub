@@ -70,6 +70,10 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   Forecast share `/api/now`; its `week` has every hour of the days shown. Some Weather Service offices give rain amounts
   only about 3 days out, so later days there show the chance of rain alone. An address without a view opens on Live, or on
   Historical (`&view=year`) where Live takes Plus or the visitor is offline; the map opens on Live too.
+- Near the coast, `/api/now` also has `tides` (`worker/tides.js`, drawn by `public/tides.js`): NOAA's predicted highs and
+  lows from the nearest tide station within 10 miles, plus its detailed curve where there is one (elsewhere the page draws
+  one between the highs and lows). The stations are in `public/data/tides.json` (`scripts/build-tides.py`). Without an
+  answer from NOAA the page just shows no tides.
 - Compare works in all three (`?zip=98101&vs=33101`, plus the view): typical years side by side, or
   both places' `/api/now` answers (`public/live-compare.js`), with hours matched by the actual moment
   across time zones and days by date.

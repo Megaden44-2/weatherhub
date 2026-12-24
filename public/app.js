@@ -3,10 +3,10 @@ import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudg
 import { band, scoreRing, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=10";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=2";
-import { openDay, renderForecast } from "./forecast.js?v=3";
-import { renderLive, weather } from "./live.js?v=14";
+import { openDay, renderForecast } from "./forecast.js?v=4";
+import { renderLive, weather } from "./live.js?v=15";
 import { yearSourcesHtml } from "./sources.js?v=4";
-import { renderLiveCompare } from "./live-compare.js?v=11";
+import { renderLiveCompare } from "./live-compare.js?v=12";
 import { describe, plainSky, Sky, skyColors } from "./sky.js?v=4";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";

@@ -1,8 +1,8 @@
 // Tides for places near the coast: the next highs and lows, drawn as the water rising and falling, on the Live view,
-// and each day's highs and lows on the Forecast view. t is /api/now's `tides`, or missing away from the coast:
+// and each day's highs and lows on the Forecast view. t is /api/now's `tides` (worker/tides.js), null away from the coast:
 //   { station: { id, name, km }, times: [{ time: "2026-12-24T03:12" (local), m: 3.2 (above the low tide mark), high: true }],
 //     curve: { from: "2026-12-23T00:00", step: 30 (minutes), m: [...] } or null: NOAA's own curve, which not every station has }
-import { timeText } from "./live.js?v=14";
+import { timeText } from "./live.js?v=15";
 
 const HOUR = 3600000;
 const ms = (iso) => Date.parse(`${iso}:00Z`); // local times, compared with each other only
@@ -47,7 +47,7 @@ export function tideCard(t, { time, us, esc }) {
         <path d="${line}L${x1} ${PH}L${x0} ${PH}z" fill="url(#tideFill)"/><path d="${line}" fill="none" stroke="#a5deff" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>
       <i class="tide-now" style="left:${pct(X(now))};top:${here.toFixed(1)}px"></i>
       <ol aria-label="Next high and low tides">${marks.map((x) => `<li class="${x.high ? "hi" : "lo"}" style="left:clamp(38px, ${pct(X(ms(x.time)))}, calc(100% - 38px));top:${Y(x.m).toFixed(1)}px"><b>${timeText(x.time)}</b><span>${x.high ? "High" : "Low"} ${height(x.m, us)}</span></li>`).join("")}</ol></div>
-    <p class="note">Predicted at ${esc(t.station.name)}, ${us ? `${Math.max(1, Math.round(t.station.km / 1.609))} mi` : `${Math.max(1, Math.round(t.station.km))} km`} away. Heights are above the average low tide. Not for navigation.</p></section>`;
+    <p class="note">Predicted at ${esc(t.station.name)}, ${us ? `${Math.max(1, Math.round(t.station.km / 1.609))} mi` : `${Math.max(1, Math.round(t.station.km))} km`} away. Not for navigation.</p></section>`;
 }
 
 // One date's highs and lows for the Forecast view, as [name, value] facts. [] away from the coast.

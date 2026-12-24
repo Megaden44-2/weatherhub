@@ -20,6 +20,7 @@ import { EXTRAS_VERSION, withExtras } from "./air.js";
 import { SOURCES_VERSION, yearSources } from "./sources.js";
 import { liveError, LIVE_SECONDS, zipLive } from "./live.js";
 import { cronLiveMap, liveMap } from "./livemap.js";
+import { tidesFor } from "./tides.js";
 import { forecastGrid, liveGrid } from "./livegrid.js";
 import { national, nationalTick } from "./national.js";
 import { ads, withAdsMeta } from "./ads.js";
@@ -225,21 +226,22 @@ async function recent(request, url, env, ctx) {
   return response;
 }
 
-// GET /api/now?zip=98101: live weather (current conditions, next 24 hours, next 7 days by day and by hour).
+// GET /api/now?zip=98101: live weather (current conditions, next 24 hours, next 7 days by day and by hour),
+// and the tides near the coast (worker/tides.js).
 // Cached for 10 minutes; the cache key moves on every 10 minutes so answers stay fresh.
 async function now(request, url, env, ctx) {
   const zip = (url.searchParams.get("zip") || "").trim();
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
   const slot = Math.floor(Date.now() / (LIVE_SECONDS * 1000));
-  const cacheKey = new Request(`${url.origin}/api/now?zip=${zip}&v=2&s=${slot}`);
+  const cacheKey = new Request(`${url.origin}/api/now?zip=${zip}&v=3&s=${slot}`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   const place = await lookupZip(zip, url, env);
   if (!place) return json({ error: `We couldn't find zip code ${zip}.` }, 404);
   const [lat, lon, city, state] = place;
-  const got = await zipLive(zip, lat, lon, env);
+  const [got, tides] = await Promise.all([zipLive(zip, lat, lon, env), tidesFor(lat, lon, env)]);
   if (!got.data) return json({ error: liveError(got.status) }, 503);
-  const response = json({ zip, place: { city, state, lat, lon }, ...got.data }, 200, { "Cache-Control": `public, max-age=${LIVE_SECONDS}` });
+  const response = json({ zip, place: { city, state, lat, lon }, ...got.data, tides }, 200, { "Cache-Control": `public, max-age=${LIVE_SECONDS}` });
   ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
   return response;
 }
