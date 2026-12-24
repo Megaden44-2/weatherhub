@@ -46,7 +46,7 @@ export function tideCard(t, { time, us, esc }) {
         <defs><linearGradient id="tideFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5fc4ff" stop-opacity="0.75"/><stop offset="1" stop-color="#1f6fd0" stop-opacity="0.35"/></linearGradient></defs>
         <path d="${line}L${x1} ${PH}L${x0} ${PH}z" fill="url(#tideFill)"/><path d="${line}" fill="none" stroke="#a5deff" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>
       <i class="tide-now" style="left:${pct(X(now))};top:${here.toFixed(1)}px"></i>
-      <ol aria-label="Next high and low tides">${marks.map((x) => `<li class="${x.high ? "hi" : "lo"}" style="left:${pct(X(ms(x.time)))};top:${Y(x.m).toFixed(1)}px"><b>${timeText(x.time)}</b><span>${x.high ? "High" : "Low"} ${height(x.m, us)}</span></li>`).join("")}</ol></div>
+      <ol aria-label="Next high and low tides">${marks.map((x) => `<li class="${x.high ? "hi" : "lo"}" style="left:clamp(38px, ${pct(X(ms(x.time)))}, calc(100% - 38px));top:${Y(x.m).toFixed(1)}px"><b>${timeText(x.time)}</b><span>${x.high ? "High" : "Low"} ${height(x.m, us)}</span></li>`).join("")}</ol></div>
     <p class="note">Predicted at ${esc(t.station.name)}, ${us ? `${Math.max(1, Math.round(t.station.km / 1.609))} mi` : `${Math.max(1, Math.round(t.station.km))} km`} away. Heights are above the average low tide. Not for navigation.</p></section>`;
 }
 
