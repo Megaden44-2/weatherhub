@@ -16,7 +16,8 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
      of the up to 3 nearest NOAA airport stations (hourly Integrated Surface Database), weighted by
      1 / distance², with temperatures shifted month by month to the zip's own NOAA nClimGrid
      normals (5 km grid; Alaska, Hawaii and Puerto Rico use the lapse rate), dew point shifted
-     2 °C per km of height, wind x0.86 (the level the site showed with ERA5), rain from the nearest
+     2 °C per km of height, wind adjusted from each airport to where the zip's people
+     live (NOAA's HRRR model, `scripts/build-wind-local.py`; lower 48) and x0.86 (the level the site showed with ERA5), rain from the nearest
      station that reports it, and cloud cover from ERA5 (NSF NCAR's copy on AWS), since airport
      ceilometers only see clouds below 12,000 ft.
   3. Scales the daily rain and snow, month by month, so each month's average matches NOAA's
@@ -127,6 +128,11 @@ rebuild `YEAR_PERCENTILES` (`scripts/zip-scores.mjs`, then `scripts/year-percent
   live air quality: EPA [AirNow](https://docs.airnowapi.org/) (free key). All public domain, free,
   and fine for commercial use. Nothing calls Open-Meteo any more. `/api/now` also says where its
   AQI came from (`aqiSource`: "AirNow", "no key", "no monitor nearby" or AirNow's error status).
+- Local wind: NOAA's [HRRR](https://rapidrefresh.noaa.gov/hrrr/) model (3 km, `s3://noaa-hrrr-bdp-pds`), public domain, and Census
+  population by tract. After `npm run noaa -- data DIR`, run `npm run wind-local -- DIR`, then refresh the scores (see the top of
+  `scripts/build-wind-local.py`).
+- How accurate it is: `python3 scripts/check-accuracy.py DIR` hides each station, predicts it from its neighbors and compares; it also
+  checks wind against EPA's monitors and rain against volunteers' gauges. Rerun it after changing how a zip's day is made.
 - Precipitation normals: NOAA nClimGrid (5 km grid from rain gauges, lower 48), averaged over
   1991-2020, and NOAA's 1991-2020 station normals for Alaska, Hawaii and Puerto Rico (nearest
   station within 30 km). Wet days per month come from the station normals' day counts (up to 3

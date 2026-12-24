@@ -12,6 +12,9 @@ export const NOAA_LAST = 2025;
 const N_DAYS = 3653; // 2016-01-01 to 2025-12-31
 const MISSING = -32768;
 const WIND_SCALE = 0.86; // keeps wind at the level the site showed with ERA5
+// What a station's wind is multiplied by for a zip. local: the station entry's third value, in % (how windy the zip
+// is next to that airport, from scripts/build-wind-local.py); none outside the lower 48.
+export const windFactor = (local) => (WIND_SCALE * (local ?? 100)) / 100;
 const SUN_SCALE = 0.81;
 const LAPSE = 0.0065; // °C per m
 const DEW_LAPSE = 0.002;
@@ -101,10 +104,11 @@ export function synthDaily(lat, info, stations, cloud, cal = CALENDAR) {
   const dew = new Float64Array(N_DAYS), wind = new Float64Array(N_DAYS);
   const wT = new Float64Array(N_DAYS), wN = new Float64Array(N_DAYS), wA = new Float64Array(N_DAYS);
   const wD = new Float64Array(N_DAYS), wW = new Float64Array(N_DAYS);
-  for (const [id, km10] of near) {
+  for (const [id, km10, local] of near) {
     const st = stations[id];
     if (!st) continue; // this year's records skip stations NOAA's daily service doesn't carry
     const w = 1 / Math.max(km10 / 10, 5) ** 2;
+    const toLocal = windFactor(local);
     const lapse = (st.elevation - elevation) * LAPSE;
     const dhi = z24 ? byDay(st.tmaxMonths.map((s, m) => z24[m] / 10 - s), cal) : null;
     const dlo = z24 ? byDay(st.tminMonths.map((s, m) => z24[12 + m] / 10 - s), cal) : null;
@@ -121,7 +125,7 @@ export function synthDaily(lat, info, stations, cloud, cal = CALENDAR) {
       if (d === d) { dew[i] += w * d; wD[i] += w; }
       v = st.app[i] + hi + (dewShift ? 0.33 * (vapour(d) - vapour(sd)) : 0);
       if (v === v) { app[i] += w * v; wA[i] += w; }
-      v = st.wind[i] * WIND_SCALE;
+      v = st.wind[i] * toLocal;
       if (v === v) { wind[i] += w * v; wW[i] += w; }
     }
   }

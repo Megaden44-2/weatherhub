@@ -12,7 +12,8 @@ How a zip's day is made (2016-2025, the same 10 years the site averages now):
     nClimGrid (a 5 km grid built from ~10,000 stations), which knows about hills and coasts.
     Alaska, Hawaii and Puerto Rico (outside nClimGrid) use the standard lapse rate instead.
   - Dew point: the stations', shifted 2 °C per km of height difference (as worker/climate.js).
-  - Wind: the stations', times 0.86, which keeps the site's wind at the level it shows today (at 16
+  - Wind: the stations', times each zip's own factor for that station (scripts/build-wind-local.py,
+    lower 48), then times 0.86, which keeps the site's wind at the level it shows today (at 16
     cities airport anemometers averaged 16% above ERA5; Derek chose 12/14 to leave wind as it is).
   - Clouds: airport ceilometers only see below 12,000 ft, so their cloud cover runs ~5-20 points
     low. Clouds come from ERA5 instead (NSF NCAR's copy on AWS, s3://nsf-ncar-era5, Copernicus
@@ -42,7 +43,7 @@ does here), all in public/data/noaa/:
                      tmax, tmin, apparent max, dew point (°C), wind (km/h, as measured), rain (mm).
                      Missing: -32768.
   cloud/<tile>.bin   uint8 daily cloud % for each 0.25° cell a zip uses, one block per cell (255 missing).
-  zips/<abc>.json    {zip: [elevation m, [[station, km x10], ...], rain station or null, cloud tile,
+  zips/<abc>.json    {zip: [elevation m, [[station, km x10, wind factor % (added by build-wind-local.py; rerun it after this)], ...], rain station or null, cloud tile,
                      cell's block in it, 24 nClimGrid monthly tmax then tmin means x10 or null]}
 Needs numpy, pandas, netCDF4, h5py, fsspec, scipy, pillow.
 """
@@ -272,9 +273,9 @@ def vapour(dew):
     return 6.105 * np.exp(17.27 * dew / (237.7 + dew))
 
 
-def synth(lat, lon, elev, stations, grid, clouds, every, rainy):
+def synth(lat, lon, elev, stations, grid, clouds, every, rainy, local_wind=None):
     """Open-Meteo-shaped `daily` for the point, plus which stations made it. every and rainy are
-    StationIndex objects for all stations and for those that report rain."""
+    StationIndex objects for all stations and for those that report rain. local_wind: {station: wind factor in %}."""
     near = every.near(lat, lon, STATIONS_PER_ZIP)
     if not near:
         return None
@@ -295,7 +296,7 @@ def synth(lat, lon, elev, stations, grid, clouds, every, rainy):
             "tmin": arr["tmin"] + dlo,
             "app": arr["app"] + dhi + 0.33 * (vapour(dew) - vapour(arr["dew"])),
             "dew": dew,
-            "wind": arr["wind"] * WIND_SCALE,
+            "wind": arr["wind"] * WIND_SCALE * (local_wind or {}).get(sid, 100) / 100,
         }
         for k, v in vals.items():
             ok = ~np.isnan(v)
@@ -452,7 +453,9 @@ def main():
         for z in zips:
             lat, lon = points[z][:2]
             elev = elevation(lat, lon, folder)
-            res = synth(lat, lon, elev, stations, grid, clouds, every, rainy)
+            shard = json.load(open(os.path.join(ROOT, "noaa", "zips", f"{z[:3]}.json")))
+            local_wind = {s[0]: s[2] for s in shard.get(z, [0, []])[1] if len(s) > 2}
+            res = synth(lat, lon, elev, stations, grid, clouds, every, rainy, local_wind)
             if res is None:
                 print(z, "no station within", STATION_KM, "km")
                 continue

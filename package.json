@@ -17,6 +17,7 @@
     "map-scores": "python3 scripts/match-map-scores.py",
     "map-rescore": "python3 scripts/rescore-map.py && python3 scripts/match-map-scores.py",
     "noaa": "python3 scripts/build-noaa.py",
+    "wind-local": "python3 scripts/build-wind-local.py",
     "city-coords": "python3 scripts/build-city-coords.py"
   },
   "devDependencies": {

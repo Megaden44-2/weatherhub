@@ -22,6 +22,7 @@ function words(us) {
   return w;
 }
 
+const percent = (v) => (v ? `${v > 0 ? "+" : "−"}${Math.abs(v)}%` : "no change");
 const list = (xs) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const row = (title, side, lines) => `<li><p><b>${title}</b>${side ? `<span>${side}</span>` : ""}</p>${lines.filter(Boolean).map((l) => `<p>${l}</p>`).join("")}</li>`;
 const part = (title, rows, note) => `<section><h3>${title}</h3>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}${note ? `<p>${note}</p>` : ""}</section>`;
@@ -46,12 +47,14 @@ export function yearSourcesHtml(c, { us, esc }) {
 
   parts.push(part("Temperature, humidity and wind", s.stations.map((x) => row(name(x), s.stations.length > 1 ? `${x.share}% of the blend` : "", [
     `${w.dist(x.km)} away · at ${w.height(x.elevation)}, ${w.than(x.elevation, here)}`,
-    `Corrected to this zip: highs ${w.shift(x.hi)}, lows ${w.shift(x.lo)}, dew point ${w.shift(x.dew)}`,
+    `Corrected to this zip: highs ${w.shift(x.hi)}, lows ${w.shift(x.lo)}, dew point ${w.shift(x.dew)}, wind ${percent(x.wind)}`,
   ])), `Hourly airport readings, ${years}. ${s.stations.length > 1 ? "Closer stations count more, and the others fill in when one is missing a day. " : ""}` +
     `${s.grid
       ? `Highs and lows are shifted month by month to match NOAA's climate map at this zip (a ${us ? "3-mile" : "5 km"} grid that accounts for hills and coasts); the figures above are the average over the year.`
       : `Highs and lows are shifted for height, ${us ? "3.6° per 1,000 ft" : "6.5° per 1,000 m"}, since NOAA's climate map doesn't cover this area.`} ` +
-    `Dew point is shifted ${us ? "1.1° per 1,000 ft" : "2° per 1,000 m"} of height. Wind is lowered 14%, since airport readings run windier than the area around them.`));
+    `Dew point is shifted ${us ? "1.1° per 1,000 ft" : "2° per 1,000 m"} of height. ${s.localWind
+      ? `Wind is adjusted from each airport to where people in this zip live, using NOAA's 2-mile weather model (HRRR), then lowered 14%, since airports are more open than the places around them.`
+      : "Wind is lowered 14%, since airport readings run windier than the area around them."}`));
 
   const r = s.rain;
   const rain = r.name ? [row(name(r), "", [

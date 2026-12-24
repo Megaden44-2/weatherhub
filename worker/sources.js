@@ -4,8 +4,9 @@
 // and worker/nws.js (live); change them together. Metric, like the rest of the API.
 
 import { snowStations } from "./climate.js";
+import { windFactor } from "./noaa.js";
 
-export const SOURCES_VERSION = 1; // bump when what yearSources answers changes, to refresh cached answers (with CLIMATE_VERSION in public/score.js)
+export const SOURCES_VERSION = 2; // bump when what yearSources answers changes, to refresh cached answers (with CLIMATE_VERSION in public/score.js)
 
 const N_DAYS = 3653;
 const MISSING = -32768;
@@ -20,9 +21,9 @@ function rainPerYear(file) {
   return n ? (sum / n) * 365.25 : null;
 }
 
-// Returns { elevation, grid, stations: [{ name, id, km, elevation, share, hi, lo, dew }], rain, snow, gust }, or
+// Returns { elevation, grid, stations: [{ name, id, km, elevation, share, hi, lo, dew, wind }], rain, snow, gust }, or
 // null for a zip without data. share: % of the blend on a day all of them report. hi, lo: the average shift made
-// to that station's highs and lows (°C); grid: whether that's to NOAA's climate grid or by height alone.
+// to that station's highs and lows (°C); wind: the change made to its wind, in %; grid: whether that's to NOAA's climate grid or by height alone.
 export async function yearSources({ zip, lat, lon, cell, normals }, getJson, getBytes) {
   const [shard, names, snow] = await Promise.all([
     getJson(`/data/noaa/zips/${zip.slice(0, 3)}.json`), getJson("/data/noaa/stations.json"), getJson("/data/noaa/snow-stations.json"),
@@ -34,12 +35,12 @@ export async function yearSources({ zip, lat, lon, cell, normals }, getJson, get
   const [rainFile, ...files] = await Promise.all([rainId, ...near.map(([id]) => id)].map((id) => (id ? getBytes(`/data/noaa/st/${id}.bin`) : null)));
   const weights = near.map(([, km10]) => 1 / Math.max(km10 / 10, 5) ** 2);
   const total = weights.reduce((a, b) => a + b, 0);
-  const stations = near.flatMap(([id, km10], k) => {
+  const stations = near.flatMap(([id, km10, local], k) => {
     if (!files[k]) return [];
     const head = new Int16Array(files[k], 0, 25);
     const height = head[0] - elevation;
     const shift = (from) => (z24 ? mean(Array.from({ length: 12 }, (_, m) => z24[from + m] - head[1 + from + m])) / 10 : height * 0.0065);
-    return [{ ...label(id), km: km10 / 10, elevation: head[0], share: round((100 * weights[k]) / total), hi: round(shift(0), 1), lo: round(shift(12), 1), dew: round(height * 0.002, 1) }];
+    return [{ ...label(id), km: km10 / 10, elevation: head[0], share: round((100 * weights[k]) / total), hi: round(shift(0), 1), lo: round(shift(12), 1), dew: round(height * 0.002, 1), wind: round(100 * windFactor(local) - 100) }];
   });
   const at = names[rainId];
   const deg = Math.PI / 180;
@@ -47,6 +48,7 @@ export async function yearSources({ zip, lat, lon, cell, normals }, getJson, get
   return {
     elevation,
     grid: Boolean(z24),
+    localWind: near.every((s) => s[2] != null),
     stations,
     rain: {
       ...(rainFile && at ? { ...label(rainId), km: round(111.2 * Math.hypot(at[2] - lat, (at[3] - lon) * Math.cos(lat * deg)), 1), elevation: at[4], measured: round(rainPerYear(rainFile)) } : {}),
