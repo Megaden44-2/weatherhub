@@ -1377,6 +1377,9 @@ function renderMonths() {
   $("months").innerHTML = labels
     .map((t, i) => `<button type="button" role="radio" data-month="${i}" aria-checked="${i === month}" aria-label="${i === 0 ? "Whole year" : MONTH_NAMES[i - 1]}">${t}</button>`)
     .join("");
+  // Phones show about half the year at once: start on the picked month.
+  const [list, on] = [$("months"), $("months").children[month]];
+  if (on) list.scrollLeft = on.offsetLeft - list.offsetLeft - (list.clientWidth - on.offsetWidth) / 2;
 }
 
 function legendLabel(l, u) {
