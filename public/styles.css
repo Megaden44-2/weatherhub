@@ -1014,10 +1014,16 @@ a.pill { text-decoration: none; }
   .windrow { gap: 18px; } .compass { width: 142px; }
 }
 @media (min-width: 1280px) { .live-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } .gt { min-height: 190px; } .drop, .tube { width: 62px; height: 80px; } }
-/* ---------- The sky behind the place page (public/sky.js, renderSky in app.js) and the map page ----------
+/* ---------- The sky behind the place page (public/sky.js, renderSky in app.js), the map page and the city guides ----------
    index.html starts with it on, so the page never flashes white while it loads. */
 .sky { position: fixed; inset: 0; height: 100lvh; z-index: -1; pointer-events: none; background: linear-gradient(#1d4575, #2c5f97, #3b73ac); }
 .night .sky { background: linear-gradient(#0c1430, #16234a, #223462); }
+/* The page's own colour shows behind a phone's clock and tints the browser's bar: the sky's top, dimmed as the sky is.
+   The place page sets it from its live sky (renderSky). */
+body.sky-on { background: #1d4575; }
+.night body.sky-on { background: #0c1430; }
+[data-theme="dark"] body.sky-on { background: #163459; }
+.night[data-theme="dark"] body.sky-on { background: #0a1128; }
 .sky canvas { display: block; width: 100%; height: 100%; }
 /* Everything on the sky reads as white, on tinted glass, in both themes. Dark dims the sky a little. */
 :root[data-theme="dark"] .sky::after { content: ""; position: absolute; inset: 0; background: rgb(5 9 18 / 0.28); }
@@ -1033,7 +1039,7 @@ body.sky-on .card, body.sky-on .gt { -webkit-backdrop-filter: blur(16px) saturat
 body.sky-on.sky-lite .page { --card: rgb(12 30 58 / 0.55); }
 /* Nothing behind the cards to frost on the calm sky, or no time to on a slow device. */
 body.sky-on.sky-calm .card, body.sky-on.sky-calm .gt, body.sky-on.sky-lite .card, body.sky-on.sky-lite .gt { -webkit-backdrop-filter: none; backdrop-filter: none; }
-body.sky-on .hero-text, body.sky-on .foot, body.sky-on .live-foot { text-shadow: 0 1px 4px rgb(6 18 38 / 0.55); }
+body.sky-on .hero-text, body.guide.sky-on .hero, body.sky-on .foot, body.sky-on .live-foot { text-shadow: 0 1px 4px rgb(6 18 38 / 0.55); }
 body.sky-on .cmp-fade { background: rgb(18 38 68); opacity: 0.6; }
 body.sky-on .cmp-dot { border-color: #fff; box-shadow: 0 0 0 2px rgb(9 27 54 / 0.7); }
 body.sky-on .carrow circle { fill: var(--dot); }

@@ -1,5 +1,12 @@
 /* City guide pages (/weather, /weather/tx/austin), on top of styles.css. */
 .guide main { display: flex; flex-direction: column; gap: 20px; }
+/* What stands behind a table's first column while the rest scrolls under it: the cards' colour on the sky, but solid. */
+.guide { --stick: #23497a; }
+.night .guide { --stick: #13224a; }
+[data-theme="dark"] .guide { --stick: #1c3b60; }
+.night[data-theme="dark"] .guide { --stick: #0f1a38; }
+/* The shadow that lifts the title off the sky is not for what sits on a button or card. */
+.guide .hero :is(.cta, .pill, .vs-side, .lost-badge) { text-shadow: none; }
 .toplink { color: var(--text); font-weight: 600; font-size: 15px; text-decoration: none; opacity: 0.9; }
 .toplink:hover { text-decoration: underline; }
 
@@ -43,8 +50,8 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
   .scrolls { margin-right: -18px; padding-right: 18px; mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
   .scrolls table { width: max-content; min-width: 100%; }
   .scrolls tr > :last-child { padding-right: 40px; }
-  .scrolls th:first-child { position: sticky; left: 0; z-index: 1; padding-left: 0; background: var(--card); }
-  .scrolls tr.best th { background: linear-gradient(rgb(var(--fg) / calc(0.1 * var(--tint))) 0 0), var(--card); }
+  .scrolls th:first-child { position: sticky; left: 0; z-index: 1; padding-left: 0; background: var(--stick); }
+  .scrolls tr.best th { background: linear-gradient(rgb(var(--fg) / calc(0.1 * var(--tint))) 0 0), var(--stick); }
 }
 
 .section { font-size: 22px; font-weight: 500; margin: 8px 0 -4px; }
@@ -198,6 +205,7 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
   height: 44px; border-radius: 12px; border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint))); background: var(--field);
   color: var(--text); padding: 0 12px; font: 500 16px Inter, sans-serif;
 }
+.embed-select option { background: var(--panel); color: var(--text); }
 
 /* The city picker and folded lists on /compare */
 .pick { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 10px 14px; margin-top: 18px; width: 100%; }
@@ -207,6 +215,7 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
   width: 100%; height: 48px; box-sizing: border-box; border-radius: 24px; border: 1px solid rgb(var(--fg) / calc(0.3 * var(--tint)));
   background: var(--field); color: var(--text); padding: 0 18px; font: 500 16px Inter, sans-serif;
 }
+.pick-field input::placeholder { color: rgb(var(--fg) / 0.7); }
 .pick-field input:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .pick .vs-mid { line-height: 48px; }
 .pick .cta { margin: 0; height: 48px; border: 0; border-radius: 24px; font: 600 16px Inter, sans-serif; cursor: pointer; }
