@@ -1,16 +1,16 @@
-import "./shell.js?v=7";
+import "./shell.js?v=8";
 import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudge.js?v=3"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { band, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=9";
+import { band, scoreRing, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=10";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
-import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderForecast } from "./forecast.js?v=1";
-import { renderLive, weather } from "./live.js?v=13";
+import { bestMonths, cityPath, visitSummary } from "./visit.js?v=2";
+import { renderForecast } from "./forecast.js?v=2";
+import { renderLive, weather } from "./live.js?v=14";
 import { yearSourcesHtml } from "./sources.js?v=4";
-import { renderLiveCompare } from "./live-compare.js?v=10";
+import { renderLiveCompare } from "./live-compare.js?v=11";
 import { describe, plainSky, Sky, skyColors } from "./sky.js?v=4";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
-import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=3";
+import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=4";
 import "./embed-ui.js?v=1"; // "Embed" button next to Save and Compare
 
 // Fairweather front end: looks up /api/climate?zip=… and draws the widgets.
@@ -319,30 +319,30 @@ function render() {
   $("place").textContent = place.city ? `${place.city}, ${place.state}` : `Zip ${c.zip}`;
   const standing = yearPercentile(exactAverage(days.score));
   $("heroScoreNum").textContent = avg;
-  $("heroScoreBand").textContent = "average";
-  $("heroScore").style.setProperty("--badge", BAND_COLORS[yearBand(exactAverage(days.score))]);
-  $("heroScore").setAttribute("aria-label", `Year-round nice weather score: ${avg} out of 100, nicer than ${standing}% of US zip codes`);
+  $("heroScore").style.setProperty("--v", avg);
+  $("heroScore").style.setProperty("--c", BAND_COLORS[yearBand(exactAverage(days.score))]);
+  $("heroScore").setAttribute("aria-label", `Year-round Fairweather score: ${avg} out of 100, nicer than ${standing}% of US zip codes`);
   $("heroBest").textContent = bestText(best);
   updateSaveButton();
 
-  // Nice weather score
+  // Fairweather score
   const ranked = months.map((m, i) => ({ ...m, i })).sort((a, b) => b.score - a.score);
   const worst = ranked[ranked.length - 1];
   $("heroScoreLabel").innerHTML =
-    `<strong>Nicer than ${standing}% of US zip codes</strong>${c.counts ? `, with ${c.counts.year.great} great days a year` : ""}. ` +
+    `<strong>Fairweather score ${avg} for the year</strong>, nicer than ${standing}% of US zip codes${c.counts ? `, with ${c.counts.year.great} great days a year` : ""}. ` +
     `<span class="hero-wide">Scores peak at ${best.score} around ${dayName(best.peak)} and are lowest in ${MONTHS[worst.i]} (${worst.score}).</span>`;
   $("scoreSummary").textContent =
     `Nicest in ${MONTHS[ranked[0].i]} (${ranked[0].score}, ${band(ranked[0].score)}). ` +
     `Least nice in ${MONTHS[worst.i]} (${worst.score}, ${band(worst.score)}).`;
   dailyChart($("scoreChart"), {
-    label: "Nice weather score for each day of the year",
+    label: "Fairweather score for each day of the year",
     values: days.score, min: 0, max: 100, height: 200, kind: "bars",
     color: (v) => BAND_COLORS[band(v)],
     overlay: yearLines(yearScores()),
   }, (i) => {
     showBreakdown(i);
     $("scoreReadout").textContent =
-      `${i === TODAY ? "Today, " : ""}${dayName(i)}: ${days.score[i]} (${band(days.score[i])}) · ` +
+      `${i === TODAY ? "Today, " : ""}${dayName(i)}: score ${days.score[i]} (${band(days.score[i])}) · ` +
       `${fmt.temp(days.hi[i])}° / ${fmt.temp(days.lo[i])}° · ${days.wet[i]}% chance of rain · ` +
       `${days.cloud[i]}% cloud · ${fmt.wind(days.wind[i])} ${fmt.windUnit()} wind` +
       (yearScores()?.[i] != null ? ` · ${THIS_YEAR}: scored ${yearScores()[i]} (7-day average)` : "");
@@ -583,7 +583,7 @@ function renderMinis(days, months, best) {
     : pick.map(short).join(", ");
   setMini("visitCard", {
     title: "Best time", value: bestText,
-    sub: `Peaks at ${best.score} around ${dayName(best.peak)}`,
+    sub: `Score peaks at ${best.score} around ${dayName(best.peak)}`,
     chart: spark({ values: months.map(() => 1), min: 0, max: 1, colors: bandColors }),
   });
 
@@ -1015,7 +1015,7 @@ function refreshSaved(c) {
 function renderSaved() {
   const list = loadSaved().map((p) => ({ ...p, score: outdated(p) ? null : p.avg }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.peak - a.peak);
-  $("savedHint").textContent = "Ranked by year-round average score. Tap a place to open it.";
+  $("savedHint").textContent = "Ranked by Fairweather score for the year, out of 100. Tap a place to open it.";
   if (list.some((p) => p.score == null)) updateSaved();
   $("placesCount").hidden = list.length === 0;
   $("placesCount").textContent = list.length;
@@ -1031,9 +1031,8 @@ function renderSaved() {
     return `<li class="saved-row${current}">` +
       `<span class="rank">${n + 1}</span>` +
       `<div class="saved-main"><a href="?zip=${p.zip}" data-zip="${p.zip}" class="saved-name"><strong>${esc(name)}</strong>` +
-      `<span>${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}</span></a>` +
-      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score ?? 0}%;background:${BAND_COLORS[yearBand(p.score ?? 0)]}"></span></span></div>` +
-      `<span class="saved-score" aria-label="Average score ${p.score ?? "loading"}">${p.score ?? "…"}</span>` +
+      `<span>${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}</span></a></div>` +
+      scoreRing(p.score, BAND_COLORS[yearBand(p.score ?? 0)], "", `role="img" aria-label="Fairweather score ${p.score ?? "loading"}"`) +
       `<button type="button" class="remove" data-remove="${p.zip}" aria-label="Remove ${esc(name)}">` +
       `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
       `</li>`;
@@ -1485,7 +1484,7 @@ function renderVersus() {
   const stretch = (c) => (c.best.start === c.best.end ? `around ${dayName(c.best.peak)}` : `${dayName(c.best.start)} to ${dayName(c.best.end)}`);
   const head = (c, cls) =>
     `<div class="vs-place"><h3><span class="${cls}"></span>${esc(nameOf(c))}</h3>` +
-    `<div class="num">${avgOf(c)}</div><div class="sub">Nicer than ${yearPercentile(exactAverage(c.days.score))}% of US zip codes · best ${stretch(c)}</div></div>`;
+    `${scoreRing(avgOf(c), BAND_COLORS[yearBand(exactAverage(c.days.score))], "lg")}<div class="sub">Nicer than ${yearPercentile(exactAverage(c.days.score))}% of US zip codes · best ${stretch(c)}</div></div>`;
   const muggy = (c) => Math.round(c.days.dew.filter((d) => fmt.tempF(d) >= 65).length / 7);
   const sunniest = (c) => {
     let best = 0;
@@ -1495,7 +1494,7 @@ function renderVersus() {
   const greatDays = (c) => (c.counts ? c.counts.year.great : null);
   // [label, value A, value B, shown(v), winner: 1 = higher is better, -1 = lower is better, 0 = none]
   const rows = [
-    ["Average score", avgOf(A), avgOf(B), (v) => v, 1],
+    ["Fairweather score", avgOf(A), avgOf(B), (v) => `${v} of 100`, 1],
     ["Great days a year", greatDays(A), greatDays(B), (v) => v, 1],
     ["Poor days a year", A.counts?.year.poor ?? null, B.counts?.year.poor ?? null, (v) => v, -1],
     ["Summer high, July", A.months[6].hi, B.months[6].hi, (v) => `${fmt.temp(v)}°`, 0],
@@ -1520,7 +1519,7 @@ function renderVersus() {
     `<div class="vs-head">${head(A, "swatch-a")}<div class="vs-mid">vs</div>${head(B, "swatch-b")}</div>` +
     `<table class="vs-table"><tbody>${table}</tbody></table>` +
     `<div class="vs-charts">` +
-    `<div><h4>Nice weather score by day</h4><div id="vsScore" class="chart"></div></div>` +
+    `<div><h4>Fairweather score by day</h4><div id="vsScore" class="chart"></div></div>` +
     `<div><h4>Daily highs</h4><div id="vsTemp" class="chart"></div></div>` +
     `<div><h4>Chance of a wet day</h4><div id="vsWet" class="chart"></div></div>` +
     `<div><h4>Humidity · dew point</h4><div id="vsDew" class="chart"></div></div>` +

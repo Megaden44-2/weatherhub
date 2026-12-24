@@ -109,7 +109,7 @@ export function greatDayEmail(great, { email, token, units, dateLabel }) {
     html: layout({
       preheader: `${dateLabel}: ${great.map((p) => `${p.city || p.zip} ${p.score}`).join(", ")}`,
       heading,
-      body: `<p style="margin:0 0 8px">Tomorrow (${esc(dateLabel)}) scores 80 or more on your nice weather score${great.length > 1 ? " at these places" : ""}. A good day to get outside.</p>
+      body: `<p style="margin:0 0 8px">Tomorrow (${esc(dateLabel)}) scores 80 or more on the Fairweather score, out of 100${great.length > 1 ? " at these places" : ""}. A good day to get outside.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px">${rows}</table>`,
       button: { url: `${SITE}/?zip=${great[0].zip}&view=forecast`, label: "See the forecast" },
       footer: footerFor(token),
@@ -310,7 +310,7 @@ export function weeklyEmail(week, { email, token, units }) {
   const great = week.reduce((n, p) => n + p.days.filter((d) => d.score >= 80).length, 0);
   const bestDay = WEEKDAYS[weekdayOf(best.day.date)];
   const heading = best.day.score >= 60
-    ? `${bestDay} looks best: ${best.day.score} in ${best.place.city || best.place.zip}`
+    ? `${bestDay} looks best: score ${best.day.score} in ${best.place.city || best.place.zip}`
     : "A so-so week at your places";
   const subject = best.day.score >= 60 ? `Your week ahead: ${bestDay} looks best in ${best.place.city || best.place.zip}` : "Your week ahead";
   const cell = (d) => `<td align="center" style="padding:4px 1px;width:14%">
@@ -322,7 +322,7 @@ export function weeklyEmail(week, { email, token, units }) {
   <span style="color:#5d6b7a;font-size:13px"> · ${p.days.filter((d) => d.score >= 80).length} great</span></td></tr>
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${p.days.map(cell).join("")}</tr></table></td></tr>`).join("");
   const off = linkFor("/email/unsubscribe", token);
-  const intro = `Your saved places this week, with their nice weather scores. ${great ? `${great} great ${great === 1 ? "day" : "days"} (80+) in all.` : "No great days (80+) this week."}`;
+  const intro = `Your saved places this week, with their Fairweather scores (how nice each day is, out of 100). ${great ? `${great} great ${great === 1 ? "day" : "days"} (80+) in all.` : "No great days (80+) this week."}`;
   return {
     to: email,
     subject,

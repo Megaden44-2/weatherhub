@@ -6,7 +6,7 @@
 // only rank cities the cron has loaded, and grow as it loads more.
 
 import { BANDS_TEXT, SCORE_TEXT } from "./scoretext.js";
-import { yearBand } from "../public/score.js";
+import { scoreRing, yearBand } from "../public/score.js";
 import { MONTHS, band, cityPath } from "../public/visit.js";
 import { BAND_COLORS, STATES, asset, esc, html, loadedCities, page } from "./pages.js";
 
@@ -50,17 +50,17 @@ export const LISTS = [
   {
     slug: "most-great-days", short: "Most great days", col: "Great days", value: (s) => s.great, desc: true, fmt: String,
     title: "US Cities With the Most Great Weather Days",
-    intro: "Days a year with a nice weather score of 80 or more: comfortable warmth, low humidity, little rain and some sun.",
+    intro: "Days a year with a Fairweather score of 80 or more: comfortable warmth, low humidity, little rain and some sun.",
   },
   {
     slug: "nicest-weather", short: "Nicest year-round", col: "Score", value: (s) => s.avg, desc: true, fmt: String,
     title: "US Cities With the Nicest Weather Year-Round",
-    intro: "Ranked by the average nice weather score over the whole year, from 0 to 100.",
+    intro: "Ranked by the average Fairweather score over the whole year, from 0 to 100.",
   },
   {
     slug: "fewest-bad-weather-days", short: "Fewest bad days", col: "Poor days", value: (s) => s.poor, desc: false, fmt: String,
     title: "US Cities With the Fewest Bad Weather Days",
-    intro: "Days a year with a nice weather score under 40: too hot, too cold, too muggy, or wet and gray.",
+    intro: "Days a year with a Fairweather score under 40: too hot, too cold, too muggy, or wet and gray.",
   },
   {
     slug: "best-for-retirees", short: "Best for retirees", col: "Mild months", value: (s) => s.mild, desc: true, fmt: (v) => `${v} ${v === 1 ? "month" : "months"}`,
@@ -159,8 +159,8 @@ export function cityRanks(cities, zip) {
 }
 
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`;
-const chip = (s) => `<span class="chip" style="background:${BAND_COLORS[band(s)]}">${s}</span>`;
-const yearChip = (s) => `<span class="chip" style="background:${BAND_COLORS[yearBand(s)]}">${s}</span>`;
+const chip = (s) => scoreRing(s, BAND_COLORS[band(s)]);
+const yearChip = (s) => scoreRing(s, BAND_COLORS[yearBand(s)]);
 const cityLink = (c) => `<a href="${cityPath(c.city, c.state)}">${esc(c.city)}, ${c.state}</a>`;
 
 function crumbs(last) {
@@ -255,7 +255,7 @@ export async function statePage(url, env, st) {
 ${crumbs(name)}
 <section class="hero">
   <h1>${esc(title)}</h1>
-  <p class="intro">${esc(name)} cities ranked by their year-round nice weather score, from 10 years of daily weather. It covers the ${ranked.length === 1 ? "one city" : `${ranked.length} cities`} here that rank among the 300 biggest in the US.</p>
+  <p class="intro">${esc(name)} cities ranked by their year-round Fairweather score, from 10 years of daily weather. It covers the ${ranked.length === 1 ? "one city" : `${ranked.length} cities`} here that rank among the 300 biggest in the US.</p>
 </section>
 <section class="card">
   <p class="lead">${esc(lead)}</p>
@@ -335,7 +335,7 @@ function monthStats(c, i) {
   return { hi: F(hi), lo: F(lo), dew: F(dew), precip: precip / 25.4, wet, cloud, score, snow: snow / 2.54 };
 }
 
-// Cities ranked by their nice weather score in month i (ties: the higher year-round score).
+// Cities ranked by their Fairweather score in month i (ties: the higher year-round score).
 function rankMonth(cities, i) {
   return cities.map((c) => ({ ...c, mon: monthStats(c, i) })).filter((c) => c.mon)
     .sort((a, b) => b.mon.score - a.mon.score || b.avg - a.avg);
@@ -377,7 +377,7 @@ export async function monthPage(url, env, monthSlug, st) {
 ${crumbs}
 <section class="hero">
   <h1>${esc(title)}</h1>
-  <p class="intro">${esc(where ? `${where} cities` : "The biggest US cities")} ranked by their nice weather score in ${month}, from 10 years of daily weather. ${
+  <p class="intro">${esc(where ? `${where} cities` : "The biggest US cities")} ranked by their Fairweather score in ${month}, from 10 years of daily weather. ${
     great ? `${great} of ${ranked.length} ${ranked.length === 1 ? "city rates" : "cities rate"} great (80 or more) in ${month}.` : `None of the ${ranked.length} cities rates great (80 or more) in ${month}.`}</p>
 </section>
 <section class="card">

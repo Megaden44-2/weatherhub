@@ -43,7 +43,7 @@ export function embedPage(origin, place, cell, opts) {
   const link = `${origin}${place.guide}`;
   const b = yearBand(avg);
 
-  const strip = `<div class="strip" role="img" aria-label="Nice weather score by month">${months.map((m, i) =>
+  const strip = `<div class="strip" role="img" aria-label="Fairweather score by month">${months.map((m, i) =>
     `<div class="m${best.includes(i) ? " best" : ""}" title="${MONTHS[i]}: ${m.score} (${band(m.score)})">` +
     `<div class="col"><span class="bar" style="height:${Math.max(6, m.score)}%;background:${COLORS[band(m.score)]}"></span>` +
     `<b style="bottom:${Math.max(6, m.score)}%">${m.score}</b></div><i>${MONTHS[i][0]}</i></div>`).join("")}</div>`;
@@ -68,9 +68,9 @@ export function embedPage(origin, place, cell, opts) {
   const body = `<a class="card ${size}" href="${esc(link)}" target="_blank" rel="noopener">
 <div class="head">
   <div><div class="name">${esc(name)}</div><div class="sub">${size === "full" ? `Nicest ${esc(stretchText(cell.best))}` : `Best: ${esc(listMonths(best))}`}</div></div>
-  <div class="score" title="Year-round nice weather score, 0 to 100: nicer than ${yearPercentile(avg)}% of US zip codes"><span>${avg}</span><small style="background:${COLORS[b]}">average</small><em>year-round</em></div>
+  <div class="score" title="Year-round Fairweather score, 0 to 100: nicer than ${yearPercentile(avg)}% of US zip codes"><span class="ring" style="--v:${avg};--c:${COLORS[b]}"><b>${avg}</b><i>/100</i></span><em>Fairweather score</em></div>
 </div>
-${size === "full" ? `<div class="label">Nice weather score by month</div>` : ""}
+${size === "full" ? `<div class="label">Fairweather score by month</div>` : ""}
 ${strip}
 ${temps}
 <div class="foot"><span class="brand">${RING}fairweather</span><span>${size === "full" ? `<span class="yrs">${cell.years[0]}–${cell.years[1]} averages · </span>` : ""}See the full year →</span></div>
@@ -122,14 +122,17 @@ body{font:14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helv
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .name{font-size:17px;font-weight:650;letter-spacing:-.01em}
 .sub{color:var(--muted);font-size:12.5px;margin-top:3px}
-.score{text-align:right;flex:none}
-.score span{display:block;font-size:34px;font-weight:700;line-height:1;letter-spacing:-.02em}
-.score small{display:inline-block;margin-top:5px;padding:2px 8px;border-radius:99px;color:#1c2430;font-size:11px;font-weight:600}
+.score{text-align:center;flex:none}
+.ring{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:60px;height:60px;line-height:1}
+.ring::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--c) calc(var(--v)*1%),var(--line) 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 6px),#000 calc(100% - 5.5px));mask:radial-gradient(closest-side,transparent calc(100% - 6px),#000 calc(100% - 5.5px))}
+.ring b{font-size:22px;font-weight:700;letter-spacing:-.02em}
+.ring i{font-style:normal;font-size:10px;color:var(--muted);margin-top:1px}
 .score em{display:block;margin-top:3px;font-style:normal;font-size:10px;color:var(--muted)}
 .compact{padding:12px 14px 10px;gap:6px}
 .compact .name{font-size:16px}
-.compact .score span{font-size:28px}
-.compact .score small{margin-top:3px}
+.compact .ring{width:48px;height:48px}
+.compact .ring b{font-size:17px}
+.compact .ring i{font-size:9px}
 .compact .strip{min-height:44px}
 .compact .col{margin-top:4px}
 .compact .foot{padding-top:7px}

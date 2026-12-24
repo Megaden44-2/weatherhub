@@ -1,8 +1,8 @@
-// Forecast view for a zip: the week ahead. The best day to be outside, each day's nice weather score next to what's
+// Forecast view for a zip: the week ahead. The best day to be outside, each day's Fairweather score next to what's
 // typical for the date, and a row for every day that opens to its hours. Data comes from /api/now
 // (National Weather Service, metric units), the same answer the Live view uses (public/live.js).
-import { band, canScore, forecastInputs, niceScore } from "./score.js?v=9";
-import { dateParts, hourStrip, icon, MONTH_SHORT, percentBelow, timeText, weather, WEEKDAYS } from "./live.js?v=13";
+import { band, canScore, forecastInputs, niceScore, scoreRing } from "./score.js?v=10";
+import { dateParts, hourStrip, icon, MONTH_SHORT, percentBelow, timeText, weather, WEEKDAYS } from "./live.js?v=14";
 import { liveSourcesHtml } from "./sources.js?v=4";
 
 const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -70,9 +70,9 @@ export function renderForecast(el, live, ctx) {
   const top = `<section class="card" aria-labelledby="fcTitle">
     <h2 class="label" id="fcTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>The week ahead</h2>
     <div class="fc-top">
-      ${best < 0 ? "" : `<div class="fc-best"><div class="cmp-num" style="background:${color(scores[best])}">${scores[best]}</div>
+      ${best < 0 ? "" : `<div class="fc-best">${scoreRing(scores[best], color(scores[best]), "md")}
         <div><h3>${headline}</h3><p>High ${deg(D.hi[best])}, ${D.pop[best] >= 5 ? `${D.pop[best]}% chance of ${mix(best)}` : "dry"}, wind ${wind(D.wind[best])}. Its score is ${against(best)}.</p></div></div>
-      <div><ol class="fc-bars" aria-label="Nice weather score each day">${scores.map((s, i) => `<li class="${i === best ? "best" : ""}"><b>${s ?? "–"}</b><i aria-hidden="true">${s == null ? "" : `<u style="height:${s}%;background:${color(s)}"></u>`}<s style="bottom:${days.score[normals[i]]}%"></s></i>${short(i)}</li>`).join("")}</ol>
+      <div><h3 class="cmp-title">Fairweather score <span>Each day, out of 100</span></h3><ol class="fc-bars" aria-label="Fairweather score each day">${scores.map((s, i) => `<li class="${i === best ? "best" : ""}"><b>${s ?? "–"}</b><i aria-hidden="true">${s == null ? "" : `<u style="height:${s}%;background:${color(s)}"></u>`}<s style="bottom:${days.score[normals[i]]}%"></s></i>${short(i)}</li>`).join("")}</ol>
         <p class="note"><span class="fc-tick"></span> A typical score for the date</p></div>`}
       <dl class="fc-stats">${stat("Warmest", warm, deg(D.hi[warm]))}${stat("Coldest night", cold, deg(D.lo[cold]))}
         ${D.pop[wet] >= 15 ? stat(`Chance of ${mix(wet)}`, wet, `${D.pop[wet]}%`) : "<div><dt>Rain or snow</dt><dd>Dry all week</dd></div>"}${stat("Windiest", windy, wind(D.wind[windy]))}</dl>
@@ -99,7 +99,7 @@ export function renderForecast(el, live, ctx) {
       ["Peak UV", Math.round(D.uv[i])],
       !D.sunrise[i].endsWith("T00:00") && ["Daylight", daylight(D.sunrise[i], D.sunset[i])],
     ].filter(Boolean);
-    const words = [`${esc(weather(D.code[i]).label)}.`, s == null ? "" : `Nice weather score ${s} (${band(s)}), ${against(i)}${nat?.length >= 40 ? ` and nicer than ${Math.max(1, Math.min(99, percentBelow(nat, s)))}% of big US cities that day` : ""}.`];
+    const words = [`${esc(weather(D.code[i]).label)}.`, s == null ? "" : `Fairweather score ${s} out of 100 (${band(s)}), ${against(i)}${nat?.length >= 40 ? ` and nicer than ${Math.max(1, Math.min(99, percentBelow(nat, s)))}% of big US cities that day` : ""}.`];
     return `<p>${words.join(" ")}</p>${hourStrip(H, { ...ctx, labelledBy: `fcDay${i}` })}
       <dl class="d-facts">${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
   };
@@ -111,13 +111,13 @@ export function renderForecast(el, live, ctx) {
       <span class="d-sky"><span class="d-icon">${icon(w.kind, 1, D.code[i])}<small>${pop >= 20 ? `${pop}%` : ""}</small></span><span>${esc(w.label)}</span></span>
       <span class="d-wind">${wind(D.wind[i])}</span><span class="d-lo">${deg(D.lo[i])}</span>
       <span class="d-bar" title="Normal ${deg(days.lo[k])} to ${deg(days.hi[k])}"><i class="d-norm" style="left:${pct(days.lo[k])}%;right:${(100 - pct(days.hi[k])).toFixed(1)}%"></i><i class="d-range" style="left:${pct(D.lo[i])}%;right:${(100 - pct(D.hi[i])).toFixed(1)}%;background:linear-gradient(90deg,${ctx.tempColor(D.lo[i])},${ctx.tempColor(D.hi[i])})"></i></span>
-      <span class="d-hi">${deg(D.hi[i])}</span>${s == null ? "<span></span>" : `<span class="score-pill" style="background:${color(s)}">${s}</span>`}</button>
+      <span class="d-hi">${deg(D.hi[i])}</span>${s == null ? "<span></span>" : scoreRing(s, color(s))}</button>
       <div class="d-more" id="fcMore${i}"${isOpen ? "" : " hidden"}>${isOpen ? detail(i) : ""}</div></li>`;
   }).join("");
   const issued = live.source?.forecast?.issued;
   el.innerHTML = `<div class="fc">${top}
     <section class="card" aria-labelledby="fcWeekTitle">
-      <h2 class="label" id="fcWeekTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Day by day</h2>
+      <h2 class="label" id="fcWeekTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Day by day<span class="col-score">Score</span></h2>
       <ol class="week">${rows}</ol>
       <p class="note"><span class="d-key"></span> Typical range for the date · tap a day for its hours</p></section></div>
     <p class="live-foot">${issued ? `Forecast updated ${timeText(issued)} local time` : ""}</p>

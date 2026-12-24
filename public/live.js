@@ -1,7 +1,7 @@
 // Live view for a zip: current conditions and the next 24 hours, set against what's typical for the date,
 // with a picture for each reading. The week ahead is the Forecast view's (public/forecast.js). Data comes from /api/now (National
 // Weather Service, metric units). The moving sky behind it is public/sky.js.
-import { band, canScore, forecastInputs, niceScore } from "./score.js?v=9";
+import { band, canScore, forecastInputs, niceScore, scoreRing } from "./score.js?v=10";
 import { moonPath, moonPhase } from "./sky.js?v=4";
 import { liveSourcesHtml } from "./sources.js?v=4";
 
@@ -88,7 +88,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 // Today's score against a typical day here (the bar) and against US cities today and the same time of
 // year here (the two boxes). range: 21 scores, every 5th percentile of this time of year.
-function compareHtml({ day, score, typical, range, cities, date, city, note, bandColors, esc }) {
+function compareHtml({ day, score, typical, range, cities, date, city, bandColors, esc }) {
   const gap = score - typical;
   const usual = gap >= 5 ? "better than usual" : gap <= -5 ? "worse than usual" : "about usual";
   const word = band(score);
@@ -105,8 +105,9 @@ function compareHtml({ day, score, typical, range, cities, date, city, note, ban
     boxes.push(`<div><span>Nicer than</span><b>${share(percentBelow(range, score))}</b><span>of ${season(date.m, date.d)} days in ${esc(city)}</span></div>`);
   }
   return `<div class="cmp">
-    <div class="cmp-top"><div class="cmp-num" style="background:${bandColors[word]}">${score}</div>
-      <div><strong>${word} ${day}, ${joiner}${usual}</strong><span>${Math.abs(gap) < 1 ? "The same as" : `${Math.abs(gap)} point${Math.abs(gap) === 1 ? "" : "s"} ${gap > 0 ? "above" : "below"}`} a typical ${MONTH_SHORT[date.m]} ${date.d} here</span><span>${note}</span></div></div>
+    <h3 class="cmp-title">Fairweather score <span>How nice it is, out of 100</span></h3>
+    <div class="cmp-top">${scoreRing(score, bandColors[word], "md")}
+      <div><strong>${word} ${day}, ${joiner}${usual}</strong><span>${Math.abs(gap) < 1 ? "The same as" : `${Math.abs(gap)} point${Math.abs(gap) === 1 ? "" : "s"} ${gap > 0 ? "above" : "below"}`} a typical ${MONTH_SHORT[date.m]} ${date.d} here</span></div></div>
     <div class="cmp-track" role="img" aria-label="${cap(day)} scores ${score}. A typical ${MONTH_SHORT[date.m]} ${date.d} scores ${typical}${range ? `, and most days this time of year score ${lo} to ${hi}` : ""}.">
       ${range ? `<i class="cmp-fade" style="left:0;width:${lo}%"></i><i class="cmp-fade" style="left:${hi}%;right:0"></i>` : ""}
       <i class="cmp-tick" style="left:${at(typical)}%"></i><i class="cmp-dot" style="left:${at(score)}%;background:${bandColors[word]}"></i>
@@ -182,12 +183,13 @@ export function renderLive(el, live, ctx) {
   const nowCard = `<section class="card live-now" aria-labelledby="liveNowTitle">
     <h2 class="label" id="liveNowTitle"><span class="live-dot" aria-hidden="true"></span>Right now</h2>
     <div class="now-wrap"><div class="now-main">
-      <div class="now-temp">${icon(wx.kind, cur.isDay, cur.code)}<span>${deg(cur.temp)}</span></div>
+      <div class="now-temp">${icon(wx.kind, cur.isDay, cur.code)}<span>${deg(cur.temp)}<sup>${fmt.deg().slice(1)}</sup></span></div>
       <div class="now-cond">${esc(wx.label)}</div>
       <div class="now-hl">${day === "tomorrow" ? "Tomorrow H" : "H"} ${deg(D.hi[0])} · L ${deg(D.lo[0])} · Feels like ${deg(cur.feels)}</div>
+      ${todayScore == null ? "" : `<div class="now-hl">High ${vs} (${deg(days.hi[k0])})</div>`}
     </div><div class="now-side">${todayScore == null ? `<div class="now-normal"><strong>${esc(cap(vs))}</strong><span>Normal high ${deg(days.hi[k0])}, low ${deg(days.lo[k0])}</span></div>` : compareHtml({
       day, score: todayScore, typical: days.score[k0], range: ctx.scoreRange?.[Math.min(51, Math.floor(k0 / 7))],
-      cities: ctx.national?.days[D.date[0]], date, city: ctx.city, note: `High ${vs} (${deg(days.hi[k0])})`, bandColors: ctx.bandColors, esc,
+      cities: ctx.national?.days[D.date[0]], date, city: ctx.city, bandColors: ctx.bandColors, esc,
     })}</div></div></section>`;
 
   // ----- next 24 hours -----

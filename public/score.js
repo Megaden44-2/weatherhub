@@ -22,6 +22,11 @@ export const climateUrl = (zip) => `/api/climate?zip=${encodeURIComponent(zip)}&
 // 3.3: satellite clouds.
 export const SAVED_VERSION = 3.3;
 
+// A score as every page draws it: a ring filled to the score, never a plain number or a coloured tile, so it
+// can't be mistaken for a temperature. size: "" beside text, "md" or "lg" with "/100" under the number.
+export const scoreRing = (score, color, size = "", attrs = "") =>
+  `<span class="ring${size ? ` ${size}` : ""}" style="--v:${score ?? 0};--c:${color}"${attrs && ` ${attrs}`}><b>${score ?? "…"}</b>${size ? "<small>/100</small>" : ""}</span>`;
+
 export const cToF = (c) => (c * 9) / 5 + 32;
 export const kmhToMph = (k) => k / 1.609344;
 

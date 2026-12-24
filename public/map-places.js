@@ -3,7 +3,7 @@
 // Each row opens the place's year; the pin button shows it on the map.
 
 import { googleLink } from "./nudge.js?v=3";
-import { climateUrl, SAVED_VERSION, yearBand } from "./score.js?v=9";
+import { climateUrl, SAVED_VERSION, scoreRing, yearBand } from "./score.js?v=10";
 
 const $ = (id) => document.getElementById(id);
 const SAVED_KEY = "savedPlaces";
@@ -54,9 +54,8 @@ export function setupPlaces(opts) {
   const row = (p, n, sub, extra = "") => {
     const name = p.city ? `${p.city}, ${p.state}` : `Zip ${p.zip}`;
     return `<li class="saved-row map-row${extra}"><span class="rank">${n + 1}</span>` +
-      `<div class="saved-main"><a href="/?zip=${p.zip}" class="saved-name"><strong>${esc(name)}</strong><span>${sub}</span></a>` +
-      `<span class="saved-bar" aria-hidden="true"><span style="width:${p.score ?? 0}%;background:${BAND_COLORS[yearBand(p.score ?? 0)]}"></span></span></div>` +
-      `<span class="saved-score" aria-label="Average score ${p.score ?? "loading"}">${p.score ?? "…"}</span>` +
+      `<div class="saved-main"><a href="/?zip=${p.zip}" class="saved-name"><strong>${esc(name)}</strong><span>${sub}</span></a></div>` +
+      scoreRing(p.score, BAND_COLORS[yearBand(p.score ?? 0)], "", `role="img" aria-label="Fairweather score ${p.score ?? "loading"}"`) +
       (opts.onShow ? `<button type="button" class="remove" data-show="${p.zip}" aria-label="Show ${esc(name)} on the map" title="Show on the map">` +
       `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-10.5a6 6 0 0 1 12 0C18 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></button>` : "") + `</li>`;
   };
@@ -68,7 +67,7 @@ export function setupPlaces(opts) {
     $("placesCount").textContent = list.length;
     $("savedEmpty").hidden = list.length > 0;
     $("savedHint").hidden = list.length === 0;
-    $("savedHint").textContent = `Ranked by year-round average score.${opts.onShow ? " Starred on the map." : " Tap a place to open it."}`;
+    $("savedHint").textContent = `Ranked by Fairweather score for the year, out of 100.${opts.onShow ? " Starred on the map." : " Tap a place to open it."}`;
     $("savedList").innerHTML = list.map((p, n) => row(p, n, `${p.zip} · best ${dayName(p.bestStart)} to ${dayName(p.bestEnd)}`)).join("");
   }
 

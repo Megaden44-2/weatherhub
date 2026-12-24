@@ -2,8 +2,8 @@
 // Shown instead of the typical-year comparison while the page is on Live or Forecast (public/app.js renderVersus).
 // Each place's data is its own /api/now answer, so the two can be in different time zones: hours are
 // matched by the actual moment, days by their date.
-import { canScore, forecastInputs, niceScore } from "./score.js?v=9";
-import { dateParts, hourText, icon, timeText, weather, WEEKDAYS } from "./live.js?v=13";
+import { canScore, forecastInputs, niceScore, scoreRing } from "./score.js?v=10";
+import { dateParts, hourText, icon, timeText, weather, WEEKDAYS } from "./live.js?v=14";
 
 // Minutes a time zone is ahead of UTC at a moment.
 function offsetMinutes(tz, ms) {
@@ -40,7 +40,7 @@ export function renderLiveCompare(box, a, b, ctx) {
   const A = a.live;
   const B = b.live;
   const deg = (c) => `${fmt.temp(c)}°`;
-  const pill = (s) => (s == null ? "" : `<span class="score-pill" style="background:${ctx.bandColors[ctx.band(s)]}">${s}</span>`);
+  const pill = (s) => (s == null ? "" : scoreRing(s, ctx.bandColors[ctx.band(s)]));
   const days = sharedDays(A, B).map((d) => ({ ...d, sa: scoreOn(A.days, d.a), sb: scoreOn(B.days, d.b) }));
   const first = days[0];
   // Late in the evening, or across time zones, the first shared day can be tomorrow for one of them.
@@ -51,7 +51,7 @@ export function renderLiveCompare(box, a, b, ctx) {
     if (forecast) {
       const best = days.reduce((top, d) => (d[side] != null && (!top || d[side] > top[side]) ? d : top), null);
       return `<div class="vs-place"><h3><span class="${cls}"></span>${esc(p.name)}</h3>
-        ${best ? `<div class="num">${best[side]}</div><div class="sub">Best day: ${cap(dayWord(best.date))}</div>` : ""}</div>`;
+        ${best ? `${scoreRing(best[side], ctx.bandColors[ctx.band(best[side])], "lg")}<div class="sub">Best day: ${cap(dayWord(best.date))}</div>` : ""}</div>`;
     }
     const cur = p.live.current;
     const wx = weather(cur.code);
@@ -103,7 +103,7 @@ export function renderLiveCompare(box, a, b, ctx) {
   const vsNormal = (p, i) => fmt.temp(p.live.days.hi[i]) - fmt.temp(p.normHi(first.date));
   const signed = (v) => (v === 0 ? "Normal" : `${v > 0 ? "+" : "−"}${Math.abs(v)}°`);
   const dayRows = first ? table([
-    ["Nice weather score", first.sa, first.sb, pill, 1],
+    ["Fairweather score", first.sa, first.sb, pill, 1],
     ["High", ...on("hi"), deg, 0],
     ["Low", ...on("lo"), deg, 0],
     ["High vs normal", vsNormal(a, first.a), vsNormal(b, first.b), signed, 0],

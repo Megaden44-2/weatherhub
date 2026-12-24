@@ -98,7 +98,7 @@ ${bottom.length ? `<section class="card links"><h2 class="label">Fewest great da
   <p class="note">Look up any US zip code to see its whole year.</p>
   <ul><li><a href="/">Look up a zip code</a></li><li><a href="/rankings/most-great-days">Full ranking table</a></li><li><a href="/rankings">All rankings</a></li><li><a href="/map">Map of great days</a></li></ul>
 </section>
-<section class="card how"><h2 class="label">How it's measured</h2><p>Every day of the last 10 years gets a nice weather score. ${SCORE_TEXT} Great days score 80 or more. Daily records come from each city's nearest NOAA airport stations, with temperatures adjusted to the city's own NOAA normals, and cloud cover from weather satellites (the US Department of Energy's National Solar Radiation Database). The counts are the average number of great days per year.</p></section>
+<section class="card how"><h2 class="label">How it's measured</h2><p>Every day of the last 10 years gets a Fairweather score. ${SCORE_TEXT} Great days score 80 or more. Daily records come from each city's nearest NOAA airport stations, with temperatures adjusted to the city's own NOAA normals, and cloud cover from weather satellites (the US Department of Energy's National Solar Radiation Database). The counts are the average number of great days per year.</p></section>
 <script type="application/json" id="t25Data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>
 <script type="module" src="/top25.js?v=1"></script>`;
   return html(page({

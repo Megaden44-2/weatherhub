@@ -155,7 +155,7 @@ test("great places are the ones scoring 80 or more, and the message reads well",
   assert.deepEqual(great.map((p) => p.zip), ["92101"]);
   const msg = alertMessage(great, "us");
   assert.equal(msg.title, "Tomorrow looks great in San Diego");
-  assert.match(msg.body, /^Nice weather score \d+\. High 75°, low 54°, 20% chance of rain\.$/);
+  assert.match(msg.body, /^Fairweather score \d+ out of 100\. High 75°, low 54°, 20% chance of rain\.$/);
   assert.equal(msg.url, "/?zip=92101&view=forecast");
   assert.match(alertMessage(great, "metric").body, /High 24°, low 12°/);
   assert.equal(greatPlaces(places, forecasts, "2026-12-17").length, 0, "no forecast for that date");

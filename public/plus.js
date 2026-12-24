@@ -4,7 +4,7 @@
 // - Live and Forecast views on the zip page: free where you are (the device's location, public/locate.js) and for your
 //   first favorite; any other place takes Plus.
 // - Favorites: free keeps FREE_PLACES saved places. Places saved before the limit stay.
-// - Live map: Temperature and the nice weather score are free; the other live layers take Plus.
+// - Live map: Temperature and the Fairweather score are free; the other live layers take Plus.
 // The limits are a nudge in the page, not a lock on the data: /api/now and /api/live-map stay open.
 //
 // Also draws the Plus box in the Favorites sidebar (#adfree) and the "Get Plus" dialog (upsell()).
@@ -181,7 +181,7 @@ function renderBox(note = "") {
 const WHY = {
   live: ["Live weather anywhere", "Free accounts get live weather where you are and for your first favorite. Plus shows it for every place."],
   places: ["Save more places", `Free keeps ${FREE_PLACES} favorites. Plus saves as many as you like.`],
-  layers: ["Every live map layer", "Temperature and the nice weather score are free. Plus adds rain and snow radar, feels like, humidity, wind, clouds, UV and air quality."],
+  layers: ["Every live map layer", "Temperature and the Fairweather score are free. Plus adds rain and snow radar, feels like, humidity, wind, clouds, UV and air quality."],
 };
 let dlg = null;
 let why = "live";

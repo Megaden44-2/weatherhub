@@ -85,7 +85,7 @@
 * { box-sizing: border-box; }
 .dot-ring { stroke: var(--card); }
 /* Light theme: deepen the chart colors (they're tuned for dark) so they pop on white. */
-.brand-ring, .card svg:not(.wx):not(.mini-more):not(.g), .card [style*="background"], .card .key i, .mchart, .score-pill { filter: var(--viz); }
+.brand-ring, .card svg:not(.wx):not(.mini-more):not(.g), .card [style*="background"], .card .key i, .mchart { filter: var(--viz); }
 [hidden] { display: none !important; }
 
 body {
@@ -194,7 +194,7 @@ a:hover { color: var(--muted); }
 @keyframes sk-in { from { opacity: 0; } }
 .sk-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 4px 0 20px; min-height: 136px; box-sizing: border-box; }
 .sk-bar { display: block; border-radius: 12px; background: rgb(var(--fg) / calc(0.1 * var(--tint))); }
-.sk-badge { width: 112px; height: 112px; border-radius: 26px; }
+.sk-badge { width: 112px; height: 112px; border-radius: 50%; }
 .sk-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .sk-title { width: min(360px, 95%); height: 32px; }
 .sk-pills { width: 300px; height: 40px; border-radius: 20px; }
@@ -230,21 +230,32 @@ a:hover { color: var(--muted); }
 .save[aria-pressed="true"] { background: var(--text); color: var(--inv-text); }
 .save[aria-pressed="true"] svg { fill: currentColor; }
 /* City guides (worker/pages.js) use the plain centered top. */
-.hero-score { font-size: 88px; font-weight: 300; line-height: 1; }
 .hero-label { font-size: 15px; font-weight: 500; }
 .hero-best { font-size: 18px; font-weight: 500; }
 
-/* The top of a place's page: score badge, when it's nicest, then the view toggle and buttons. */
+/* A Fairweather score, wherever one is shown (scoreRing in public/score.js): a ring filled to the score. Rings are
+   only for scores, and scores are only in rings, so they don't read as temperatures. --v score, --c color. */
+.ring {
+  position: relative; flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; vertical-align: middle;
+  width: 34px; height: 34px; --w: 3.5px; color: var(--text); line-height: 1; font-variant-numeric: tabular-nums;
+}
+.ring::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; filter: var(--viz);
+  background: conic-gradient(var(--c) calc(var(--v) * 1%), rgb(var(--fg) / 0.16) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--w)), #000 calc(100% - var(--w) + 0.5px));
+  mask: radial-gradient(closest-side, transparent calc(100% - var(--w)), #000 calc(100% - var(--w) + 0.5px));
+}
+.ring b { position: relative; font-size: 13px; font-weight: 700; letter-spacing: -0.02em; }
+.ring small { position: relative; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 2px; }
+.ring.md { width: 64px; height: 64px; --w: 6px; }
+.ring.md b { font-size: 23px; font-weight: 600; }
+.ring.lg { width: 112px; height: 112px; --w: 10px; }
+.ring.lg b { font-size: 42px; font-weight: 500; }
+.ring.lg small { font-size: 14px; margin-top: 3px; }
+
+/* The top of a place's page: score ring, when it's nicest, then the view toggle and buttons. */
 #results .hero { flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 14px 28px; padding: 4px 0 20px; text-align: left; }
 .hero-main { display: flex; align-items: center; gap: 24px; flex: 1 1 420px; min-width: 0; }
-.hero-badge {
-  position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  width: 112px; height: 112px; color: #14171f;
-}
-.hero-badge::before { content: ""; position: absolute; inset: 0; border-radius: 26px; background: var(--badge, var(--card)); filter: var(--viz); }
-.hero-badge > * { position: relative; line-height: 1; }
-.hero-badge b { font-size: 56px; font-weight: 500; letter-spacing: -0.02em; }
-.hero-badge span { font-size: 14px; font-weight: 600; }
 .hero-text { min-width: 0; }
 .hero-text p { margin: 0; }
 #results .hero h1 { font-size: 18px; font-weight: 500; color: var(--muted); }
@@ -337,9 +348,6 @@ a:hover { color: var(--muted); }
 .saved-name { text-decoration: none; display: flex; flex-direction: column; min-width: 0; padding-top: 8px; }
 .saved-name strong { font-size: 16px; }
 .saved-name span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.saved-bar { height: 6px; margin-bottom: 8px; border-radius: 4px; background: rgb(var(--fg) / 0.12); overflow: hidden; }
-.saved-bar span { display: block; height: 100%; border-radius: 4px; }
-.saved-score { font-size: 20px; font-weight: 600; text-align: right; }
 .remove { width: 44px; height: 44px; border: none; background: none; color: var(--muted); cursor: pointer; border-radius: 22px; }
 .remove:hover { background: rgb(var(--fg) / calc(0.12 * var(--tint))); color: var(--text); }
 .remove svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
@@ -445,7 +453,6 @@ main:has(#results:not([hidden]) .sources) + .foot .foot-credit { display: none; 
 
 @media (max-width: 900px) {
   .counts-big { gap: 20px; }
-  .hero-score { font-size: 72px; }
   .welcome h1 { font-size: 30px; }
 }
 /* Narrower screens: brand and nav on the first row, the zip search on its own row below. */
@@ -563,6 +570,7 @@ a.pill { text-decoration: none; }
 .vs-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; text-align: center; }
 .vs-place h3 { margin: 0; font-size: 20px; font-weight: 600; }
 .vs-place .num { font-size: 56px; font-weight: 300; line-height: 1.05; }
+.vs-place .ring { margin: 8px 0; }
 .vs-place .sub { font-size: 14px; color: var(--muted); }
 .vs-place .swatch-a, .vs-place .swatch-b { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
 .swatch-a { background: var(--text); }
@@ -615,7 +623,8 @@ a.pill { text-decoration: none; }
   .vs-day { gap: 3px; }
   .vs-day .d-icon { width: 24px; }
   .vs-day .wx { width: 22px; height: 22px; }
-  .vs-day .score-pill { min-width: 28px; padding: 0 4px; }
+  .vs-day .ring { width: 28px; height: 28px; --w: 3px; }
+  .vs-day .ring b { font-size: 11px; }
   .vs-hl { min-width: 0; font-size: 13px; }
 }
 
@@ -671,10 +680,9 @@ a.pill { text-decoration: none; }
   .sk-pills { width: 100%; margin: 0; }
   #results .hero { gap: 14px; padding: 0 0 14px; }
   .hero-main { flex-basis: 100%; gap: 16px; }
-  .hero-badge { width: 84px; height: 84px; }
-  .hero-badge::before { border-radius: 22px; }
-  .hero-badge b { font-size: 42px; }
-  .hero-badge span { font-size: 13px; }
+  .ring.lg { width: 84px; height: 84px; --w: 8px; }
+  .ring.lg b { font-size: 31px; }
+  .ring.lg small { font-size: 12px; margin-top: 2px; }
   #results .hero h1 { font-size: 16px; }
   #results .hero-best { font-size: 25px; }
   .hero-wide { display: none; }
@@ -777,12 +785,10 @@ a.pill { text-decoration: none; }
 
 /* Today's score next to a typical day, on the 0 to 100 scale (public/live.js compareHtml). */
 .cmp-top { display: flex; align-items: center; gap: 14px; }
-.cmp-num {
-  flex: none; min-width: 64px; height: 52px; border-radius: 16px; display: grid; place-items: center;
-  color: #1d2b40; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums;
-}
+.cmp-title { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+.cmp-title span { margin-left: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
 .cmp-top strong { display: block; font-size: 18px; font-weight: 600; margin-bottom: 2px; }
-.cmp-top span { display: block; font-size: 14px; color: var(--muted); }
+.cmp-top span:not(.ring) { display: block; font-size: 14px; color: var(--muted); }
 .cmp-track {
   position: relative; height: 10px; border-radius: 5px; margin: 40px 0 34px;
   background: linear-gradient(90deg, #ff9a76 0 40%, #ffcf6e 40% 60%, #d7ec74 60% 80%, #7fe3a5 80%);
@@ -805,10 +811,9 @@ a.pill { text-decoration: none; }
 .cmp-stats b { display: block; font-size: 24px; font-weight: 600; line-height: 1.25; }
 .cmp-stats span { display: block; font-size: 13px; line-height: 1.35; color: var(--muted); }
 
-.score-pill {
-  display: inline-grid; place-items: center; min-width: 34px; height: 24px; padding: 0 7px; border-radius: 12px;
-  color: #1d2b40; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums;
-}
+.now-temp sup { font-size: 0.4em; font-weight: 400; vertical-align: top; position: relative; top: 0.3em; color: var(--muted); }
+.label .col-score { margin-left: auto; min-width: 40px; text-align: center; }
+.score-what { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 
 /* Filled weather icons (icon() in public/live.js). */
 .wx { width: 34px; height: 34px; overflow: visible; }
@@ -840,7 +845,8 @@ a.pill { text-decoration: none; }
 .fc { display: grid; gap: 16px; }
 .fc-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 48px; align-items: center; margin-top: 10px; }
 .fc-best { display: flex; align-items: center; gap: 16px; }
-.fc-best .cmp-num { min-width: 76px; height: 64px; border-radius: 20px; font-size: 34px; }
+.fc-best .ring.md { width: 80px; height: 80px; --w: 7px; }
+.fc-best .ring.md b { font-size: 29px; }
 .fc-best h3 { margin: 0 0 4px; font-size: 22px; font-weight: 600; line-height: 1.25; }
 .fc-best p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--muted); }
 .fc-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
@@ -886,7 +892,7 @@ a.pill { text-decoration: none; }
 .d-norm { top: -4px !important; bottom: -4px !important; border: 1.5px dashed rgb(var(--fg) / calc(0.55 * var(--tint))); border-radius: 7px !important; }
 .d-range { z-index: 1; }
 .d-key { display: inline-block; width: 22px; height: 10px; border: 1.5px dashed rgb(var(--fg) / calc(0.6 * var(--tint))); border-radius: 6px; vertical-align: -1px; margin-right: 4px; }
-.d-row .score-pill { justify-self: end; }
+.d-row .ring { justify-self: end; }
 
 .sunpath { display: block; width: 100%; max-height: 180px; margin-top: 6px; overflow: visible; }
 .sunpath path:not([fill]) { fill: none; }
