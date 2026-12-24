@@ -85,6 +85,11 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   forecast corrected to the monitors in between. Past 6 hours they blend the cities too. GitHub runs this
   repository's schedules hours late, so each `live-grid.yml` run starts the next one after the 12-minute wait timer of
   the `live-map-timer` environment, and `live-day.yml` twice an hour.
+- Zoomed in (zoom 6 and up), both maps are drawn in the browser as tiles that carry each grid square's value to the
+  hills and valleys inside it (`public/map-detail.js`): how a layer changes with height is measured from the squares
+  around, and applied to the terrain's own heights (Terrarium tiles, open data on AWS, loaded straight from there). Each
+  square's average height is `public/data/map/<region>/elev.png` (`scripts/build-map-elevation.py`; re-run only if the
+  grids' edges or sizes change). Clouds, gusts and air quality don't follow height, so they're only smoothed.
 - The live map's "Rain & snow" layer (`public/map.js`, `RADAR_URL`) is NOAA's radar mosaic, loaded by the browser
   straight from the National Weather Service's map service, not through the Worker. Pins and saved places read
   the radar's own colours at that spot, so they always say what the map shows.
