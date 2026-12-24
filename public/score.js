@@ -14,12 +14,12 @@ export const SCORE_VERSION = 3; // 3: the universal score, averaged over real da
 
 // Where the pages get a zip's typical year. Browsers keep the answer for 30 days, so the address names the
 // score, data and extras versions (a test checks they match the Worker's) and changes when any of them does.
-export const CLIMATE_VERSION = "3.5.3.1";
+export const CLIMATE_VERSION = "3.6.3.2";
 export const climateUrl = (zip) => `/api/climate?zip=${encodeURIComponent(zip)}&v=${CLIMATE_VERSION}`;
 
 // Marks a saved place's stored numbers as current; any other mark gets them fetched again. Bump it with
-// SCORE_VERSION. 3.1: some marked 3 had been refreshed from a browser's old copy of the year.
-export const SAVED_VERSION = 3.1;
+// SCORE_VERSION. 3.1: some marked 3 had been refreshed from a browser's old copy of the year. 3.2: local wind.
+export const SAVED_VERSION = 3.2;
 
 export const cToF = (c) => (c * 9) / 5 + 32;
 export const kmhToMph = (k) => k / 1.609344;
@@ -114,7 +114,7 @@ export function band(score) {
 
 // Year-round averages of US zip codes: the score at every 5th percentile, 0 to 100, from
 // scripts/year-percentiles.mjs (the lowest is set to 40, where nearly none fall below).
-export const YEAR_PERCENTILES = [40, 43.5, 44.9, 46, 46.7, 47.3, 47.8, 48.4, 48.9, 49.3, 49.8, 50.2, 50.6, 51, 51.6, 52.3, 53.4, 54.5, 55.9, 60.1, 88.7];
+export const YEAR_PERCENTILES = [40, 43.6, 45, 46, 46.7, 47.3, 47.8, 48.4, 48.9, 49.4, 49.8, 50.2, 50.6, 51, 51.7, 52.3, 53.4, 54.5, 55.9, 60.1, 88.8];
 
 // The share of US zip codes (1 to 99%) whose year-round average is below this one. Rounds first, so every
 // page says the same about the same score.

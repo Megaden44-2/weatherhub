@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { ghcnId, recentDaily, noaaDaily, nearestGust } from "../noaa.js";
+import { synthDaily, ghcnId, recentDaily, noaaDaily, nearestGust } from "../noaa.js";
 import { dayIndex, buildClimate, buildRecent } from "../climate.js";
 
 const PUBLIC = new URL("../../public/", import.meta.url);
@@ -91,7 +91,24 @@ test("this year's dew point, cloud and missing wind come from the airports' hour
   const cloud = [...new Set(got.daily.cloud_cover_mean)];
   assert.ok(cloud.length === 1 && cloud[0] > 50 && cloud[0] <= 100, `75% cloud at O'Hare and Midway, shifted onto ERA5's scale: ${cloud}`);
   const wind = [...new Set(got.daily.wind_speed_10m_mean)];
-  assert.ok(wind.length === 1 && Math.abs(wind[0] - 20 * 0.86) < 0.2, `wind ${wind}`);
+  const near = (await getJson("/data/noaa/zips/606.json"))["60601"][1];
+  const w = near.map(([, km10]) => 1 / Math.max(km10 / 10, 5) ** 2);
+  const expected = near.reduce((a, [, , local], k) => a + (w[k] * 20 * 0.86 * local) / 100, 0) / w.reduce((a, b) => a + b, 0);
+  assert.ok(wind.length === 1 && Math.abs(wind[0] - expected) < 0.2, `wind ${wind}, expected ${expected}`);
+});
+
+test("wind is adjusted from the airports to the zip in the lower 48, and only lowered 14% elsewhere", async () => {
+  const day = (over) => ({ elevation: 0, tmaxMonths: new Array(12).fill(20), tminMonths: new Array(12).fill(10), tmax: [20], tmin: [10], app: [20], dew: [5], wind: [10], pr: [0], ...over });
+  const cal = { time: ["2016-01-01"], doy: [1], n: 1 };
+  const wind = (near, stations) => synthDaily(40, [0, near, null, null, null, null], stations, [50], cal).wind_speed_10m_mean[0];
+  assert.equal(wind([["a", 100]], { a: day() }), 8.6);
+  assert.equal(wind([["a", 100, 50]], { a: day() }), 4.3);
+  // Same distance, so an even blend of 10 x 1.5 and 20 x 0.5, each x0.86.
+  assert.equal(wind([["a", 100, 150], ["b", 100, 50]], { a: day(), b: day({ wind: [20] }) }), 10.8);
+  for (const [zip, local] of [["98101", true], ["33139", true], ["96813", false], ["99501", false]]) {
+    const near = (await getJson(`/data/noaa/zips/${zip.slice(0, 3)}.json`))[zip][1];
+    assert.ok(near.every((s) => (s[2] != null) === local && (!local || (s[2] > 20 && s[2] < 400))), `${zip} ${JSON.stringify(near)}`);
+  }
 });
 
 test("daily peak gusts: Chicago's come from the nearest gust station and sit well above the mean wind", async () => {

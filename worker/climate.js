@@ -11,12 +11,13 @@ export { SCORE_VERSION, bestStretch };
 //    temperatures shifted to the zip's elevation (adjustForElevation).
 // 4: built from NOAA station data instead of ERA5 via Open-Meteo (worker/noaa.js).
 // 5: daily peak wind gusts (days.gust, gustLo, gustHi; months.gust, gustyDays; year.gust, gustyDays).
-export const DATA_VERSION = 5;
+// 6: wind adjusted from the airports to the zip (scripts/build-wind-local.py).
+export const DATA_VERSION = 6;
 // Stored results the leaderboard and city pages may show. Older rows are rebuilt by the cron
 // (worker/board.js seedNext), one per run, and hidden until then.
 // Rows from before the universal score (3.x) stay visible until the cron has rebuilt each place, with
 // current scores filled in (worker/cityscores.js).
-export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "2.5", "2.4", "1.4"];
+export const SHOWN_VERSIONS = [`${SCORE_VERSION}.${DATA_VERSION}`, "3.5", "2.5", "2.4", "1.4"];
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.reduce((acc, d, i) => (acc.push(i ? acc[i - 1] + MONTH_DAYS[i - 1] : 0), acc), []);
