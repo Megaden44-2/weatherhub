@@ -34,10 +34,6 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 .months thead th { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .months tbody th { font-weight: 500; }
 .months tr.best { background: rgb(var(--fg) / calc(0.1 * var(--tint))); }
-.chip {
-  display: inline-block; min-width: 34px; padding: 2px 8px; border-radius: 10px; color: #14213a;
-  font-weight: 700; font-size: 13px; text-align: center;
-}
 
 /* Phones: short month names, tighter cells, and the month stays put while the rest scrolls sideways. */
 @media (max-width: 560px) {
@@ -59,8 +55,7 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 }
 .mcard h3 { margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .mcard p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
-.mscore { font-size: 28px; font-weight: 400; margin-top: 6px; display: flex; align-items: center; gap: 8px; }
-.mscore small { font-size: 14px; color: var(--muted); }
+.mscore { display: flex; align-items: center; gap: 12px; margin: 8px 0; font-size: 17px; font-weight: 600; }
 .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .tag { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 8px; border-radius: 8px; }
 .tag.best { background: #7fe3a5; color: #14213a; }
@@ -102,7 +97,6 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 }
 .vs-side:hover { border-color: rgb(var(--fg) / 0.35); }
 .vs-name { font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-.vs-score { font-size: 64px; font-weight: 200; line-height: 1.05; }
 .vs-mid { font-size: 18px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 8px; }
@@ -121,7 +115,6 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 @media (max-width: 560px) {
   .vs-hero { gap: 8px; }
   .vs-side { min-width: 0; flex: 1 1 0; padding: 10px; }
-  .vs-score { font-size: 46px; }
   .vs-mid { font-size: 13px; }
   .vs-name { font-size: 14px; text-align: center; }
 }
@@ -163,7 +156,7 @@ table.months { width: 100%; border-collapse: collapse; font-size: 15px; font-var
 /* Top 25 share page (/top-25, worker/top25.js) */
 .kicker { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--great); text-align: center; }
 .t25-hero h1 { max-width: 820px; margin-left: auto; margin-right: auto; }
-/* The same four band colors as every score chip (BAND_COLORS in worker/pages.js). */
+/* The same four band colors as every score ring (BAND_COLORS in worker/pages.js). */
 .t25 .seg { filter: var(--viz); }
 .t25 .seg.great { background: #7fe3a5; }
 .t25 .seg.nice { background: #d7ec74; }

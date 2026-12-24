@@ -7,7 +7,7 @@
 // noindex, so search engines see ~10 sensible comparisons per city rather than all 45,000 pairs.
 
 import { BANDS_TEXT, SCORE_TEXT } from "./scoretext.js";
-import { yearBand, yearPercentile } from "../public/score.js";
+import { scoreRing, yearBand, yearPercentile } from "../public/score.js";
 import { yearScore } from "./cityscores.js";
 import { MONTHS, band, bestMonths, cityPath, listMonths, slug, stretchText } from "../public/visit.js";
 import {
@@ -182,8 +182,8 @@ export async function comparePage(url, env, keyA, keyB) {
   <div class="vs-hero">
     ${[a, b].map((p, i) => `<a class="vs-side" href="${cityPath(p.city, p.state)}">
       <span class="vs-name"><span class="key" style="background:${SERIES[i]}"></span>${esc(p.city)}, ${p.state}</span>
-      <span class="vs-score">${p.avg}</span>
-      <span class="hero-label">Nicer than ${yearPercentile(p.avg)}% of US zip codes${p.great != null ? ` · ${p.great} great days` : ""}</span>
+      ${scoreRing(p.avg, BAND_COLORS[yearBand(p.avg)], "lg")}
+      <span class="hero-label">Fairweather score · nicer than ${yearPercentile(p.avg)}% of US zip codes${p.great != null ? ` · ${p.great} great days` : ""}</span>
     </a>`).join(`<span class="vs-mid">vs</span>`)}
   </div>
   <a class="cta" href="/?zip=${a.zip}&amp;vs=${b.zip}&amp;view=year">Compare them in the app →</a>
@@ -200,9 +200,9 @@ export async function comparePage(url, env, keyA, keyB) {
   </section>
 
   <section class="card">
-    <h2 class="label">Nice weather score by month</h2>
+    <h2 class="label">Fairweather score by month</h2>
     <div class="legend"><b>${key(a, 0)}</b><b>${key(b, 1)}</b></div>
-    ${lineChart([a.months.map((m) => m.score), b.months.map((m) => m.score)], { min: 0, max: 100, label: "Nice weather score by month" })}
+    ${lineChart([a.months.map((m) => m.score), b.months.map((m) => m.score)], { min: 0, max: 100, label: "Fairweather score by month" })}
   </section>
   <section class="card">
     <h2 class="label">Average high · °F</h2>
@@ -219,7 +219,7 @@ export async function comparePage(url, env, keyA, keyB) {
         const n = b.months[i];
         // Both cities' values share a cell: side by side on wide screens, one above the other on phones.
         const both = (f) => `<td>${[m, n].map((v, k) => `<span class="vs-val"><span class="key" style="background:${SERIES[k]}"></span><span class="sr-only">${esc([a, b][k].city)}: </span>${f(v)}</span>`).join("")}</td>`;
-        return `<tr><th scope="row">${monthName(i)}</th>${both((v) => `<span class="chip" style="background:${BAND_COLORS[band(v.score)]}">${v.score}</span>`)}${
+        return `<tr><th scope="row">${monthName(i)}</th>${both((v) => scoreRing(v.score, BAND_COLORS[band(v.score)]))}${
           both((v) => `${F(v.hi)}° / ${F(v.lo)}°`)}${both((v) => `${inch(v.precip)}″`)}${both((v) => `${F(v.dew)}°`)}</tr>`;
       }).join("\n")}</tbody>
     </table></div>
@@ -290,7 +290,7 @@ function headToHead(a, b) {
     return `${esc(d > 0 ? a.city : b.city)} ${fmt(Math.abs(d))}${unit} ${words}`;
   };
 
-  row("Nice weather score", a.avg, b.avg, more(a.avg, b.avg, "", "points higher").replace(/ 1 points/, " 1 point"), win(a.avg, b.avg, true));
+  row("Fairweather score", a.avg, b.avg, more(a.avg, b.avg, "", "points higher").replace(/ 1 points/, " 1 point"), win(a.avg, b.avg, true));
   if (a.great != null && b.great != null) {
     row("Great days a year", a.great, b.great, more(a.great, b.great, "", "more"), win(a.great, b.great, true));
     row("Poor days a year", a.poor, b.poor, more(b.poor, a.poor, "", "fewer"), win(a.poor, b.poor, false));
@@ -367,7 +367,7 @@ function lineChart(series, { min, max, label }) {
 function linkList(title, list) {
   if (!list.length) return "";
   return `<section class="card links"><h2 class="label">${esc(title)}</h2><ul>${list.map((o) =>
-    `<li><a href="${o.path}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`;
+    `<li><a href="${o.path}">${esc(o.city)}, ${o.state}</a>${scoreRing(o.avg, BAND_COLORS[yearBand(o.avg)])}</li>`).join("")}</ul></section>`;
 }
 
 function missing(url, entries) {

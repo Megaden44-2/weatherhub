@@ -96,3 +96,10 @@ test("snippet has the iframe and a plain link to the guide", () => {
   assert.match(s, /<iframe src="https:\/\/fairweather.megaden.cc\/embed\/mn\/st-paul\?units=c&amp;size=compact" width="340" height="200"/);
   assert.match(s, /<a href="https:\/\/fairweather.megaden.cc\/weather\/mn\/st-paul">St. Paul weather by month<\/a> from Fairweather/);
 });
+
+test("a score is always drawn as a ring out of 100", async () => {
+  const { scoreRing } = await import("../../public/score.js");
+  assert.equal(scoreRing(56, "#7fe3a5"), '<span class="ring" style="--v:56;--c:#7fe3a5"><b>56</b></span>');
+  assert.match(scoreRing(56, "#7fe3a5", "md"), /class="ring md".*<small>\/100<\/small>/);
+  assert.match(scoreRing(null, "#7fe3a5"), /--v:0;.*<b>…<\/b>/, "still loading");
+});

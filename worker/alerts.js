@@ -235,7 +235,7 @@ export function alertMessage(great, units) {
   if (great.length === 1) {
     return {
       title: `Tomorrow looks great in ${name(top)}`,
-      body: `Nice weather score ${top.score}. High ${deg(top.hi)}, low ${deg(top.lo)}${top.pop >= 10 ? `, ${top.pop}% chance of rain` : ""}.`,
+      body: `Fairweather score ${top.score} out of 100. High ${deg(top.hi)}, low ${deg(top.lo)}${top.pop >= 10 ? `, ${top.pop}% chance of rain` : ""}.`,
       url,
       tag: "great-day",
     };

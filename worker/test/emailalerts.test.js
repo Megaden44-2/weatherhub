@@ -256,7 +256,7 @@ test("the weekly email reads well and handles a dull week", () => {
   ];
   const m = weeklyEmail(week, { email: "a@b.co", token: "tok", units: "us" });
   assert.equal(m.subject, "Your week ahead: Saturday looks best in San Diego");
-  assert.match(m.html, /Saturday looks best: 88 in San Diego/);
+  assert.match(m.html, /Saturday looks best: score 88 in San Diego/);
   assert.match(m.html, /3 great days \(80\+\) in all/);
   assert.match(m.html, /68°/);
   const dull = weeklyEmail([week[1]], { email: "a@b.co", token: "tok", units: "metric" });

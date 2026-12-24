@@ -99,7 +99,11 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   straight from the National Weather Service's map service, not through the Worker. Pins and saved places read
   the radar's own colours at that spot, so they always say what the map shows.
 
-## Nice weather score
+## Fairweather score
+
+On the site it's always called the Fairweather score and drawn as a ring out of 100 (`scoreRing` in
+`public/score.js`, `.ring` in `public/styles.css`). Rings are only for scores: temperatures and other readings
+never use one, so nobody takes a 56 for 56°.
 
 One score for everyone (`public/score.js`), shaped by how people describe nice weather. A day starts from
 its actual high and every other factor keeps a share of that, so one awful factor can spoil a day:

@@ -94,7 +94,7 @@ export function visitSummary(name, months, bestDays) {
   const { best, avoid, ranked } = bestMonths(months);
   const top = months[best[0]];
   let text = `The best time to visit ${name} is ${stretchText(bestDays)}, when the weather is at its nicest. ` +
-    `${MONTHS[best[0]]} rates highest, with a nice weather score of ${top.score} (${band(top.score)}): ${monthFeel(top)}, ` +
+    `${MONTHS[best[0]]} rates highest, with a Fairweather score of ${top.score} (${band(top.score)}): ${monthFeel(top)}, ` +
     `with highs around ${Math.round(cToF(top.hi))}°F.`;
   // Best months outside the best stretch (a second season, like fall after spring).
   const inStretch = new Set();

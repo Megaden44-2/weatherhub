@@ -20,7 +20,7 @@
   const TOURS = {
     intro: [welcome, { ...NAV_STEP, then: () => $("#zip")?.focus() }],
     results: [
-      { target: "#heroScore", title: "The nice weather score", text: "One number from 0 to 100 for how pleasant the weather is all year. Rain, clouds, muggy air, wind and cold or hot nights take points away." },
+      { target: "#heroScore", title: "The Fairweather score", text: "A ring is always a score, not a temperature: how nice the weather is, from 0 to 100. Rain, clouds, muggy air, wind and cold or hot nights take points away." },
       { target: "#scoreChart", title: "Every day of the year", text: "Point at the chart to see any day's score. Green is great, orange is poor.", wide: true },
       { target: "#visitCard", title: "Tap a tile for more", text: "Each tile shows the key number. Tap it to open the full chart.", only: "phone" },
       { target: ".view-toggle", title: "Three ways to look", text: "Historical shows the averages from past years. Live shows the weather right now. Forecast shows the week ahead and its best day." },
@@ -28,7 +28,7 @@
     ],
     map: [
       { target: "#map", title: "Tap anywhere", text: "Tap or click a spot on the map to see that place's numbers and open its full year.", spot: "center" },
-      { target: ".map-panel", title: "Pick what to show", text: "Choose the nice weather score, temperature, rain, snow and more. Live shows the weather right now." },
+      { target: ".map-panel", title: "Pick what to show", text: "Choose the Fairweather score, temperature, rain, snow and more. Live shows the weather right now." },
       { target: ".months", title: "Pick a month", text: "Tap a month, or press play to watch the year go by." },
     ],
   };

@@ -2,13 +2,13 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
-import "./shell.js?v=7"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
-import { band, canScore, climateUrl, forecastInputs, niceScore, yearPercentile } from "./score.js?v=9";
+import "./shell.js?v=8"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import { band, canScore, climateUrl, forecastInputs, niceScore, scoreRing, yearPercentile } from "./score.js?v=10";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
-import { loadSaved, setupPlaces } from "./map-places.js?v=10";
+import { loadSaved, setupPlaces } from "./map-places.js?v=11";
 import { TERRAIN_PX, detailField, heightIn, terrainTile, tileAt, tileLat, tileLng, valueAtHeight } from "./map-detail.js?v=1";
-import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=3";
+import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=4";
 
 const maplibregl = window.maplibregl;
 const $ = (id) => document.getElementById(id);
@@ -54,12 +54,12 @@ const RADAR_BANDS = [[20, "Very light"], [35, "Light"], [45, "Moderate"], [55, "
 // and how to show a value (v is in the grid's own units: °C, mm, cm, km/h, %).
 const LAYERS = [
   {
-    id: "score", label: "Nice weather", grid: "score", year: "mean",
+    id: "score", label: "Fairweather score", note: "How nice the weather is, from 0 to 100. Higher is nicer.", grid: "score", year: "mean",
     stops: [[10, "#d9534f"], [32, "#ff9a76"], [50, "#ffcf6e"], [68, "#d7ec74"], [82, "#7fe3a5"], [95, "#2fb37a"]],
     // Most places average 40 to 60 over a year, so the year gets its own scale (colours by where a
     // score stands among US zip codes, as yearBand in score.js).
     yearStops: [[25, "#d9534f"], [43, "#ff9a76"], [48.5, "#ffcf6e"], [52, "#d7ec74"], [60, "#7fe3a5"], [80, "#2fb37a"]],
-    toUS: (v) => v, text: (v, year) => (year ? `${Math.round(v)} average` : `${Math.round(v)} · ${band(Math.round(v))}`),
+    toUS: (v) => v, text: (v, year) => (year ? `Score ${Math.round(v)} of 100` : `Score ${Math.round(v)} of 100 · ${band(Math.round(v))}`),
     ticks: [[30, "Poor"], [50, "Fair"], [70, "Nice"], [90, "Great"]],
     yearTicks: [[25, "25"], [43, "43"], [48.5, "48"], [52, "52"], [60, "60"], [80, "80+"]],
   },
@@ -170,7 +170,7 @@ const cur = () => (live ? LIVE : month);
 // ---------- live conditions ----------
 // Layers that have a live version, with what to read from each city's current conditions.
 const LIVE_LAYERS = {
-  score: { label: "Nice weather today", key: "score" },
+  score: { label: "Fairweather score", key: "score" },
   hi: { label: "Temperature", key: "temp" },
   feels: { label: "Feels like", key: "feels" },
   dew: { label: "Humidity", key: "dew" },
@@ -247,7 +247,7 @@ async function liveValueAtZip(l, zip) {
 const GRID_LAYERS = { hi: "temp", feels: "feels", dew: "dew", wind: "wind", cloud: "cloud", uv: "uv", score: "score", aqi: "aqi" };
 const GRID_NOTES = {
   uv: "NOAA's map of current conditions, about every 3 miles; UV estimated from sun and clouds",
-  score: "Today's score from the National Weather Service forecast, about every 3 miles",
+  score: "How nice today is, from 0 to 100, by the National Weather Service forecast",
   aqi: "EPA's air quality monitors, with NOAA's air quality forecast filling in between them",
 };
 const GRID_EVERY = 4 * 60 * 1000; // ask for a newer one at most this often
@@ -1023,7 +1023,7 @@ function popupHtml(main = null) {
       ? `<div class="pop-title">No zip code near here</div><div class="pop-sub">Tap closer to a US town</div>`
       : `<div class="pop-title"><i class="pop-wait" style="width:9em"></i></div><div class="pop-sub"><i class="pop-wait" style="width:4em"></i></div>`;
   const body = main
-    ? `<b class="pop-badge" style="--c:${main.color};--ink:${inkOn(main.color)}">${badgeHtml(main.badge)}</b>
+    ? `${main.score ? scoreRing(main.badge, main.color, "md") : `<b class="pop-badge" style="--c:${main.color};--ink:${inkOn(main.color)}">${badgeHtml(main.badge)}</b>`}
        <div class="pop-text"><span>${esc(main.label)}</span><strong>${esc(main.value)}</strong><span>${esc(main.note)}</span></div>`
     : `<b class="pop-badge pop-wait"></b>
        <div class="pop-text"><span><i class="pop-wait" style="width:8em"></i></span><strong><i class="pop-wait" style="width:5em"></i></strong><span><i class="pop-wait" style="width:9em"></i></span></div>`;
@@ -1038,16 +1038,16 @@ function popupHtml(main = null) {
 function pinMain(l, m, v, yearScore, { estimated, tomorrow }) {
   if (l.id === "score" && m === 0) {
     if (yearScore == null) return { badge: "–", color: "#c9d3e0", label: "Historical average", value: "No data here", note: "" };
-    return { badge: Math.round(yearScore), color: stopColor(l, yearScore, true), label: "Average score", value: `Nicer than ${yearPercentile(yearScore)}%`, note: "of US zip codes" };
+    return { score: true, badge: Math.round(yearScore), color: stopColor(l, yearScore, true), label: "Fairweather score, year", value: `Nicer than ${yearPercentile(yearScore)}%`, note: "of US zip codes" };
   }
   const label = m === LIVE
-    ? l.id === "score" ? (tomorrow ? "Nice weather tomorrow" : "Nice weather today") : `${labelOf(l)} now`
+    ? l.id === "score" ? (tomorrow ? "Fairweather score tomorrow" : "Fairweather score today") : `${labelOf(l)} now`
     : `${l.label} · ${m === 0 ? "historical average" : MONTH_NAMES[m - 1]}`;
   const note = estimated ? (onGrid(l) ? `${l.id === "score" ? "Forecast" : l.id === "aqi" ? "EPA and NOAA estimate" : "NOAA's estimate"} for this spot` : "Estimated from nearby cities") : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
   if (v == null) return { badge: "–", color: "#c9d3e0", label, value: "No data here", note };
   if (l.radar) return { badge: "drop", color: stopColor(l, v), label: "Rain or snow now", value: v === DRY ? "None" : pick(RADAR_BANDS, v), note };
   const words = l.temp && l.id !== "dew" && m === LIVE ? tempText(v) : l.id === "gust" ? `Up to ${shortValue(l, v, false).replace(/(\d)([a-z])/, "$1 $2")}` : l.text(v, m === 0).split(" · ").pop();
-  return { badge: shortValue(l, v, m === 0), color: stopColor(l, v, m === 0), label, value: words[0].toUpperCase() + words.slice(1), note };
+  return { score: l.id === "score", badge: shortValue(l, v, m === 0), color: stopColor(l, v, m === 0), label, value: words[0].toUpperCase() + words.slice(1), note };
 }
 const DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3.6 4.4 6 7.6 6 10.8a6 6 0 0 1-12 0c0-3.2 2.4-6.4 6-10.8z"/></svg>';
 // "30mph" -> 30 with a small mph under it, so the badge stays square.
@@ -1150,10 +1150,14 @@ async function updateStars() {
     const v = (m === LIVE ? await liveValueAtZip(l, st.zip) : null) ?? (await valueNear(l, m, st.at.lng, st.at.lat).catch(() => null));
     if (l !== layer || m !== cur()) return;
     const badge = st.el.querySelector(".star-v");
+    const ring = l.id === "score" && v != null;
     badge.textContent = v == null ? "–" : shortValue(l, v, m === 0);
+    badge.classList.toggle("ring", ring);
+    if (ring) badge.innerHTML = `<b>${badge.textContent}</b>`;
+    badge.style.setProperty("--v", ring ? Math.round(v) : 0);
     const color = v == null ? "#c9d3e0" : stopColor(l, v, m === 0);
     badge.style.setProperty("--c", color);
-    badge.style.color = inkOn(color) === "#fff" ? "#fff" : "";
+    badge.style.color = !ring && inkOn(color) === "#fff" ? "#fff" : "";
     st.el.setAttribute("aria-label", `${st.name}, saved place: ${v == null ? "no data" : l.text(v, m === 0)}`);
   }));
 }

@@ -10,7 +10,7 @@ import { SCORE_VERSION, DATA_VERSION, SHOWN_VERSIONS } from "./climate.js";
 import { NOAA_LAST } from "./noaa.js";
 import { comparePage, compareIndex, comparePairs, partnersOf } from "./compare.js";
 import { MONTH_SLUGS, cityRanks, cityRanksCard, monthPage, monthPaths, rankingPage, rankingPaths, rankingsIndex, statePage } from "./rankings.js";
-import { yearBand, yearPercentile } from "../public/score.js";
+import { scoreRing, yearBand, yearPercentile } from "../public/score.js";
 import { currentCell, currentRow, currentScores, yearScore } from "./cityscores.js";
 import { INFO_PAGES } from "./info.js";
 import { top25Page } from "./top25.js";
@@ -21,7 +21,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 37;
+const TEMPLATE_VERSION = 38;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -305,7 +305,7 @@ async function cityPage(url, env, state, citySlug) {
   ];
   if (great != null) {
     faq.push([`How many great weather days a year does ${city} get?`,
-      `About ${great} days a year rate great (a nice weather score of 80 or more), and about ${cell.counts.year.poor} rate poor, based on ${cell.years[0]} to ${cell.years[1]}.`]);
+      `About ${great} days a year rate great (a Fairweather score of 80 or more), and about ${cell.counts.year.poor} rate poor, based on ${cell.years[0]} to ${cell.years[1]}.`]);
   }
 
   const sameState = others.filter((o) => o.state === state && o.zip !== zip).slice(0, 8);
@@ -332,22 +332,22 @@ async function cityPage(url, env, state, citySlug) {
     const tag = best.includes(i) ? `<span class="tag best">Best</span>` : avoid.includes(i) ? `<span class="tag avoid">Least nice</span>` : "";
     return `<article class="mcard">
   <h3>${MONTHS[i]} ${tag}</h3>
-  <div class="mscore"><span class="dot" style="background:${BAND_COLORS[b]}"></span>${m.score} <small>${b}</small></div>
+  <div class="mscore">${scoreRing(m.score, BAND_COLORS[b], "md")}<span>${b}</span></div>
   <p>${cap(monthFeel(m))}. Highs around ${F(m.hi)}°F, lows ${F(m.lo)}°F. ${inch(m.precip)}″ of precipitation, with ${m.wet}% of days wet${m.snowDays >= 1 ? ` and about ${Math.round(m.snowDays)} snowy ${Math.round(m.snowDays) === 1 ? "day" : "days"}` : ""}.</p>
   <a class="month-link" href="/where-to-go/${MONTH_SLUGS[i]}">Where else is nice in ${MONTHS[i]} →</a>
 </article>`;
   }).join("\n");
 
   const rows = months.map((m, i) => `<tr${best.includes(i) ? ' class="best"' : ""}>
-  <th scope="row">${monthName(i)}</th><td><span class="chip" style="background:${BAND_COLORS[band(m.score)]}">${m.score}</span></td><td>${F(m.hi)}° / ${F(m.lo)}°</td><td>${inch(m.precip)}″</td><td>${m.wet}%</td>
+  <th scope="row">${monthName(i)}</th><td>${scoreRing(m.score, BAND_COLORS[band(m.score)])}</td><td>${F(m.hi)}° / ${F(m.lo)}°</td><td>${inch(m.precip)}″</td><td>${m.wet}%</td>
   <td>${F(m.dew)}°</td><td>${mph(m.wind)}</td><td>${m.cloud}%</td><td>${(m.snow / 2.54).toFixed(1)}″</td></tr>`).join("\n");
 
   const body = `
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Fairweather</a> › <a href="/weather">City guides</a> › ${esc(stateName)}</nav>
 <section class="hero">
   <h1>Best time to visit ${esc(name)}</h1>
-  <div class="hero-score">${avg}</div>
-  <div class="hero-label">Year-round nice weather score · nicer than ${yearPercentile(avg)}% of US zip codes</div>
+  ${scoreRing(avg, BAND_COLORS[yearBand(avg)], "lg")}
+  <div class="hero-label">Fairweather score for the year · nicer than ${yearPercentile(avg)}% of US zip codes</div>
   <div class="hero-best">Nicest ${esc(stretchText(cell.best))}</div>
   <a class="cta" href="/?zip=${zip}&amp;view=year">Open the interactive year for ${esc(city)} →</a>
   <button type="button" class="pill embed-btn" data-embed data-city="${esc(city)}" data-state="${state}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span>Embed on your site</span></button>
@@ -366,7 +366,7 @@ async function cityPage(url, env, state, citySlug) {
   </section>
 
   <section class="card span2">
-    <h2 class="label">Nice weather score by month</h2>
+    <h2 class="label">Fairweather score by month</h2>
     ${scoreChart(months, best)}
   </section>
   <section class="card span2">
@@ -399,7 +399,7 @@ ${linkList(sameState.length ? `More in ${stateName}` : "", sameState)}
 ${linkList(similar.length ? `Places with a similar score` : "", similar)}
 ${cityRanksCard(city, cityRanks(others, zip))}
 ${compareWith.length ? `<section class="card links"><h2 class="label">Compare ${esc(city)} with</h2><ul>${compareWith.map((o) =>
-    `<li><a href="${o.path}">${esc(city)} vs ${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>` : ""}
+    `<li><a href="${o.path}">${esc(city)} vs ${esc(o.city)}</a>${scoreRing(o.avg, BAND_COLORS[yearBand(o.avg)])}</li>`).join("")}</ul></section>` : ""}
 
 <section class="card how">
   <h2 class="label">How the score works</h2>
@@ -419,7 +419,7 @@ export function cap(s) {
 function linkList(title, list) {
   if (!title) return "";
   return `<section class="card links"><h2 class="label">${esc(title)}</h2><ul>${list.map((o) =>
-    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`;
+    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a>${scoreRing(o.avg, BAND_COLORS[yearBand(o.avg)])}</li>`).join("")}</ul></section>`;
 }
 
 // Bars for each month's score, colored by band, best months outlined.
@@ -433,7 +433,7 @@ function scoreChart(months, best) {
       `<text x="${x + (bw - 6) / 2}" y="${y - 5}" text-anchor="middle" font-size="10">${m.score}</text>` +
       `<text x="${x + (bw - 6) / 2}" y="${h - 6}" text-anchor="middle" font-size="10">${MONTHS[i][0]}</text>`;
   }).join("");
-  return `<svg class="mchart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Nice weather score by month">${bars}</svg>`;
+  return `<svg class="mchart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Fairweather score by month">${bars}</svg>`;
 }
 
 // Floating bars from the average low to the average high.
@@ -472,10 +472,10 @@ async function indexPage(url, env) {
   <p class="intro">Month-by-month weather and the nicest time of year for ${loaded.length} of the ${total} biggest US cities, from 10 years of daily weather history. For anywhere else, <a href="/">look up a zip code</a>, <a href="/compare">compare two cities</a>, or see the <a href="/rankings">weather rankings</a>.</p>
 </section>
 ${top.length ? `<section class="card links"><h2 class="label">Nicest weather year-round</h2><ol class="ranked">${top.map((o) =>
-    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ol></section>` : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}
+    `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}, ${o.state}</a>${scoreRing(o.avg, BAND_COLORS[yearBand(o.avg)])}</li>`).join("")}</ol></section>` : `<p class="intro">The first cities are loading now. Check back in an hour.</p>`}
 ${states.map((st) => `<section class="card links"><h2 class="label">${esc(STATES[st])}</h2><ul>${byState[st]
     .sort((a, b) => a.city.localeCompare(b.city))
-    .map((o) => `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}</a><span class="chip" style="background:${BAND_COLORS[yearBand(o.avg)]}">${o.avg}</span></li>`).join("")}</ul></section>`).join("\n")}`;
+    .map((o) => `<li><a href="${cityPath(o.city, o.state)}">${esc(o.city)}</a>${scoreRing(o.avg, BAND_COLORS[yearBand(o.avg)])}</li>`).join("")}</ul></section>`).join("\n")}`;
   return html(page({
     title: "Best Time to Visit US Cities: Weather by Month | Fairweather",
     description: "When the weather is nicest in the biggest US cities: average temperature, rain, humidity, wind and clouds by month, with a nice weather score.",
@@ -572,8 +572,8 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="expect" href="#siteHeader" blocking="render">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=38">
-<link rel="stylesheet" href="/city.css?v=8">
+<link rel="stylesheet" href="/styles.css?v=39">
+<link rel="stylesheet" href="/city.css?v=9">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
 <body class="guide">
@@ -610,7 +610,7 @@ ${body}
     <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
-<script type="module" src="/guide.js?v=15"></script>
+<script type="module" src="/guide.js?v=16"></script>
 <script src="/theme.js?v=6" defer></script>
 <script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=2" defer></script>

@@ -105,6 +105,9 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 }
 .pop-badge::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--c); }
 .pop-badge svg { width: 28px; height: 28px; fill: currentColor; }
+.pop-main .ring { width: 56px; height: 56px; --w: 5px; } /* the size of the other badges, so the card holds still */
+.pop-main .ring b { font-size: 20px; }
+.pop-main .ring small { font-size: 10px; margin-top: 1px; }
 .pop-badge small { font-size: 11px; font-weight: 600; letter-spacing: 0; }
 .pop-text { min-width: 0; display: grid; }
 .pop-text span { font-size: 12.5px; line-height: 17px; min-height: 17px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -180,6 +183,10 @@ span.pop-go { opacity: 0.45; }
   display: inline-grid; place-items: center; height: 18px; min-width: 18px; padding: 0 5px; margin-right: 5px; border-radius: 9px;
   background: var(--c, #c9d3e0); color: #1d2b40; font-weight: 700; font-variant-numeric: tabular-nums;
 }
+/* A score chip is a ring, like every score; temperatures and the rest stay filled pills. */
+.star:has(.ring) { height: 28px; border-radius: 14px; }
+.star-v.ring { display: inline-flex; width: 26px; height: 26px; min-width: 0; padding: 0; background: none; color: var(--text); --w: 3px; }
+.star-v.ring b { font-size: 10.5px; }
 .star:hover, .star:focus-visible { background: var(--card-line); z-index: 1; }
 a.pill { text-decoration: none; }
 a.pill:hover { color: var(--text); background: rgb(var(--fg) / calc(0.12 * var(--tint))); }
