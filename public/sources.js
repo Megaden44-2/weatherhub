@@ -1,4 +1,4 @@
-// "Where these numbers come from", at the bottom of the Historical and Live views: the stations used, how far
+// "Where these numbers come from", at the bottom of the Historical, Live and Forecast views: the stations used, how far
 // away and how much higher or lower they are, and what was corrected. One line until it's opened. The facts come
 // from worker/sources.js: /api/climate's `sources` (typical year) and /api/now's `source` (live).
 
@@ -80,15 +80,17 @@ export function yearSourcesHtml(c, { us, esc }) {
   return card(`${esc(first.name)}, ${w.dist(first.km)} away${rest.length ? `, and ${rest.length} more station${rest.length > 1 ? "s" : ""}` : ""}, corrected to this zip at ${w.height(here)}`, parts);
 }
 
-// live: /api/now's answer. clock(iso) -> "4:53 PM". normals: the typical year's sources, or null.
-export function liveSourcesHtml(live, { us, esc, clock, normals }) {
+// live: /api/now's answer. forecast: for the Forecast view. clock(iso) -> "4:53 PM". normals: the typical year's sources, or null.
+export function liveSourcesHtml(live, { us, esc, clock, normals, forecast = false }) {
   const s = live.source;
   if (!s) return "";
   const w = words(us), here = s.elevation, st = s.station, f = s.forecast;
   const parts = [];
   const stName = st && `${esc(st.name || "Weather station")}${st.id ? ` (${esc(st.id)})` : ""}`;
   const known = here || here === 0;
-  if (st) {
+  if (forecast) {
+    // The Forecast view shows nothing measured.
+  } else if (st) {
     const gap = known && st.elevation != null ? st.elevation - here : 0;
     const fit = st.fit; // what was added to its reading
     const lapse = Math.abs(us ? gap * 0.0065 * 1.8 : gap * 0.0065);
@@ -105,15 +107,15 @@ export function liveSourcesHtml(live, { us, esc, clock, normals }) {
     parts.push(part("Right now", [], `No airport within ${us ? "37 miles" : "60 km"} has reported in the last 2 hours, so this is the forecast for the current hour.`));
   }
   const office = f.officeName ? `${esc(f.officeName)} office` : `${esc(f.office || "local")} office`;
-  parts.push(part("Next 24 hours and 7 days", [row(`National Weather Service, ${office}`, f.issued ? `Updated ${clock(f.issued)}` : "", [
+  parts.push(part(forecast ? "The next 7 days" : "Next 24 hours", [row(`National Weather Service, ${office}`, f.issued ? `Updated ${clock(f.issued)}` : "", [
     [f.square && `Forecast square ${esc(f.square)}`, f.km != null && `centered ${w.dist(f.km)} away`].filter(Boolean).join(", "),
     f.elevation != null && `Made for ${w.height(f.elevation)}${known ? `, ${w.than(f.elevation, here)}` : ""}`,
   ])], `Forecasters there blend weather models with station, radar and satellite readings into a forecast for each ${us ? "1.5-mile" : "2.5 km"} square, already set for the square's own height, so it isn't tied to a single station and we don't correct it further.`));
-  if (live.aqi != null) {
+  if (live.aqi != null && !forecast) {
     parts.push(part("Air quality", live.aqiArea ? [row(esc(live.aqiArea), "", [])] : [], `EPA AirNow's latest reading for ${live.aqiArea ? "this reporting area" : "the reporting area around this zip"}${live.aqiPollutant ? `. The highest pollutant now is ${esc({ O3: "ozone", OZONE: "ozone", "PM2.5": "fine particles (PM2.5)", PM10: "coarse particles (PM10)" }[live.aqiPollutant] || live.aqiPollutant)}` : ""}.`));
   }
   const names = normals?.stations?.map((x) => `${esc(x.name)} (${w.dist(x.km)})`);
   parts.push(part("UV and normals", [], `UV is worked out from the sun's height, the clouds, the season's usual ozone and this zip's height, in line with NOAA stations that measure it.${names?.length ? ` What's normal for the date comes from 10 years at ${list(names)}, corrected to this zip; Historical shows how.` : ""}`));
   const now = st ? `Right now from ${esc(st.name || st.id || "a weather station")}${st.km != null ? `, ${w.dist(st.km)} away` : ""}${st.fit ? ", corrected to this zip" : ""}` : "Right now from the forecast";
-  return card(`${now}. Forecast from the Weather Service's ${office}${f.elevation != null ? `, for ${w.height(f.elevation)}` : ""}.`, parts);
+  return card(`${forecast ? "" : `${now}. `}Forecast from the Weather Service's ${office}${f.elevation != null ? `, for ${w.height(f.elevation)}` : ""}.`, parts);
 }

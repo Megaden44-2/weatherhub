@@ -88,11 +88,11 @@ async function handle(request, env, ctx) {
   // An address with nothing behind it: a real page for people, the bare 404 for missing files and API calls.
   if (file.status === 404 && ["GET", "HEAD"].includes(request.method) && !url.pathname.startsWith("/api/") && !/\.\w+$/.test(url.pathname.replace(/\.html?$/i, ""))) return notFound(url);
   const page = withAdsMeta(file, env);
-  // Shared place links (/?zip=80202, with &view=live for live weather) name the place in their preview.
+  // Shared place links (/?zip=80202, with &view=live or &view=forecast) name the place in their preview.
   const zip = url.searchParams.get("zip") || "";
   if (url.pathname !== "/" || !/^\d{5}$/.test(zip)) return page;
   const place = await lookupZip(zip, url, env).catch(() => null);
-  return place?.[2] ? withPlaceMeta(page, placeMeta(url.origin, { zip, city: place[2], state: place[3] }, url.searchParams.get("view") === "live")) : page;
+  return place?.[2] ? withPlaceMeta(page, placeMeta(url.origin, { zip, city: place[2], state: place[3] }, url.searchParams.get("view"))) : page;
 }
 
 async function scheduled(event, env, ctx) {
@@ -225,13 +225,13 @@ async function recent(request, url, env, ctx) {
   return response;
 }
 
-// GET /api/now?zip=98101: live weather (current conditions, next 24 hours, next 7 days).
+// GET /api/now?zip=98101: live weather (current conditions, next 24 hours, next 7 days by day and by hour).
 // Cached for 10 minutes; the cache key moves on every 10 minutes so answers stay fresh.
 async function now(request, url, env, ctx) {
   const zip = (url.searchParams.get("zip") || "").trim();
   if (!/^\d{5}$/.test(zip)) return json({ error: "Enter a 5-digit US zip code." }, 400);
   const slot = Math.floor(Date.now() / (LIVE_SECONDS * 1000));
-  const cacheKey = new Request(`${url.origin}/api/now?zip=${zip}&s=${slot}`);
+  const cacheKey = new Request(`${url.origin}/api/now?zip=${zip}&v=2&s=${slot}`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   const place = await lookupZip(zip, url, env);

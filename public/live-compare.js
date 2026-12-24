@@ -1,5 +1,5 @@
-// Two places' live weather side by side: right now, a shared day, the next 24 hours and the days ahead.
-// Shown instead of the typical-year comparison while the page is on Live (public/app.js renderVersus).
+// Two places' live weather side by side: right now, a shared day and the next 24 hours, or the days ahead.
+// Shown instead of the typical-year comparison while the page is on Live or Forecast (public/app.js renderVersus).
 // Each place's data is its own /api/now answer, so the two can be in different time zones: hours are
 // matched by the actual moment, days by their date.
 import { canScore, forecastInputs, niceScore } from "./score.js?v=9";
@@ -33,9 +33,10 @@ export function sharedDays(A, B) {
 
 const scoreOn = (D, i) => (canScore(D, i) ? niceScore(forecastInputs(D, i)) : null);
 
-// a, b: { live (/api/now), name ("Miami, FL"), short ("Miami"), normHi(date) } ; ctx: fmt, esc, band, bandColors, aqiInfo
+// a, b: { live (/api/now), name ("Miami, FL"), short ("Miami"), normHi(date) } ; ctx: fmt, esc, band, bandColors, aqiInfo,
+// forecast: show the days ahead (Forecast view) instead of right now, today and the next 24 hours (Live view)
 export function renderLiveCompare(box, a, b, ctx) {
-  const { fmt, esc } = ctx;
+  const { fmt, esc, forecast = false } = ctx;
   const A = a.live;
   const B = b.live;
   const deg = (c) => `${fmt.temp(c)}°`;
@@ -46,7 +47,12 @@ export function renderLiveCompare(box, a, b, ctx) {
   const dayWord = (date) => (date === A.today && date === B.today ? "today" : WEEKDAY_LONG[dateParts(date).wd]);
 
   // ----- each place right now -----
-  const head = (p, cls) => {
+  const head = (p, cls, side) => {
+    if (forecast) {
+      const best = days.reduce((top, d) => (d[side] != null && (!top || d[side] > top[side]) ? d : top), null);
+      return `<div class="vs-place"><h3><span class="${cls}"></span>${esc(p.name)}</h3>
+        ${best ? `<div class="num">${best[side]}</div><div class="sub">Best day: ${cap(dayWord(best.date))}</div>` : ""}</div>`;
+    }
     const cur = p.live.current;
     const wx = weather(cur.code);
     return `<div class="vs-place"><h3><span class="${cls}"></span>${esc(p.name)}</h3>
@@ -67,7 +73,7 @@ export function renderLiveCompare(box, a, b, ctx) {
     const scored = days.filter((d) => d.sa != null && d.sb != null);
     const winsA = scored.filter((d) => d.sa > d.sb).length;
     const winsB = scored.filter((d) => d.sb > d.sa).length;
-    if (scored.length > 2) {
+    if (forecast && scored.length > 2) {
       verdict += winsA === winsB
         ? ` Over the next ${scored.length} days they come out even.`
         : ` Over the next ${scored.length} days, ${esc(winsA > winsB ? a.short : b.short)} is nicer on ${Math.max(winsA, winsB) === scored.length ? "all of them" : Math.max(winsA, winsB)}.`;
@@ -119,20 +125,21 @@ export function renderLiveCompare(box, a, b, ctx) {
   }).join("");
 
   const hours = sharedHours(A, B);
+  const showHours = !forecast && hours.length > 1;
   box.innerHTML = `
-    <h2 id="vsTitle" class="label"><span class="live-dot" aria-hidden="true"></span>Side by side, live</h2>
-    <div class="vs-head vs-head-live">${head(a, "swatch-a")}<div class="vs-mid">vs</div>${head(b, "swatch-b")}</div>
+    <h2 id="vsTitle" class="label">${forecast ? "Side by side, the week ahead" : '<span class="live-dot" aria-hidden="true"></span>Side by side, live'}</h2>
+    <div class="vs-head vs-head-live">${head(a, "swatch-a", "sa")}<div class="vs-mid">vs</div>${head(b, "swatch-b", "sb")}</div>
     ${verdict ? `<p class="summary vs-verdict">${verdict}</p>` : ""}
     <div class="vs-live">
-      <table class="vs-table"><tbody>${group("Right now")}${nowRows}${first ? group(cap(dayWord(first.date))) + dayRows : ""}</tbody></table>
+      <table class="vs-table"><tbody>${forecast ? "" : group("Right now") + nowRows}${first ? group(cap(dayWord(first.date))) + dayRows : ""}</tbody></table>
       <div>
-        ${hours.length > 1 ? `<h4>Temperature, next ${hours.length} hours</h4><div id="vsHours" class="chart"></div><p id="vsHoursReadout" class="readout"></p>` : ""}
-        ${week ? `<h4>Days ahead</h4><table class="vs-table vs-week"><thead class="sr-only"><tr><th scope="col">${esc(a.name)}</th><th scope="col">Day</th><th scope="col">${esc(b.name)}</th></tr></thead><tbody>${week}</tbody></table>` : ""}
+        ${showHours ? `<h4>Temperature, next ${hours.length} hours</h4><div id="vsHours" class="chart"></div><p id="vsHoursReadout" class="readout"></p>` : ""}
+        ${forecast && week ? `<h4>Days ahead</h4><table class="vs-table vs-week"><thead class="sr-only"><tr><th scope="col">${esc(a.name)}</th><th scope="col">Day</th><th scope="col">${esc(b.name)}</th></tr></thead><tbody>${week}</tbody></table>` : ""}
       </div>
     </div>
     <div class="vs-actions"><button type="button" class="pill" data-vs-swap>Open ${esc(b.name)}</button>
       <button type="button" class="pill" data-vs-close>Stop comparing</button></div>`;
-  if (hours.length > 1) hourChart(box.querySelector("#vsHours"), box.querySelector("#vsHoursReadout"), hours, a, b, ctx);
+  if (showHours) hourChart(box.querySelector("#vsHours"), box.querySelector("#vsHoursReadout"), hours, a, b, ctx);
 }
 
 const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

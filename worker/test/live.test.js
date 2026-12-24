@@ -54,6 +54,9 @@ test("/api/now answers live weather from the National Weather Service, and cache
   assert.equal(body.hours.time.length, 24);
   assert.match(body.hours.time[0], /^\d{4}-\d\d-\d\dT\d\d:00$/, "local times, like the page expects");
   assert.equal(body.days.date.length >= 6, true);
+  assert.equal(body.week.time[0], body.hours.time[0], "the week's hours start now too");
+  assert.equal(body.week.time.at(-1).slice(0, 10), body.days.date.at(-1), "and run through the last day shown");
+  assert.ok(Object.values(body.week).every((v) => v.length === body.week.time.length));
   assert.ok(body.days.hi[1] > 14 && body.days.hi[1] < 16, `high ${body.days.hi[1]}`);
   assert.ok(body.days.pop.includes(60), "the rainy day is in the week");
   assert.ok(body.days.code.includes(61), "and shows light rain");

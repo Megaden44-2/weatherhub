@@ -1,7 +1,7 @@
 // Fairweather Plus: one paid plan (no ads, plus the perks below), on every page. Imported by shell.js.
 //
 // Free vs Plus, once Plus can be bought (GET /api/billing says `limits`; until then nothing is limited):
-// - Live view on the zip page: free where you are (the device's location, public/locate.js) and for your
+// - Live and Forecast views on the zip page: free where you are (the device's location, public/locate.js) and for your
 //   first favorite; any other place takes Plus.
 // - Favorites: free keeps FREE_PLACES saved places. Places saved before the limit stay.
 // - Live map: Temperature and the nice weather score are free; the other live layers take Plus.
@@ -21,7 +21,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 export const LOCK_ICON = LOCK;
 const PERKS = [
-  ["live", "Live weather for any place, not just where you are"],
+  ["live", "Live weather and forecasts for any place, not just where you are"],
   ["places", "Unlimited favorites (free keeps 3)"],
   ["layers", "Every live map layer: rain and snow radar, feels like, humidity, wind, clouds, UV and air quality"],
   ["ads", "No ads"],

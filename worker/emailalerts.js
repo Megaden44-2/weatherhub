@@ -98,7 +98,7 @@ export function greatDayEmail(great, { email, token, units, dateLabel }) {
     ? `Tomorrow looks great in ${great[0].city || great[0].zip}`
     : `Tomorrow looks great in ${great.length} of your places`;
   const rows = great.map((p) => `<tr>
-      <td style="padding:10px 0;border-top:1px solid #e3e8ee"><a href="${SITE}/?zip=${p.zip}&amp;view=live" style="color:#17202b;font-weight:600;text-decoration:none">${esc(name(p))}</a><br>
+      <td style="padding:10px 0;border-top:1px solid #e3e8ee"><a href="${SITE}/?zip=${p.zip}&amp;view=forecast" style="color:#17202b;font-weight:600;text-decoration:none">${esc(name(p))}</a><br>
         <span style="color:#5d6b7a;font-size:13px">High ${deg(p.hi)}, low ${deg(p.lo)}${p.pop >= 10 ? `, ${p.pop}% chance of rain` : ""}</span></td>
       <td align="right" style="padding:10px 0;border-top:1px solid #e3e8ee"><span style="display:inline-block;min-width:34px;text-align:center;background:#7fe3a5;color:#0d2416;font-weight:700;border-radius:12px;padding:4px 8px">${p.score}</span></td>
     </tr>`).join("");
@@ -111,10 +111,10 @@ export function greatDayEmail(great, { email, token, units, dateLabel }) {
       heading,
       body: `<p style="margin:0 0 8px">Tomorrow (${esc(dateLabel)}) scores 80 or more on your nice weather score${great.length > 1 ? " at these places" : ""}. A good day to get outside.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px">${rows}</table>`,
-      button: { url: `${SITE}/?zip=${great[0].zip}&view=live`, label: "See the forecast" },
+      button: { url: `${SITE}/?zip=${great[0].zip}&view=forecast`, label: "See the forecast" },
       footer: footerFor(token),
     }),
-    text: `${heading}\n\n${great.map((p) => `${name(p)}: ${p.score} (${band(p.score)}), high ${deg(p.hi)}, low ${deg(p.lo)}`).join("\n")}\n\n${SITE}/?zip=${great[0].zip}&view=live\n\nUnsubscribe: ${off}`,
+    text: `${heading}\n\n${great.map((p) => `${name(p)}: ${p.score} (${band(p.score)}), high ${deg(p.hi)}, low ${deg(p.lo)}`).join("\n")}\n\n${SITE}/?zip=${great[0].zip}&view=forecast\n\nUnsubscribe: ${off}`,
     unsubscribe: off,
     kind: "alert",
   };
@@ -318,7 +318,7 @@ export function weeklyEmail(week, { email, token, units }) {
       <div style="margin:3px auto;width:32px;line-height:24px;border-radius:12px;font-weight:700;font-size:13px;color:#17202b;background:${BAND_BG[band(d.score)]}">${d.score}</div>
       <div style="font-size:11px;color:#5d6b7a">${deg(d.hi)}</div></td>`;
   const blocks = week.map((p) => `
-<tr><td style="padding:14px 0 2px;border-top:1px solid #e3e8ee"><a href="${SITE}/?zip=${p.zip}&amp;view=live" style="color:#17202b;font-weight:600;text-decoration:none">${esc(name(p))}</a>
+<tr><td style="padding:14px 0 2px;border-top:1px solid #e3e8ee"><a href="${SITE}/?zip=${p.zip}&amp;view=forecast" style="color:#17202b;font-weight:600;text-decoration:none">${esc(name(p))}</a>
   <span style="color:#5d6b7a;font-size:13px"> · ${p.days.filter((d) => d.score >= 80).length} great</span></td></tr>
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${p.days.map(cell).join("")}</tr></table></td></tr>`).join("");
   const off = linkFor("/email/unsubscribe", token);
@@ -331,7 +331,7 @@ export function weeklyEmail(week, { email, token, units }) {
       heading,
       body: `<p style="margin:0 0 8px">${esc(intro)}</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px">${blocks}</table>
 <p style="margin:12px 0 0;font-size:12px;color:#5d6b7a">Score colors: <span style="color:#1f8a4c">great 80+</span>, nice 60+, fair 40+, poor. Temperatures are the day's high.</p>`,
-      button: { url: `${SITE}/?zip=${best.place.zip}&view=live`, label: "See the forecast" },
+      button: { url: `${SITE}/?zip=${best.place.zip}&view=forecast`, label: "See the forecast" },
       footer: footerFor(token, "the weekly email"),
     }),
     text: `${heading}\n\n${intro}\n\n${week.map((p) => `${name(p)}\n${p.days.map((d) => `  ${WEEKDAYS[weekdayOf(d.date)].slice(0, 3)} ${d.score} (${band(d.score)}), high ${deg(d.hi)}`).join("\n")}`).join("\n\n")}\n\n${SITE}\n\nUnsubscribe: ${off}`,

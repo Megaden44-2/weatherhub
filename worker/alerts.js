@@ -231,7 +231,7 @@ export function alertMessage(great, units) {
   const deg = (c) => `${Math.round(units === "metric" ? c : cToF(c))}°`;
   const name = (p) => p.city || p.zip;
   const top = great[0];
-  const url = `/?zip=${top.zip}&view=live`;
+  const url = `/?zip=${top.zip}&view=forecast`;
   if (great.length === 1) {
     return {
       title: `Tomorrow looks great in ${name(top)}`,

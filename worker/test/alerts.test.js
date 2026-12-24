@@ -156,7 +156,7 @@ test("great places are the ones scoring 80 or more, and the message reads well",
   const msg = alertMessage(great, "us");
   assert.equal(msg.title, "Tomorrow looks great in San Diego");
   assert.match(msg.body, /^Nice weather score \d+\. High 75°, low 54°, 20% chance of rain\.$/);
-  assert.equal(msg.url, "/?zip=92101&view=live");
+  assert.equal(msg.url, "/?zip=92101&view=forecast");
   assert.match(alertMessage(great, "metric").body, /High 24°, low 12°/);
   assert.equal(greatPlaces(places, forecasts, "2026-12-17").length, 0, "no forecast for that date");
   const many = alertMessage([1, 2, 3, 4, 5, 6].map((i) => ({ zip: `9000${i}`, city: `Town ${i}`, score: 90 - i })), "us");
@@ -206,7 +206,7 @@ test("the evening check sends one alert when tomorrow is great, then waits for t
   assert.equal(pushes[0].headers.Topic, "great-day");
   const msg = JSON.parse(await decrypt(pushes[0].body, b.pair, b.auth));
   assert.equal(msg.title, "Tomorrow looks great in Seattle");
-  assert.equal(msg.url, "/?zip=98121&view=live");
+  assert.equal(msg.url, "/?zip=98121&view=forecast");
   const after = DB.sql.prepare("SELECT next_at, last_sent FROM push_subs").get();
   assert.equal(after.next_at, due + 86400000);
   assert.equal(after.last_sent, localDate(due + 86400000, "America/Los_Angeles"));

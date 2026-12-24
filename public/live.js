@@ -1,12 +1,12 @@
-// Live view for a zip: current conditions, the next 24 hours and the next 7 days, each set against
-// what's typical for the date, with a picture for each reading. Data comes from /api/now (National
+// Live view for a zip: current conditions and the next 24 hours, set against what's typical for the date,
+// with a picture for each reading. The week ahead is the Forecast view's (public/forecast.js). Data comes from /api/now (National
 // Weather Service, metric units). The moving sky behind it is public/sky.js.
 import { band, canScore, forecastInputs, niceScore } from "./score.js?v=9";
 import { moonPath, moonPhase } from "./sky.js?v=4";
 import { liveSourcesHtml } from "./sources.js?v=4";
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // WMO weather codes: a plain label and which icon to draw.
 const CODES = [
@@ -129,6 +129,38 @@ function dial(value, max, bands, text) {
   return `<svg class="g dial" viewBox="0 0 120 68" role="img" aria-label="${text}"><g fill="none" stroke-width="9" stroke-linecap="round">${parts}</g><circle cx="${x}" cy="${y}" r="7.5" class="knob"/><text x="60" y="58" text-anchor="middle">${text}</text></svg>`;
 }
 
+// Hours side by side: the temperature as a line, the chance of rain as bars, and the wind when H has it. "" for
+// fewer than 2 hours. H: { time, temp, pop, code, isDay, wind? }. nowTemp: the first hour is now, at this
+// temperature. labelledBy: the id of its heading.
+export function hourStrip(H, { fmt, tempColor, nowTemp = null, labelledBy }) {
+  const now = nowTemp != null;
+  const temps = (H.temp || []).map((t, i) => (i || !now ? t : nowTemp) ?? nowTemp);
+  const n = temps.length;
+  if (n < 2) return "";
+  const deg = (c) => `${fmt.temp(c)}°`;
+  const tMin = Math.min(...temps), tMax = Math.max(...temps);
+  const PLOT = 84;
+  const yOf = (t) => 26 + (1 - (t - tMin) / (tMax - tMin || 1)) * (PLOT - 32);
+  const pts = temps.map((t, i) => [i * 10 + 5, yOf(t)]);
+  let line = `M0 ${pts[0][1]}L${pts[0]}`;
+  for (let i = 1; i < n; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; line += `C${x0 + 5} ${y0} ${x1 - 5} ${y1} ${x1} ${y1}`; }
+  line += `L${n * 10} ${pts[n - 1][1]}`;
+  const grad = temps.map((t, i) => `<stop offset="${((i + 0.5) / n).toFixed(3)}" stop-color="${tempColor(t)}"/>`).join("");
+  const wet = H.pop.some((p) => p >= 20), snowy = H.code.filter((c) => weather(c).kind === "snow").length > n / 4;
+  const id = `h${uid++}`;
+  const notes = [wet && `<span class="r-key"></span> Chance of ${snowy ? "snow" : "rain"} each hour`, H.wind && `Bottom row: wind in ${fmt.windUnit()}`].filter(Boolean);
+  return `<div class="hscroll" tabindex="0" role="region" aria-labelledby="${labelledBy}"><div class="hplot" style="--hours:${n}">
+      <svg class="g hline" viewBox="0 0 ${n * 10} ${PLOT}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="${n * 10}">${grad}</linearGradient></defs>
+        <path d="${line}L${n * 10} ${PLOT}L0 ${PLOT}z" fill="url(#${id})" opacity="0.2"/><path d="${line}" fill="none" stroke="url(#${id})" stroke-width="3.5" vector-effect="non-scaling-stroke"/></svg>
+      <ol class="hours2${wet ? "" : " dry"}" aria-label="Hourly forecast">${H.time.map((t, i) => {
+        const p = H.pop[i] ?? 0, isNow = now && !i;
+        return `<li class="${isNow ? "now" : ""}"><span class="h-time">${isNow ? "Now" : hourText(hourOf(t))}</span>${icon(weather(H.code[i]).kind, H.isDay[i], H.code[i])}
+          <span class="h-plot"><b style="top:${(yOf(temps[i]) - 25).toFixed(1)}px">${deg(temps[i])}</b>${isNow ? `<i style="top:${yOf(temps[0]).toFixed(1)}px"></i>` : ""}</span>
+          ${wet ? `<span class="h-bar"><i style="height:${p}%"></i></span><span class="h-pop">${p >= 10 ? `${p}%` : ""}</span>` : ""}${H.wind ? `<span class="h-wind">${H.wind[i] == null ? "–" : fmt.wind(H.wind[i])}</span>` : ""}</li>`;
+      }).join("")}</ol></div></div>
+    ${notes.length ? `<p class="note">${notes.join(" · ")}</p>` : ""}`;
+}
+
 // ctx: { fmt, days (typical year), dayIndexOf, scoreRange (worker/climate.js), city, national (/api/national), band,
 //        bandColors, tempColor, aqiInfo, dewFeel, windFeel, cloudFeel, uvFeel, uvBands, aqiBands, esc }
 export function renderLive(el, live, ctx) {
@@ -158,46 +190,12 @@ export function renderLive(el, live, ctx) {
       cities: ctx.national?.days[D.date[0]], date, city: ctx.city, note: `High ${vs} (${deg(days.hi[k0])})`, bandColors: ctx.bandColors, esc,
     })}</div></div></section>`;
 
-  // ----- next 24 hours: the temperature as a line, the chance of rain as bars -----
-  const temps = (H.temp || []).map((t, i) => (i ? t : cur.temp) ?? cur.temp);
-  const tMin = Math.min(...temps), tMax = Math.max(...temps), n = temps.length;
-  const PLOT = 84;
-  const yOf = (t) => 26 + (1 - (t - tMin) / (tMax - tMin || 1)) * (PLOT - 32);
-  const pts = temps.map((t, i) => [i * 10 + 5, yOf(t)]);
-  let line = n ? `M0 ${pts[0][1]}L${pts[0]}` : "";
-  for (let i = 1; i < n; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; line += `C${x0 + 5} ${y0} ${x1 - 5} ${y1} ${x1} ${y1}`; }
-  if (n) line += `L${n * 10} ${pts[n - 1][1]}`;
-  const grad = temps.map((t, i) => `<stop offset="${((i + 0.5) / n).toFixed(3)}" stop-color="${ctx.tempColor(t)}"/>`).join("");
-  const wet = (H.pop || []).some((p) => p >= 20), snowy = (H.code || []).filter((c) => weather(c).kind === "snow").length > n / 4;
-  const hourCard = n < 2 ? "" : `<section class="card live-hours" aria-labelledby="liveHoursTitle">
-    <h2 class="label" id="liveHoursTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Next 24 hours</h2>
-    <div class="hscroll" tabindex="0" role="region" aria-labelledby="liveHoursTitle"><div class="hplot">
-      <svg class="g hline" viewBox="0 0 ${n * 10} ${PLOT}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hg" gradientUnits="userSpaceOnUse" x1="0" x2="${n * 10}">${grad}</linearGradient></defs>
-        <path d="${line}L${n * 10} ${PLOT}L0 ${PLOT}z" fill="url(#hg)" opacity="0.2"/><path d="${line}" fill="none" stroke="url(#hg)" stroke-width="3.5" vector-effect="non-scaling-stroke"/></svg>
-      <ol class="hours2${wet ? "" : " dry"}" aria-label="Hourly forecast">${H.time.map((t, i) => {
-        const p = H.pop[i] ?? 0;
-        return `<li class="${i ? "" : "now"}"><span class="h-time">${i ? hourText(hourOf(t)) : "Now"}</span>${icon(weather(H.code[i]).kind, H.isDay[i], H.code[i])}
-          <span class="h-plot"><b style="top:${(yOf(temps[i]) - 25).toFixed(1)}px">${deg(temps[i])}</b>${i ? "" : `<i style="top:${yOf(temps[0]).toFixed(1)}px"></i>`}</span>
-          ${wet ? `<span class="h-bar"><i style="height:${p}%"></i></span><span class="h-pop">${p >= 10 ? `${p}%` : ""}</span>` : ""}</li>`;
-      }).join("")}</ol></div></div>
-    ${wet ? `<p class="note"><span class="r-key"></span> Chance of ${snowy ? "snow" : "rain"} each hour</p>` : ""}
-  </section>`;
-
-  // ----- 7 days -----
-  const normals = D.date.map(ctx.dayIndexOf);
-  const all = [...D.hi, ...D.lo, ...normals.flatMap((k) => [days.hi[k], days.lo[k]])];
-  const min = Math.min(...all), max = Math.max(...all), pct = (v) => +(((v - min) / (max - min || 1)) * 100).toFixed(1);
-  const weekCard = `<section class="card live-week" aria-labelledby="liveWeekTitle">
-    <h2 class="label" id="liveWeekTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>7-day forecast</h2>
-    <ol class="week">${D.date.map((d, i) => {
-      const w = weather(D.code[i]), k = normals[i], p = dateParts(d), s = dayScore(i), pop = D.pop[i];
-      const nat = ctx.national?.days[d];
-      const title = `Nice weather score ${s} (${band(s ?? 0)}). Typical for ${MONTH_SHORT[p.m]} ${p.d}: ${days.score[k]}${nat?.length >= 40 ? `. Nicer than ${share(percentBelow(nat, s))} of big US cities that day` : ""}`;
-      return `<li><span class="d-name">${i === 0 && day === "today" ? "Today" : WEEKDAYS[dateParts(d).wd]}</span><span class="d-icon" title="${esc(w.label)}">${icon(w.kind, 1, D.code[i])}<small>${pop >= 20 ? `${pop}%` : ""}</small></span>
-        <span class="d-lo">${deg(D.lo[i])}</span><span class="d-bar" title="Normal ${deg(days.lo[k])} to ${deg(days.hi[k])}"><i class="d-norm" style="left:${pct(days.lo[k])}%;right:${100 - pct(days.hi[k])}%"></i><i class="d-range" style="left:${pct(D.lo[i])}%;right:${100 - pct(D.hi[i])}%;background:linear-gradient(90deg,${ctx.tempColor(D.lo[i])},${ctx.tempColor(D.hi[i])})"></i></span>
-        <span class="d-hi">${deg(D.hi[i])}</span>${s == null ? "<span></span>" : `<span class="score-pill" style="background:${ctx.bandColors[band(s)]}" title="${esc(title)}">${s}</span>`}</li>`;
-    }).join("")}</ol>
-    <p class="note"><span class="d-key"></span> Typical range for the date · score is the day's nice weather score</p></section>`;
+  // ----- next 24 hours -----
+  const strip = hourStrip(H, { ...ctx, nowTemp: cur.temp, labelledBy: "liveHoursTitle" });
+  const hourCard = !strip ? "" : `<section class="card live-hours" aria-labelledby="liveHoursTitle">
+    <div class="hours-head"><h2 class="label" id="liveHoursTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Next 24 hours</h2>
+      <button type="button" class="pill" data-go-view="forecast">7-day forecast</button></div>
+    ${strip}</section>`;
 
   // ----- sun and moon -----
   const minuteOf = (iso) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
@@ -277,7 +275,7 @@ export function renderLive(el, live, ctx) {
     ${aqi == null ? tile("Air quality", "", "—", "No reading here", "col") : tile("Air quality", dial(aqi, 250, ctx.aqiBands, Math.round(aqi)), "", ctx.aqiInfo(aqi).label, "col mid")}
   </section>`;
 
-  el.innerHTML = `<div class="live-grid">${nowCard}${hourCard}${weekCard}<div class="stack">${sunCard}${windCard}</div>${tiles}</div>
+  el.innerHTML = `<div class="live-grid">${nowCard}${hourCard}${sunCard}${windCard}${tiles}</div>
     <p class="live-foot">${live.time ? `Updated ${timeText(live.time)} local time` : ""}</p>
     ${liveSourcesHtml(live, { us: ctx.us, esc, clock: timeText, normals: ctx.sources })}`;
 }

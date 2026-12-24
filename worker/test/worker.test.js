@@ -207,10 +207,13 @@ test("the old weather.megaden.cc address redirects to fairweather.megaden.cc, pa
 
 test("a shared place link names the place, and a live link opens and previews as live", () => {
   const denver = { zip: "80202", city: "Denver", state: "CO" };
-  const year = placeMeta("https://fairweather.megaden.cc", denver, false);
+  const year = placeMeta("https://fairweather.megaden.cc", denver, null);
   assert.equal(year.url, "https://fairweather.megaden.cc/?zip=80202");
   assert.match(year.title, /^Denver, CO weather all year$/);
-  const live = placeMeta("https://fairweather.megaden.cc", denver, true);
+  const live = placeMeta("https://fairweather.megaden.cc", denver, "live");
   assert.equal(live.url, "https://fairweather.megaden.cc/?zip=80202&view=live");
   assert.match(live.title, /^Denver, CO weather right now$/);
+  const week = placeMeta("https://fairweather.megaden.cc", denver, "forecast");
+  assert.equal(week.url, "https://fairweather.megaden.cc/?zip=80202&view=forecast");
+  assert.match(week.title, /^Denver, CO 7-day forecast$/);
 });

@@ -290,6 +290,10 @@ export function buildLive(grid, obs, { zip = null, tz, lat, lon, elevation, now 
     hours.isDay.push(isDay[h]);
   }
 
+  // Every hour from now through the last day below, for the Forecast view. Amounts and gusts are null past
+  // where the forecasters stop issuing them (about 3 days out).
+  const week = { time: [], temp: [], feels: [], dew: [], pop: [], wind: [], gust: [], cloud: [], precip: [], code: [], isDay: [] };
+
   // Next 7 local days, today first (late at night, tomorrow first). Each hour belongs to its local date.
   const byDate = new Map();
   times.forEach((t, h) => {
@@ -326,6 +330,23 @@ export function buildLive(grid, obs, { zip = null, tz, lat, lon, elevation, now 
     days.uv.push(round(peakUv(date, lat, elevation, cloud)));
     days.sunrise.push(sun ? local(sun[0]) : `${date}T00:00`);
     days.sunset.push(sun ? local(sun[1]) : `${date}T23:59`);
+  }
+
+  const lastDay = days.date[days.date.length - 1];
+  for (let h = nowH; h < n; h++) {
+    const time = local(times[h]);
+    if (temp[h] == null || !lastDay || time.slice(0, 10) > lastDay) continue;
+    week.time.push(time);
+    week.temp.push(round(temp[h]));
+    week.feels.push(round(app[h] ?? temp[h]));
+    week.dew.push(round(dew[h]));
+    week.pop.push(pop[h] ?? 0);
+    week.wind.push(round(wind[h], 0));
+    week.gust.push(round(gust[h], 0));
+    week.cloud.push(round(sky[h], 0));
+    week.precip.push(round(qpf[h], 2));
+    week.code.push(code[h]);
+    week.isDay.push(isDay[h]);
   }
 
   // Current conditions: the nearest airport's latest report (metar, from metarNow, the same reading
@@ -392,10 +413,10 @@ export function buildLive(grid, obs, { zip = null, tz, lat, lon, elevation, now 
       issued: issued ? local(issued) : null,
     },
   };
-  return { tz, today, time: local(obsTime ?? now), current, hours, days, source };
+  return { tz, today, time: local(obsTime ?? now), current, hours, week, days, source };
 }
 
-// Live weather at a zip: { tz, today, time, current, hours, days }. Throws NwsError when NWS is down.
+// Live weather at a zip: { tz, today, time, current, hours, week, days }. Throws NwsError when NWS is down.
 // observation: false skips current conditions (the forecast alone is enough for alerts).
 // stations: preferred airports (ICAO ids, nearest first), as the live map uses for its cities.
 export async function nwsLive(zip, lat, lon, elevation, env, { observation = true, stations = [] } = {}) {
