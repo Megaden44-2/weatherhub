@@ -1808,6 +1808,7 @@ $("play").addEventListener("click", () => togglePlay());
 document.querySelector(".regions").addEventListener("click", (e) => {
   const b = e.target.closest("[data-region]");
   if (b) pickLayers(false);
+  if (b && pin?.lngLat) pin.popup.remove(); // its "close" clears the pin too
   if (b && map) map.fitBounds(VIEWS[b.dataset.region], { padding: window.mapRoom(), duration: 1200 });
 });
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
