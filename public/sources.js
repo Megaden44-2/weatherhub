@@ -16,6 +16,7 @@ function words(us) {
       return Math.abs(us ? d * 3.28084 : d) < 20 ? "about the same height as here" : `${w.height(Math.abs(d))} ${d > 0 ? "higher" : "lower"} than here`;
     },
     shift(c) { const v = us ? c * 1.8 : c; return Math.abs(v) < 0.05 ? "no change" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}°`; },
+    speed(kmh) { const v = Math.round(us ? kmh / 1.609344 : kmh); return v ? `${v > 0 ? "+" : "−"}${Math.abs(v)} ${us ? "mph" : "km/h"}` : "no change"; },
     rain: (mm) => (us ? `${(mm / 25.4).toFixed(1)}″` : `${n(mm)} mm`),
   };
   return w;
@@ -82,11 +83,16 @@ export function liveSourcesHtml(live, { us, esc, clock, normals }) {
   const known = here || here === 0;
   if (st) {
     const gap = known && st.elevation != null ? st.elevation - here : 0;
+    const fit = st.fit; // what was added to its reading
     const lapse = Math.abs(us ? gap * 0.0065 * 1.8 : gap * 0.0065);
     parts.push(part("Right now", [row(stName, live.time ? `${clock(live.time)} report` : "", [
       [st.km != null && `${w.dist(st.km)} away`, st.elevation != null && `at ${w.height(st.elevation)}${known ? `, ${w.than(st.elevation, here)}` : ""}`].filter(Boolean).join(" · "),
-    ])], `The nearest weather station with a report in the last 2 hours. Shown as measured, with no correction for distance or height.` +
-      (lapse >= 1 ? ` At that height difference, it's often about ${Math.round(lapse)}° ${gap > 0 ? "warmer" : "cooler"} here than at the station.` : "") +
+      fit && `Corrected to this zip: ${[`temperature ${w.shift(fit.temp)}`, fit.dew != null && `dew point ${w.shift(fit.dew)}`, fit.wind != null && `wind ${w.speed(fit.wind)}`].filter(Boolean).join(", ")}`,
+    ])], `The nearest weather station with a report in the last 2 hours. ` + (fit
+      ? `Its temperature, humidity and wind are corrected with NOAA's map of current conditions (${clock(fit.time)}), which accounts for hills and coasts about every ${us ? "1.5 miles" : "2.5 km"}. The farther the station, the more the map counts. Sky, rain and snow are as the station reported them.`
+      : `Shown as measured, with no correction for distance or height.`) +
+      (!fit && lapse >= 1 ? ` At that height difference, it's often about ${Math.round(lapse)}° ${gap > 0 ? "warmer" : "cooler"} here than at the station.` : "") +
+      (fit && (fit.wind == null || fit.dew == null) ? ` It didn't report ${list([fit.dew == null && "humidity", fit.wind == null && "wind"].filter(Boolean))}, so ${fit.wind == null && fit.dew == null ? "those are" : "that's"} from the map.` : "") +
       (st.skyFromForecast ? " It didn't report clouds, so those are from the forecast." : "")));
   } else {
     parts.push(part("Right now", [], `No airport within ${us ? "37 miles" : "60 km"} has reported in the last 2 hours, so this is the forecast for the current hour.`));
@@ -101,6 +107,6 @@ export function liveSourcesHtml(live, { us, esc, clock, normals }) {
   }
   const names = normals?.stations?.map((x) => `${esc(x.name)} (${w.dist(x.km)})`);
   parts.push(part("UV and normals", [], `UV is worked out from the sun's angle, the clouds and this zip's height.${names?.length ? ` What's normal for the date comes from 10 years at ${list(names)}, corrected to this zip; Typical year shows how.` : ""}`));
-  const now = st ? `Right now from ${esc(st.name || st.id || "a weather station")}${st.km != null ? `, ${w.dist(st.km)} away` : ""}` : "Right now from the forecast";
+  const now = st ? `Right now from ${esc(st.name || st.id || "a weather station")}${st.km != null ? `, ${w.dist(st.km)} away` : ""}${st.fit ? ", corrected to this zip" : ""}` : "Right now from the forecast";
   return card(`${now}. Forecast from the Weather Service's ${office}${f.elevation != null ? `, for ${w.height(f.elevation)}` : ""}.`, parts);
 }

@@ -59,6 +59,11 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
 - `GET /api/now?zip=98101` (Live view) and `GET /api/today?zip=98101` (Today card): the National
   Weather Service's forecast grid and the nearest station's latest report (`worker/nws.js`), with UV
   estimated from sun angle and cloud cover. The grid cell and station per zip are kept in KV for 30 days.
+- "Right now" starts from the nearest airport's report and is fitted to the zip (`worker/spots.js`): temperature, dew
+  point and wind move by what NOAA's 2.5 km map of current conditions (RTMA) says differs between the airport and the
+  zip, less so with distance. The map's values at every zip and airport are in `live-spots.bin`, made with the live
+  map's pictures (`scripts/build-live-grid.py`; airports in `scripts/live-stations.json`). Without a map from the last
+  3 hours the report is shown as measured. The live map's 150 cities are fitted the same way.
 - Compare works in both views (`?zip=98101&vs=33101`, plus `&view=live`): typical years side by side, or
   both places' `/api/now` answers (`public/live-compare.js`), with hours matched by the actual moment
   across time zones and days by date.

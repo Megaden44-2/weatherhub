@@ -1,5 +1,5 @@
 // Live weather for a zip: current conditions, the next 24 hours and the next 7 days from the
-// National Weather Service (worker/nws.js), plus the current AQI from AirNow when a key is set
+// National Weather Service (worker/nws.js), with current conditions fitted to the zip (worker/spots.js), plus the current AQI from AirNow when a key is set
 // (worker/airnow.js). Values stay metric (°C, km/h, mm, cm), like /api/climate; the page converts
 // them. Answers are cached for 10 minutes at each Cloudflare location.
 

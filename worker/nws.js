@@ -9,6 +9,7 @@
 
 import { distanceKm } from "./air.js";
 import { dayIndex, uvEstimate } from "./climate.js";
+import { fitToZip, loadSpots } from "./spots.js";
 
 const API = "https://api.weather.gov";
 const HEADERS = { "User-Agent": "Fairweather (https://fairweather.megaden.cc)", Accept: "application/geo+json" };
@@ -260,6 +261,9 @@ function uvNow(ms, lat, lon, peak) {
 
 // ---------- the answer ----------
 
+const WET = new Set([51, 56, 61, 63, 65, 66, 71, 73, 75, 80, 82, 85]); // rain or snow of any kind, no thunder
+const freezing = (t) => t <= 0;
+
 const round = (v, digits = 1) => (v == null || Number.isNaN(v) ? null : Math.round(v * 10 ** digits) / 10 ** digits);
 const max = (xs) => { const v = xs.filter((x) => x != null); return v.length ? Math.max(...v) : null; };
 const min = (xs) => { const v = xs.filter((x) => x != null); return v.length ? Math.min(...v) : null; };
@@ -269,7 +273,8 @@ const sum = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v
 // Builds the live answer from the grid forecast and the latest observation (null if none).
 // now: ms. Exported for tests.
 // source says where it came from, for the page's "Where these numbers come from" (public/sources.js).
-export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now(), metar = null, obsAt = null, square = null }) {
+// spots: NOAA's map of current conditions (worker/spots.js), to fit the station's reading to the zip.
+export function buildLive(grid, obs, { zip = null, tz, lat, lon, elevation, now = Date.now(), metar = null, obsAt = null, square = null, spots = null }) {
   const local = localFormatter(tz);
   const t0 = Date.parse(grid.validTimes?.split("/")[0]) || Math.floor(now / 3600000) * 3600000 - 12 * 3600000;
   const n = Math.max(48, Math.ceil((now - t0) / 3600000) + (DAYS + 1) * 24);
@@ -334,6 +339,7 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
 
   // Current conditions: the nearest airport's latest report (metar, from metarNow, the same reading
   // the live map uses), else the NWS station's latest observation when it's recent, else the grid's hour.
+  // A station's temperature, dew point and wind are then fitted to the zip (worker/spots.js).
   const h = Math.min(nowH, n - 1);
   let cur;
   let obsTime = null;
@@ -346,7 +352,6 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
     if (m.cloud == null) cur.uv = uvAt(now, lat, lon, elevation, cur.cloud);
     cur.code ??= code[h];
     cur.gust = Math.max(cur.gust ?? 0, cur.wind ?? 0);
-    cur.rh = rh(cur.temp, cur.dew) ?? humid[h];
   } else {
     const o = obs && now - Date.parse(obs.timestamp) < 2 * 3600000 ? obs : null;
     if (o) {
@@ -363,7 +368,7 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
       cloud: (o ? layersCloud(o.cloudLayers) : null) ?? sky[h],
     };
     if (cur.gust != null && cur.wind != null) cur.gust = Math.max(cur.gust, cur.wind);
-    cur.rh = val("relativeHumidity") ?? rh(cur.temp, cur.dew) ?? humid[h];
+    cur.rh = val("relativeHumidity");
     cur.feels = o ? feelsLike(cur.temp, cur.dew, cur.wind) : app[h] ?? cur.temp;
     cur.precip = val("precipitationLastHour") ?? qpf[h] ?? 0;
     cur.code = o && (o.presentWeather?.length || cur.cloud != null) ? metarCode(o.presentWeather, cur.cloud) : code[h];
@@ -371,6 +376,17 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
     cur.isDay = sunAltitude(now, lat, lon) > 0 ? 1 : 0;
     cur.uv = o ? uvAt(now, lat, lon, elevation, cur.cloud) : uvNow(now, lat, lon, days.uv[0]);
   }
+  if (from) {
+    const { fit, ...fitted } = fitToZip(cur, spots, { zip, station: from.id, km: from.km, at: obsTime, now });
+    if (fit) {
+      // Rain at the airport can be snow up here, or the other way around: then the forecast says which.
+      if (freezing(cur.temp) !== freezing(fitted.temp) && WET.has(fitted.code) && WET.has(code[h])) fitted.code = code[h];
+      from.fit = { temp: round(fit.temp), dew: round(fit.dew), wind: round(fit.wind), time: local(fit.time) };
+      cur = { ...fitted, rh: null };
+      if (!cur.wind) cur.dir = null;
+    }
+  }
+  cur.rh ??= rh(cur.temp, cur.dew) ?? humid[h];
   // A report with rain in the last hour but no weather words: say rain, as the grid has it if it can.
   if (cur.code <= 3 && cur.precip >= 0.2) cur.code = code[h] > 3 ? code[h] : 61;
   const current = Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, k === "code" || k === "isDay" ? v : round(v, k === "rh" || k === "dir" || k === "cloud" ? 0 : 1)]));
@@ -393,8 +409,9 @@ export function buildLive(grid, obs, { tz, lat, lon, elevation, now = Date.now()
 // stations: preferred airports (ICAO ids, nearest first), as the live map uses for its cities.
 export async function nwsLive(zip, lat, lon, elevation, env, { observation = true, stations = [] } = {}) {
   const p = await point(zip, lat, lon, env);
-  const [grid, metar] = await Promise.all([
+  const [grid, spots, metar] = await Promise.all([
     nwsJson(p.grid),
+    observation ? loadSpots().catch((err) => (console.error("spots", err.message), null)) : null,
     observation ? nearestMetar(lat, lon, elevation, stations).catch((err) => (console.error("metar", err.message), null)) : null,
   ]);
   // No airport report near: the NWS's own station, then the forecast grid.
@@ -402,7 +419,7 @@ export async function nwsLive(zip, lat, lon, elevation, env, { observation = tru
     ? await nwsJson(`${API}/stations/${p.station}/observations/latest`).catch(() => null)
     : null;
   return buildLive(grid.properties, obs?.properties, {
-    tz: p.tz, lat, lon, elevation, metar, square: middle(grid.geometry), obsAt: obs && {
+    zip, tz: p.tz, lat, lon, elevation, metar, spots, square: middle(grid.geometry), obsAt: obs && {
       id: p.station, name: obs.properties?.stationName || null, elevation: obs.properties?.elevation?.value ?? null,
       km: obs.geometry?.coordinates ? round(distanceKm(lat, lon, obs.geometry.coordinates[1], obs.geometry.coordinates[0])) : null,
     },
