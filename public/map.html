@@ -28,8 +28,8 @@
 <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/data/map/us.svg" as="image" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=40">
-<link rel="stylesheet" href="map.css?v=20">
+<link rel="stylesheet" href="styles.css?v=41">
+<link rel="stylesheet" href="map.css?v=21">
 </head>
 <body class="map-page sky-on sky-calm">
 <div class="sky" aria-hidden="true"></div>
@@ -111,14 +111,10 @@ function placeGhost() {
   g.style.top = room.top + (h - width * 0.548) / 2 + "px";
 }
 placeGhost();
-/* The browser's bar and the strip behind a phone's clock match the top of the sky. */
-function tintBar() { document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor; }
-tintBar();
-addEventListener("themechange", tintBar);
 </script>
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
 <script type="module" src="map.js?v=41"></script>
-<script src="theme.js?v=6" defer></script>
+<script src="theme.js?v=7" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
 <script src="alerts.js?v=5" defer></script>

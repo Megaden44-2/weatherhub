@@ -15,7 +15,7 @@ import {
 } from "./pages.js";
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const SERIES = ["#4f9dff", "#ff8e72"]; // first city, second city
+const SERIES = ["#8cc8ff", "#ff8e72"]; // first city, second city
 const NEAREST = 4; // nearest loaded cities paired with each city
 const SAME_STATE = 3; // biggest loaded cities in the same state
 const HUBS = 30; // the biggest cities, which everyone compares against

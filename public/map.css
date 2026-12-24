@@ -1,10 +1,6 @@
 /* The /map page: the map as a card on the same sky as the place page, with its controls on cards beside it. */
 
-body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: #1d4575; }
-/* The page's own colour shows behind a phone's clock and tints the browser's bar: the sky's top, dimmed as the sky is. */
-.night body.map-page { background: #0c1430; }
-[data-theme="dark"] body.map-page { background: #163459; }
-.night[data-theme="dark"] body.map-page { background: #0a1128; }
+body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .map-top { margin: 28px max(20px, calc((100% - 1120px) / 2)) 12px; position: relative; z-index: 3; }
 /* Margins, not padding: the page-to-page transition moves this box (styles.css), so it must match the other pages' box too. */
 /* The header sits exactly where the .page header sits on every other page, so it never jumps or resizes. */

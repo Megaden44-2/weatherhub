@@ -21,7 +21,7 @@ import { MONTHS, OLD_SLUGS, band, bestMonths, cityName, cityPath, slug, listMont
 const VERSION = `${SCORE_VERSION}.${DATA_VERSION}`;
 const PAGE_SECONDS = 6 * 3600;
 // Bump when the page template changes (header, sidebar), so cached pages are rebuilt on deploy.
-const TEMPLATE_VERSION = 39;
+const TEMPLATE_VERSION = 40;
 const GRID = 0.25;
 export const BAND_COLORS = { Great: "#7fe3a5", Nice: "#d7ec74", Fair: "#ffcf6e", Poor: "#ff9a76" };
 
@@ -550,8 +550,8 @@ export function page({ title, description, canonical, ld, body, noindex = false,
 ${description ? `<meta name="description" content="${esc(description)}">` : ""}
 ${noindex ? `<meta name="robots" content="noindex">` : ""}
 ${canonical ? `<link rel="canonical" href="${canonical}">` : ""}
-<meta name="theme-color" content="#f4f5f7">
-<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}</script>
+<meta name="theme-color" content="#1d4575">
+<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}var h=new Date().getHours();if(h<6||h>17)document.documentElement.classList.add("night")</script>
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Fairweather">
 <meta property="og:title" content="${esc(title.replace(/ \| Fairweather$/, ""))}">
@@ -572,11 +572,12 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ""}
 <link rel="expect" href="#siteHeader" blocking="render">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=40">
-<link rel="stylesheet" href="/city.css?v=9">
+<link rel="stylesheet" href="/styles.css?v=41">
+<link rel="stylesheet" href="/city.css?v=10">
 ${ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("\n")}
 </head>
-<body class="guide">
+<body class="guide sky-on sky-calm">
+<div class="sky" aria-hidden="true"></div>
 <div class="page">
   <header class="top" id="siteHeader">
     <a class="brand" href="/" aria-label="fairweather home"><svg class="brand-ring" viewBox="0 0 32 32" fill="none" stroke-width="5" aria-hidden="true"><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="18.85"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="12.57"/><circle cx="16" cy="16" r="12" stroke="#FFC46B" stroke-dasharray="4.08 71.32" stroke-dashoffset="6.28"/><circle cx="16" cy="16" r="12" stroke="#D9EC72" stroke-dasharray="4.08 71.32" stroke-dashoffset="0.00"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-6.28"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-12.57"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-18.85"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-25.13"/><circle cx="16" cy="16" r="12" stroke="#D9EC72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-31.42"/><circle cx="16" cy="16" r="12" stroke="#FFC46B" stroke-dasharray="4.08 71.32" stroke-dashoffset="-37.70"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-43.98"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-50.27"/></svg><span>fairweather</span></a>
@@ -611,7 +612,7 @@ ${body}
   </footer>
 </div>
 <script type="module" src="/guide.js?v=17"></script>
-<script src="/theme.js?v=6" defer></script>
+<script src="/theme.js?v=7" defer></script>
 <script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=2" defer></script>
 <script src="/ads.js?v=1" defer></script>
