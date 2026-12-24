@@ -1160,12 +1160,20 @@ let live = null; // { zip, at, data } once loaded, { zip, loading: true }, or { 
 const LIVE_MS = 10 * 60 * 1000;
 const urlFor = (zip) => `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}${view === "year" ? "" : `&view=${view}`}`;
 
+// The header's Map button opens the map in the same view (map.js reads the same view=), with this place's pin open.
+function linkMap(zip) {
+  document.querySelector('.site-nav a[href^="/map"]').href = zip ? `/map?zip=${zip}${view === "year" ? "" : `&view=${view}`}` : "/map";
+}
+
 // The two views blend into each other where the browser can (styles.css: html.switching).
 let blend = null;
 function setView(next) {
   if (next === view) return;
   view = next;
-  if (climate) history.replaceState(null, "", urlFor(climate.zip));
+  if (climate) {
+    history.replaceState(null, "", urlFor(climate.zip));
+    linkMap(climate.zip);
+  }
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return render();
   const root = document.documentElement;
   root.classList.add("switching");
@@ -1335,6 +1343,7 @@ function showStatus(text, canRetry) {
 let slowTimer;
 async function load(zip) {
   lastZip = zip;
+  linkMap(zip);
   localStorage.setItem("lastZip", zip); // the map's "Detailed view" button comes back here
   // Where the bare home page opens next time. A guess from the internet connection doesn't count until
   // the visitor has looked at somewhere else, so it's made fresh each visit.
@@ -1379,6 +1388,7 @@ async function load(zip) {
     if (zip !== lastZip) return;
     clearTimeout(slowTimer);
     climate = null;
+    if (!err.retry) linkMap(null); // no such zip
     $("skeleton").hidden = true;
     showStatus(err.message, Boolean(err.retry));
     renderSaved();
@@ -1665,12 +1675,13 @@ async function openOnLocalZip() {
     fromIp = Boolean(zip);
   } catch {}
   // Leave it alone if the visitor already searched or navigated meanwhile.
-  if (location.search || lastZip) return;
+  const now = new URLSearchParams(location.search);
+  if (now.has("zip") || now.has("q") || lastZip) return;
   if (zip && /^\d{5}$/.test(zip)) {
     if (fromIp) localStorage.setItem("guessedZip", zip);
     // A guess from the internet connection can be a town or two off: offer the device's location.
     $("locHint").hidden = !fromIp || !("geolocation" in navigator) || localStorage.getItem("locHintOff") === "1";
-    history.replaceState(null, "", `?zip=${zip}`);
+    history.replaceState(null, "", urlFor(zip)); // the map can ask for the live view without naming a place
     fromUrl();
   } else {
     $("skeleton").hidden = true;
@@ -1705,12 +1716,14 @@ function fromUrl() {
   view = viewFrom(params);
   if (zip && /^\d{5}$/.test(zip)) {
     $("zip").value = zip;
+    linkMap(zip);
     if (climate && climate.zip === zip) {
       loadVs();
       render();
     } else load(zip);
   } else {
     climate = null;
+    linkMap(null);
     $("results").hidden = true;
     $("skeleton").hidden = true;
     $("status").hidden = true;
