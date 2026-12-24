@@ -80,7 +80,7 @@ ${temps}
 
 // A small card for a place that isn't loaded yet or doesn't exist (sent as a 404 with the same look).
 export function embedMissing(origin, place, opts) {
-  const link = place ? `${origin}/?zip=${place.zip}` : origin;
+  const link = place ? `${origin}/?zip=${place.zip}&view=year` : origin;
   const text = place ? `${esc(place.name)} is still loading. See it on Fairweather →` : "Place not found. Look one up on Fairweather →";
   return page("Fairweather climate widget", opts.theme, `<a class="card ${opts.size} empty" href="${esc(link)}" target="_blank" rel="noopener"><p>${text}</p><div class="foot"><span class="brand">${RING}fairweather</span></div></a>`);
 }

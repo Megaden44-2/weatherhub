@@ -25,7 +25,7 @@ export function embedSnippet(origin, place, opts = {}) {
   const { width, height } = EMBED_SIZES[o.size];
   const named = Boolean(place.city && place.state);
   const name = named ? `${place.city}, ${place.state}` : `zip ${place.zip}`;
-  const guide = `${origin}${place.guide || (place.zip ? `/?zip=${place.zip}` : cityPath(place.city, place.state))}`;
+  const guide = `${origin}${place.guide || (place.zip ? `/?zip=${place.zip}&view=year` : cityPath(place.city, place.state))}`;
   const linkText = named ? `${place.city} weather by month` : `Weather by month for ${place.zip}`;
   return `<iframe src="${esc(embedSrc(origin, place, o))}" width="${width}" height="${height}" style="border:0;max-width:100%" loading="lazy" title="${esc(name)} climate by month"></iframe>\n` +
     `<p style="font:12px sans-serif;margin:4px 0 0"><a href="${esc(guide)}">${esc(linkText)}</a> from Fairweather</p>`;

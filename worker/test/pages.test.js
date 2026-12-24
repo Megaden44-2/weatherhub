@@ -100,7 +100,7 @@ test("city page renders from stored data without calling Open-Meteo", async () =
   assert.match(html, /Seattle weather by month/);
   assert.match(html, /href="\/weather\/wa\/spokane"/, "links to other cities in the state");
   assert.match(html, /href="\/weather\/ca\/san-diego"/, "links to cities with a similar score");
-  assert.match(html, /href="\/\?zip=98121"/, "links to the interactive app");
+  assert.match(html, /href="\/\?zip=98121&amp;view=year"/, "links to the interactive app");
   assert.match(html, /data-embed data-city="Seattle" data-state="WA"/, "has the Embed button");
   assert.doesNotMatch(html, /noindex/);
   assert.equal((html.match(/<article class="mcard">/g) || []).length, 12);
@@ -163,7 +163,7 @@ test("comparison page renders two stored cities without calling Open-Meteo", asy
   assert.match(html, /<title>Seattle vs Spokane Weather: Which Is Nicer\? \| Fairweather<\/title>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/fairweather.megaden.cc\/compare\/seattle-wa-vs-spokane-wa">/);
   assert.match(html, /Is Seattle more humid than Spokane\?/);
-  assert.match(html, /href="\/\?zip=98121&amp;vs=99201"/, "opens the pair in the app");
+  assert.match(html, /href="\/\?zip=98121&amp;vs=99201&amp;view=year"/, "opens the pair in the app");
   assert.match(html, /href="\/weather\/wa\/seattle"/);
   assert.doesNotMatch(html, /noindex/, "a curated pair is indexable");
   assert.doesNotMatch(html, /NaN|undefined/);

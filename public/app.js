@@ -3,9 +3,10 @@ import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudg
 import { band, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=9";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive, weather } from "./live.js?v=12";
-import { yearSourcesHtml } from "./sources.js?v=3";
-import { renderLiveCompare } from "./live-compare.js?v=9";
+import { renderForecast } from "./forecast.js?v=1";
+import { renderLive, weather } from "./live.js?v=13";
+import { yearSourcesHtml } from "./sources.js?v=4";
+import { renderLiveCompare } from "./live-compare.js?v=10";
 import { describe, plainSky, Sky, skyColors } from "./sky.js?v=4";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
@@ -1128,16 +1129,14 @@ function toast(text, ms = 2600) {
   toastTimer = setTimeout(() => { $("toast").textContent = ""; }, ms);
 }
 
-// Shares the view that's open: a Typical year link opens on the typical year, a Live link on live
-// weather. Phones and tablets get their own share sheet; computers copy the link.
+// Shares the view that's open. Phones and tablets get their own share sheet; computers copy the link.
 $("shareBtn").addEventListener("click", async () => {
   if (!climate) return;
-  const isLive = view === "live";
   const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : `Zip ${climate.zip}`;
-  const url = `${location.origin}/${urlFor(climate.zip)}`;
+  const url = `${location.origin}/?zip=${climate.zip}${vsZip ? `&vs=${vsZip}` : ""}&view=${view}`;
   const other = vsZip && vsClimate?.zip === vsZip && !vsClimate.error ? vsClimate.place : null;
-  const title = other?.city ? `${name} vs ${other.city}, ${other.state}: weather ${isLive ? "right now" : "all year"}`
-    : isLive ? `${name} weather right now` : `${name} weather all year: ${bestText(climate.best).replace("Best", "best")}`;
+  const title = other?.city ? `${name} vs ${other.city}, ${other.state}: ${{ year: "weather all year", live: "weather right now", forecast: "7-day forecast" }[view]}`
+    : view === "live" ? `${name} weather right now` : view === "forecast" ? `${name} 7-day forecast` : `${name} weather all year: ${bestText(climate.best).replace("Best", "best")}`;
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try {
       return await navigator.share({ title, url });
@@ -1147,21 +1146,31 @@ $("shareBtn").addEventListener("click", async () => {
   }
   try {
     await navigator.clipboard.writeText(url);
-    toast(isLive ? "Live weather link copied" : "Typical year link copied");
+    toast({ year: "Historical weather link copied", live: "Live weather link copied", forecast: "Forecast link copied" }[view]);
   } catch {
     toast(url, 12000); // copying isn't allowed here: show the link to copy by hand
   }
 });
 
-// ---------- Live view: current conditions and forecast ----------
-let view = new URLSearchParams(location.search).get("view") === "live" ? "live" : "year";
+// ---------- Live and Forecast views ----------
+// The page's modes: "live", "forecast" and "year" (Historical). Live and Forecast share /api/now's answer. An address
+// without one opens on Live, or on Historical where Live would only show the Plus lock or can't load.
+const defaultView = (zip) => ((zip && !liveFree(zip)) || navigator.onLine === false ? "year" : "live");
+let view = "live";
+let byDefault = true; // nobody has picked a view yet
+function readView(params, zip) {
+  const asked = params.get("view");
+  byDefault = !["live", "forecast", "year"].includes(asked);
+  view = byDefault ? defaultView(zip) : asked;
+}
+readView(new URLSearchParams(location.search), new URLSearchParams(location.search).get("zip"));
 let live = null; // { zip, at, data } once loaded, { zip, loading: true }, or { zip, error }
 const LIVE_MS = 10 * 60 * 1000;
-const urlFor = (zip) => `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}${view === "live" ? "&view=live" : ""}`;
+const urlFor = (zip) => `?zip=${zip}${vsZip ? `&vs=${vsZip}` : ""}${byDefault ? "" : `&view=${view}`}`;
 
 // The header's Map button opens the map in the same view (map.js reads the same view=), with this place's pin open.
 function linkMap(zip) {
-  document.querySelector('.site-nav a[href^="/map"]').href = zip ? `/map?zip=${zip}${view === "year" ? "" : `&view=${view}`}` : "/map";
+  document.querySelector('.site-nav a[href^="/map"]').href = zip ? `/map?zip=${zip}${byDefault ? "" : `&view=${view}`}` : "/map";
 }
 
 // The two views blend into each other where the browser can (styles.css: html.switching).
@@ -1169,6 +1178,7 @@ let blend = null;
 function setView(next) {
   if (next === view) return;
   view = next;
+  byDefault = false;
   if (climate) {
     history.replaceState(null, "", urlFor(climate.zip));
     linkMap(climate.zip);
@@ -1212,17 +1222,17 @@ async function loadLive(zip) {
   renderVersus();
 }
 
-// Shows the typical year or the live view, and loads live weather when it's missing or stale.
+// Shows the open view, and loads live weather when it's missing or stale.
 function renderView() {
-  const isLive = view === "live";
-  $("results").classList.toggle("live-mode", isLive);
+  const isYear = view === "year";
+  $("results").classList.toggle("live-mode", !isYear);
   if (climate) {
     const name = climate.place.city ? `${climate.place.city}, ${climate.place.state}` : climate.zip;
-    document.title = `${name} weather ${isLive ? "right now" : "all year"} · Fairweather`;
+    document.title = `${name} ${{ year: "weather all year", live: "weather right now", forecast: "7-day forecast" }[view]} · Fairweather`;
   }
   document.querySelectorAll(".view-toggle button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
   renderSky();
-  if (!isLive || !climate) return;
+  if (isYear || !climate) return;
   const zip = climate.zip;
   // Live weather for other places takes Plus once it can be bought (public/plus.js).
   if (!liveFree(zip)) return renderLiveLocked();
@@ -1266,7 +1276,7 @@ addEventListener("themechange", renderSky);
 function renderLiveView() {
   renderSky();
   const el = $("live");
-  if (view !== "live" || !climate || !live || live.zip !== climate.zip) return;
+  if (view === "year" || !climate || !live || live.zip !== climate.zip) return;
   if (live.loading) {
     el.innerHTML = `<div class="live-grid skeleton" aria-hidden="true"><div class="card live-now"></div><div class="card live-hours"></div></div>`;
     return;
@@ -1277,10 +1287,10 @@ function renderLiveView() {
     return;
   }
   const { days } = climate;
-  renderLive(el, live.data, {
+  (view === "forecast" ? renderForecast : renderLive)(el, live.data, {
     fmt, days, dayIndexOf, esc, band, cToF, kmhToMph, tempColor, aqiInfo, dewFeel, windFeel, cloudFeel, uvFeel,
     uvBands: UV_BANDS, aqiBands: AQI_BANDS, bandColors: BAND_COLORS,
-    scoreRange: climate.scoreRange, city: climate.place.city || `zip ${climate.zip}`, national,
+    scoreRange: climate.scoreRange, zip: climate.zip, city: climate.place.city || `zip ${climate.zip}`, national,
     us: units === "us", sources: climate.sources,
   });
 }
@@ -1291,17 +1301,24 @@ function renderLiveLocked() {
   const fav = loadSaved()[0]; // free too: see liveFree() in public/plus.js
   const here = hereZip();
   const ways = [];
-  if (here && here !== climate.zip) ways.push(`<a class="pill" href="?zip=${here}&view=live">Live where you are</a>`);
+  const isForecast = view === "forecast";
+  const word = isForecast ? "Forecast" : "Live";
+  if (here && here !== climate.zip) ways.push(`<a class="pill" href="?zip=${here}&view=${view}">${word} where you are</a>`);
   else if (!here && "geolocation" in navigator) ways.push(`<button type="button" class="pill" data-live-here>Use my location</button>`);
-  if (fav && fav.zip !== climate.zip && fav.zip !== here) ways.push(`<a class="pill" href="?zip=${fav.zip}&view=live">Live in ${esc(fav.city || fav.zip)}</a>`);
+  if (fav && fav.zip !== climate.zip && fav.zip !== here) ways.push(`<a class="pill" href="?zip=${fav.zip}&view=${view}">${word} in ${esc(fav.city || fav.zip)}</a>`);
   $("live").innerHTML = `<div class="card live-locked">
     <p class="plus-kicker">${LOCK_ICON}Fairweather Plus</p>
-    <h2>See live weather in ${esc(name)}</h2>
-    <p>Right now, the next 24 hours and the week ahead, against what's normal here. Free accounts get live weather where you are and for their first favorite; Plus shows it for every place.</p>
+    <h2>See ${isForecast ? "the forecast for" : "live weather in"} ${esc(name)}</h2>
+    <p>${isForecast ? "The best day of the week ahead, and each day hour by hour," : "Right now and the next 24 hours,"} against what's normal here. Free accounts get live weather and forecasts where you are and for their first favorite; Plus shows it for every place.</p>
     <div class="live-locked-actions"><button type="button" class="pill solid" data-plus="live">Get Plus</button>${ways.join("")}</div>
   </div>`;
 }
 $("live").addEventListener("click", (e) => {
+  const to = e.target.closest("[data-go-view]");
+  if (to) {
+    scrollTo({ top: 0 });
+    return setView(to.dataset.goView);
+  }
   if (e.target.closest("[data-live-here]")) document.querySelector("#search .locate-btn")?.click();
 });
 // "Get Plus" buttons anywhere on the page (the locked live view, the full favorites note).
@@ -1312,17 +1329,21 @@ document.addEventListener("click", (e) => {
 // Plus status arrived or changed (signed in, subscribed, the owner's preview): redraw what it limits.
 addEventListener("pluschange", () => {
   renderSaved();
-  if (view !== "live") return;
+  if (byDefault && climate && view !== defaultView(climate.zip)) {
+    view = defaultView(climate.zip);
+    return render();
+  }
+  if (view === "year") return;
   renderVersus();
   renderView();
 });
 
 // Keep the live view current while it's open.
 setInterval(() => {
-  if (view === "live" && climate && !document.hidden && live?.at && Date.now() - live.at >= LIVE_MS) loadLive(climate.zip);
+  if (view !== "year" && climate && !document.hidden && live?.at && Date.now() - live.at >= LIVE_MS) loadLive(climate.zip);
 }, 60 * 1000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && view === "live" && climate && live?.at && Date.now() - live.at >= LIVE_MS) loadLive(climate.zip);
+  if (!document.hidden && view !== "year" && climate && live?.at && Date.now() - live.at >= LIVE_MS) loadLive(climate.zip);
 });
 
 // ---------- loading ----------
@@ -1335,6 +1356,7 @@ function showStatus(text, canRetry) {
 let slowTimer;
 async function load(zip) {
   lastZip = zip;
+  if (byDefault) view = defaultView(zip);
   linkMap(zip);
   localStorage.setItem("lastZip", zip); // the map's "Detailed view" button comes back here
   // Where the bare home page opens next time. A guess from the internet connection doesn't count until
@@ -1343,6 +1365,8 @@ async function load(zip) {
   $("welcome").hidden = true;
   $("results").hidden = true;
   $("skeleton").hidden = false;
+  $("skeleton").classList.toggle("year", view === "year");
+  if (view !== "year" && liveFree(zip)) loadLive(zip); // alongside the year, which it's shown against
   // The skeleton says it's loading; the words only come up when it's slow (an area's first lookup), so a
   // quick load doesn't flash a line of text that pushes the skeleton down and back up.
   $("status").hidden = true;
@@ -1438,13 +1462,13 @@ function renderVersus() {
   $("vsBtn").querySelector("span").textContent = vsZip ? "Comparing" : "Compare";
   $("vsBtn").setAttribute("aria-pressed", String(Boolean(vsZip)));
   $("vsMenuBtn").querySelector("span").textContent = vsZip ? "Stop comparing" : "Compare with another place";
-  if (view !== "live" || !vsZip) delete box.dataset.live;
+  if (view === "year" || !vsZip) delete box.dataset.live;
   if (!vsZip || !climate) {
     box.hidden = true;
     box.innerHTML = "";
     return;
   }
-  if (view === "live") return renderLiveVersus(box);
+  if (view !== "year") return renderLiveVersus(box);
   box.hidden = false;
   if (vsClimate === "loading" || !vsClimate) {
     box.innerHTML = `<p class="summary">Loading ${vsZip} to compare… The first lookup for an area takes a few seconds.</p>`;
@@ -1547,7 +1571,7 @@ async function loadVsLive() {
     if (vsLive?.zip !== zip) return;
     vsLive = { zip, error: err.message === "Failed to fetch" ? "Couldn't reach Fairweather. Check your connection and try again." : err.message };
   }
-  if (view === "live") renderVersus();
+  if (view !== "year") renderVersus();
 }
 
 function renderLiveVersus(box) {
@@ -1565,13 +1589,13 @@ function renderLiveVersus(box) {
   };
   if (B?.error) return say(`<p class="summary">${esc(B.error)}</p>`, stop);
   if (!liveFree(vsZip)) {
-    return say(`<p class="plus-kicker">${LOCK_ICON}Fairweather Plus</p><h2 id="vsTitle" class="vs-locked">Compare live weather with ${esc(B ? nameOf(B) : vsZip)}</h2>
-      <p class="summary">Free accounts get live weather where you are and for their first favorite. Plus shows and compares it for every place.</p>`,
+    return say(`<p class="plus-kicker">${LOCK_ICON}Fairweather Plus</p><h2 id="vsTitle" class="vs-locked">Compare ${view === "forecast" ? "forecasts" : "live weather"} with ${esc(B ? nameOf(B) : vsZip)}</h2>
+      <p class="summary">Free accounts get live weather and forecasts where you are and for their first favorite. Plus shows and compares it for every place.</p>`,
     `<button type="button" class="pill solid" data-plus="live">Get Plus</button>${stop}`);
   }
   if (vsLive?.zip !== vsZip) loadVsLive();
   if (vsLive.error) return say(`<p class="summary">${esc(vsLive.error)}</p>`, `<button type="button" class="pill" data-vs-retry>Try again</button>${stop}`);
-  const pair = `${A.zip} ${vsZip}`;
+  const pair = `${A.zip} ${vsZip} ${view}`;
   if (!B || !mine?.data || !vsLive.data) {
     // A refresh keeps showing the last numbers until the new ones arrive.
     if (box.dataset.live !== pair) say(`<p class="summary">Loading live weather for ${esc(B ? nameOf(B) : vsZip)}…</p>`, stop);
@@ -1584,7 +1608,7 @@ function renderLiveVersus(box) {
     short: !c.place.city ? c.zip : !sameCity ? c.place.city : A.place.state === B.place.state ? c.zip : nameOf(c),
     normHi: (date) => c.days.hi[dayIndexOf(date)],
   });
-  renderLiveCompare(box, side(A, mine.data), side(B, vsLive.data), { fmt, esc, band, bandColors: BAND_COLORS, aqiInfo });
+  renderLiveCompare(box, side(A, mine.data), side(B, vsLive.data), { fmt, esc, band, bandColors: BAND_COLORS, aqiInfo, forecast: view === "forecast" });
   box.dataset.live = pair;
 }
 
@@ -1705,7 +1729,7 @@ function fromUrl() {
   if (!zip && !askedWhere) return openOnLocalZip();
   const vs = params.get("vs");
   vsZip = vs && /^\d{5}$/.test(vs) && vs !== zip ? vs : null;
-  view = params.get("view") === "live" ? "live" : "year";
+  readView(params, zip);
   if (zip && /^\d{5}$/.test(zip)) {
     $("zip").value = zip;
     linkMap(zip);

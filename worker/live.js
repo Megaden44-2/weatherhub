@@ -26,7 +26,7 @@ async function stationsOf(zip, env) {
   return row?.[5] || [];
 }
 
-// Returns { data: { tz, time, current, hours, days, source, aqi, aqiSource, aqiArea, aqiPollutant } } or { status } when NWS is down.
+// Returns { data: { tz, time, current, hours, week, days, source, aqi, aqiSource, aqiArea, aqiPollutant } } or { status } when NWS is down.
 export async function zipLive(zip, lat, lon, env, { air: withAir = true } = {}) {
   try {
     const [weather, air] = await Promise.all([

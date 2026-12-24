@@ -65,7 +65,12 @@ Live at https://fairweather.megaden.cc (once deployed; see [HOSTING.md](HOSTING.
   zip, less so with distance. The map's values at every zip and airport are in `live-spots.bin`, made with the live
   map's pictures (`scripts/build-live-grid.py`; airports in `scripts/live-stations.json`). Without a map from the last
   3 hours the report is shown as measured. The live map's 150 cities are fitted the same way.
-- Compare works in both views (`?zip=98101&vs=33101`, plus `&view=live`): typical years side by side, or
+- The place page has three views: Historical (the typical year), Live (`&view=live`, `public/live.js`: right now and the next
+  24 hours) and Forecast (`&view=forecast`, `public/forecast.js`: the next 7 days, each opening to its hours). Live and
+  Forecast share `/api/now`; its `week` has every hour of the days shown. Some Weather Service offices give rain amounts
+  only about 3 days out, so later days there show the chance of rain alone. An address without a view opens on Live, or on
+  Historical (`&view=year`) where Live takes Plus or the visitor is offline; the map opens on Live too.
+- Compare works in all three (`?zip=98101&vs=33101`, plus the view): typical years side by side, or
   both places' `/api/now` answers (`public/live-compare.js`), with hours matched by the actual moment
   across time zones and days by date.
 - `GET /api/live-map`: current conditions at the 150 biggest cities from their nearest airport's
