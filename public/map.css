@@ -6,7 +6,7 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 /* The header sits exactly where the .page header sits on every other page, so it never jumps or resizes. */
 @media (min-width: 1280px) { .map-top { margin-inline: max(20px, calc((100% - 1440px) / 2)); } }
 @media (max-width: 520px) { .map-top { margin: 18px 14px 10px; } }
-.map-wrap { position: relative; flex: 1; min-height: 0; }
+.map-wrap { position: relative; flex: 1; min-height: 0; touch-action: pan-x pan-y; } /* pinching zooms the map, never the page */
 .map { position: absolute; inset: 0; background: #dfe7ef; }
 
 /* Frosted dark cards, matching the site's look over a light map. */
@@ -79,7 +79,7 @@ body.map-page { height: 100vh; height: 100dvh; min-height: 0; display: flex; fle
 @keyframes pin-ripple { from { scale: 0.2; opacity: 0.9; } to { scale: 1; opacity: 0; } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(0.92); } }
 
-.pin-popup { z-index: 1; }
+.pin-popup { z-index: 1; cursor: auto; touch-action: none; }
 .pin-popup .maplibregl-popup-content {
   background: var(--panel); color: var(--text); border-radius: 20px; padding: 14px; font: 13px Inter, sans-serif;
   box-shadow: 0 0 0 1px rgb(var(--fg) / calc(0.12 * var(--tint))), 0 12px 32px rgb(var(--shade) / 0.35);
