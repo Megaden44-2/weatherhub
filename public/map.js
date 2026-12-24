@@ -494,9 +494,17 @@ async function drawRadar(token) {
     map.addSource("radar", { type: "raster", tiles: [radarTiles()], tileSize: RADAR_TILE, maxzoom: 8 });
     map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.8, "raster-fade-duration": 0 } }, beforeId());
   }
-  // Its pictures are still on their way: the message goes once they're in.
-  map.once("idle", () => token === drawToken && showLoading(null));
-  map.triggerRepaint();
+  // Its pictures may still be on their way: the message goes once they're in, or after a few seconds.
+  const seen = (e) => {
+    if (e && e.sourceId !== "radar") return;
+    if (e && token === drawToken && !map.isSourceLoaded("radar")) return;
+    map.off("sourcedata", seen);
+    clearTimeout(late);
+    if (token === drawToken) showLoading(null);
+  };
+  const late = setTimeout(seen, 4000);
+  map.on("sourcedata", seen);
+  if (map.isSourceLoaded("radar")) seen();
 }
 
 // The radar and the heat map take turns; null hides both.
@@ -1103,10 +1111,8 @@ function showPin(lngLat, zoom, jump) {
     return el?.offsetHeight && getComputedStyle(el).visibility !== "hidden" ? el.getBoundingClientRect() : null;
   };
   const phone = innerWidth <= 760;
-  const panel = edge(".map-panel");
   const top = (edge(".regions")?.bottom ?? box.top) - box.top + 10;
-  const bottom = (phone ? panel?.top ?? box.bottom : edge(".months")?.top ?? box.bottom) - box.top - 14;
-  const left = phone || !panel ? 0 : panel.right - box.left;
+  const bottom = box.height - 14;
   const cardW = pin.card.offsetWidth + 24;
   const room = pin.popup.getElement().offsetHeight + PIN_GAP; // what the card needs above the spot
   const highest = Math.min(top + room, Math.max(bottom, room + 6));
@@ -1117,7 +1123,7 @@ function showPin(lngLat, zoom, jump) {
   const far = now.x < 0 || now.y < 0 || now.x > box.width || now.y > box.height || to - map.getZoom() > 2.5;
   const settle = zooms || far; // a new part of the map: put the pin in the middle of it, not at the near edge
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
-  const x = phone ? box.width / 2 : settle ? (left + box.width) / 2 : clamp(now.x, left + cardW / 2, box.width - cardW / 2);
+  const x = phone ? box.width / 2 : settle ? box.width / 2 : clamp(now.x, cardW / 2, box.width - cardW / 2);
   const y = phone || settle ? highest + (lowest - highest) * 0.4 : clamp(now.y, highest, lowest);
   if (!zooms && Math.hypot(x - now.x, y - now.y) < 2) return;
   const move = { center: lngLat, zoom: to, offset: [x - box.width / 2, y - box.height / 2] };
@@ -1585,13 +1591,7 @@ function setWaiting(on) {
 }
 
 // ---------- map ----------
-// Room for the floating controls, so a region fits in the part of the map you can see.
-const viewPadding = () => {
-  if (innerWidth > 760) return { top: 70, bottom: 90, left: 340, right: 30 };
-  const panel = document.querySelector(".map-panel").getBoundingClientRect();
-  return { top: 50, bottom: $("map").getBoundingClientRect().bottom - panel.top + 8, left: 4, right: 4 };
-};
-
+ const panel = document.querySelector(".map-panel").getBoundingClientRect();
 async function baseStyle() {
   // OpenFreeMap's light or dark style (free, no key). If it can't load, a plain background still works.
   try {
@@ -1662,13 +1662,13 @@ async function init() {
   const [m, style] = await Promise.all([fetch("/data/map/meta.json").then((r) => r.json()), baseStyle()]);
   meta = m;
   renderLegend();
-  window.placeGhost(viewPadding());
+  window.placeGhost();
   const placed = Boolean(location.hash); // the address says where to look (the map writes its own once it's up)
   map = new maplibregl.Map({
     container: "map",
     style,
     bounds: location.hash ? undefined : VIEWS.conus,
-    fitBoundsOptions: { padding: viewPadding() },
+    fitBoundsOptions: { padding: window.mapRoom() },
     minZoom: 1,
     maxZoom: 11,
     hash: "at",
@@ -1702,6 +1702,13 @@ async function init() {
     );
     await drawSafe();
     renderStars();
+  });
+  // The strip of months or days comes and goes under the map: what's on screen stays put, only the bottom edge moves.
+  let tall = map.getContainer().clientHeight;
+  map.on("resize", () => {
+    const grew = map.getContainer().clientHeight - tall;
+    tall += grew;
+    if (grew && !map.isMoving()) map.panBy([0, grew / 2], { duration: 0 });
   });
   // A tile that arrives may be the last one the zoomed-in map was waiting for.
   map.on("sourcedata", (e) => e.tile && e.sourceId === detail?.id && showDetail());
@@ -1798,7 +1805,7 @@ $("play").addEventListener("click", () => togglePlay());
 document.querySelector(".regions").addEventListener("click", (e) => {
   const b = e.target.closest("[data-region]");
   if (b) pickLayers(false);
-  if (b && map) map.fitBounds(VIEWS[b.dataset.region], { padding: viewPadding(), duration: 1200 });
+  if (b && map) map.fitBounds(VIEWS[b.dataset.region], { padding: window.mapRoom(), duration: 1200 });
 });
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
 // A search opens that place's pin, as tapping it on the map does.

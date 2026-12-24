@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>US weather map: nice weather, temperature, rain and snow by month | Fairweather</title>
 <meta name="description" content="Heat map of the United States: nice weather score, highs, lows, rain, snow, humidity, wind, clouds, UV and air quality for every month. Tap anywhere to see that place's year.">
-<meta name="theme-color" content="#f4f5f7">
-<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}</script>
+<meta name="theme-color" content="#1d4575">
+<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}var h=new Date().getHours();if(h<6||h>17)document.documentElement.classList.add("night")</script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fairweather">
 <meta property="og:title" content="US weather map, month by month">
@@ -28,10 +28,11 @@
 <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/data/map/us.svg" as="image" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=39">
+<link rel="stylesheet" href="styles.css?v=40">
 <link rel="stylesheet" href="map.css?v=20">
 </head>
-<body class="map-page">
+<body class="map-page sky-on sky-calm">
+<div class="sky" aria-hidden="true"></div>
 <header class="top map-top" id="siteHeader">
   <a class="brand" href="/" aria-label="fairweather home"><svg class="brand-ring" viewBox="0 0 32 32" fill="none" stroke-width="5" aria-hidden="true"><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="18.85"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="12.57"/><circle cx="16" cy="16" r="12" stroke="#FFC46B" stroke-dasharray="4.08 71.32" stroke-dashoffset="6.28"/><circle cx="16" cy="16" r="12" stroke="#D9EC72" stroke-dasharray="4.08 71.32" stroke-dashoffset="0.00"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-6.28"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-12.57"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-18.85"/><circle cx="16" cy="16" r="12" stroke="#7FE3A5" stroke-dasharray="4.08 71.32" stroke-dashoffset="-25.13"/><circle cx="16" cy="16" r="12" stroke="#D9EC72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-31.42"/><circle cx="16" cy="16" r="12" stroke="#FFC46B" stroke-dasharray="4.08 71.32" stroke-dashoffset="-37.70"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-43.98"/><circle cx="16" cy="16" r="12" stroke="#FF8E72" stroke-dasharray="4.08 71.32" stroke-dashoffset="-50.27"/></svg><span>fairweather</span></a>
   <form id="search" class="search" autocomplete="off" action="/">
@@ -59,29 +60,34 @@
 
 <main class="map-wrap">
   <h1 class="sr-only">US weather map</h1>
-  <div id="map" class="map" role="application" aria-label="Map of the United States. Click or tap a place to see its year."></div>
-  <div id="ghost" class="map-ghost" aria-hidden="true"></div>
-
   <section class="map-panel" aria-label="Map layer">
     <div class="view-toggle map-view" role="group" aria-label="View">
       <button type="button" data-view="year" aria-pressed="false">Historical</button>
       <button type="button" data-view="live" aria-pressed="true"><span class="live-dot" aria-hidden="true"></span>Live</button>
       <button type="button" data-view="forecast" aria-pressed="false">Forecast</button>
     </div>
-    <button type="button" id="layerBtn" class="layer-btn" aria-expanded="false" aria-controls="layers">
-      <strong id="layerName"></strong><span id="layerWhen"></span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg>
-    </button>
-    <div class="layers" id="layers" role="radiogroup" aria-label="What to show"></div>
+    <div class="layer-pick">
+      <button type="button" id="layerBtn" class="layer-btn" aria-expanded="false" aria-controls="layers">
+        <strong id="layerName"></strong><span id="layerWhen"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg>
+      </button>
+      <div class="layers" id="layers" role="radiogroup" aria-label="What to show"></div>
+    </div>
     <div class="map-legend" id="legend" aria-live="polite"></div>
   </section>
 
-  <nav class="regions" aria-label="Jump to">
-    <button type="button" data-region="conus">Lower 48</button>
-    <button type="button" data-region="ak">Alaska</button>
-    <button type="button" data-region="hi">Hawaii</button>
-    <button type="button" data-region="pr">Puerto Rico</button>
-  </nav>
+  <div class="map-card">
+    <div id="map" class="map" role="application" aria-label="Map of the United States. Click or tap a place to see its year."></div>
+    <div id="ghost" class="map-ghost" aria-hidden="true"></div>
+    <nav class="regions" aria-label="Jump to">
+      <button type="button" data-region="conus">Lower 48</button>
+      <button type="button" data-region="ak">Alaska</button>
+      <button type="button" data-region="hi">Hawaii</button>
+      <button type="button" data-region="pr">Puerto Rico</button>
+    </nav>
+    <div id="tip" class="tip" hidden></div>
+    <div id="loading" class="map-loading busy" role="status"><i class="load-ring" aria-hidden="true"></i><span id="loadingText">Loading the map…</span></div>
+  </div>
 
   <section class="months" aria-label="Month">
     <button type="button" id="play" class="play" aria-label="Play through the year" aria-pressed="false">
@@ -89,31 +95,33 @@
     </button>
     <div class="month-list" id="months" role="radiogroup" aria-label="Month"></div>
   </section>
-
-  <div id="tip" class="tip" hidden></div>
-  <div id="loading" class="map-loading busy" role="status"><i class="load-ring" aria-hidden="true"></i><span id="loadingText">Loading the map…</span></div>
 </main>
 <script>
-/* The lower 48's shape right where the map will draw it, from the first paint. map.js calls this again with the exact
-   room around it (viewPadding) once its panel is filled in. Opening on another spot shows no shape. */
-function placeGhost(room) {
-  var box = document.getElementById("map").getBoundingClientRect(), g = document.getElementById("ghost"), w = box.width, h = box.height;
+/* Runs as the page is read, so nothing moves once map.js takes over. Live has no strip of months or days. */
+document.querySelector(".months").hidden = !/[?&](view=(year|forecast)|month=)/.test(location.search);
+/* Room for the controls floating on the map, so a region fits in the part you can see (map.js uses it too). */
+function mapRoom() { return innerWidth > 760 ? { top: 62, bottom: 24, left: 24, right: 24 } : { top: 46, bottom: 10, left: 6, right: 6 }; }
+/* The lower 48's shape right where the map will draw it. Opening on another spot shows no shape. */
+function placeGhost() {
+  var box = document.getElementById("map").getBoundingClientRect(), g = document.getElementById("ghost"), room = mapRoom();
   if (location.hash || /[?&]zip=/.test(location.search)) { g.hidden = true; return; }
-  var width = Math.min(w - room.left - room.right, (h - room.top - room.bottom) / 0.548);
+  var w = box.width - room.left - room.right, h = box.height - room.top - room.bottom, width = Math.min(w, h / 0.548);
   g.style.width = width + "px";
-  g.style.left = room.left + (w - room.left - room.right - width) / 2 + "px";
-  g.style.top = room.top + (h - room.top - room.bottom - width * 0.548) / 2 + "px";
+  g.style.left = room.left + (w - width) / 2 + "px";
+  g.style.top = room.top + (h - width * 0.548) / 2 + "px";
 }
-placeGhost(innerWidth > 760 ? { top: 70, bottom: 90, left: 340, right: 30 } : { top: 50, bottom: /view=(year|forecast)/.test(location.search) ? 232 : 176, left: 4, right: 4 });
+placeGhost();
+/* The browser's bar and the strip behind a phone's clock match the top of the sky. */
+function tintBar() { document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor; }
+tintBar();
+addEventListener("themechange", tintBar);
 </script>
-
-
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
 <script type="module" src="map.js?v=40"></script>
 <script src="theme.js?v=6" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
 <script src="alerts.js?v=5" defer></script>
-<script src="tour.js?v=12" defer></script>
+<script src="tour.js?v=13" defer></script>
 </body>
 </html>

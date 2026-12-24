@@ -28,7 +28,7 @@
     ],
     map: [
       { target: "#map", title: "Tap anywhere", text: "Tap or click a spot on the map to see that place's numbers and open its full year.", spot: "center" },
-      { target: ".map-panel", title: "Pick what to show", text: "Choose the Fairweather score, temperature, rain, snow and more. Live shows the weather right now, and Forecast each day of the week ahead." },
+      { target: phone() ? ".layer-pick" : ".map-panel", title: "Pick what to show", text: "Choose the Fairweather score, temperature, rain, snow and more. Live shows the weather right now, and Forecast each day of the week ahead." },
       { target: ".months", title: "Pick a month", text: "Tap a month, or press play to watch the year go by." },
     ],
   };
