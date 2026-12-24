@@ -1000,14 +1000,14 @@ a.pill { text-decoration: none; }
   .windrow { gap: 18px; } .compass { width: 142px; }
 }
 @media (min-width: 1280px) { .live-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } .gt { min-height: 190px; } .drop, .tube { width: 62px; height: 80px; } }
-/* ---------- The sky behind the place page (public/sky.js, renderSky in app.js) ----------
+/* ---------- The sky behind the place page (public/sky.js, renderSky in app.js) and the map page ----------
    index.html starts with it on, so the page never flashes white while it loads. */
 .sky { position: fixed; inset: 0; height: 100lvh; z-index: -1; pointer-events: none; background: linear-gradient(#1d4575, #2c5f97, #3b73ac); }
 .night .sky { background: linear-gradient(#0c1430, #16234a, #223462); }
 .sky canvas { display: block; width: 100%; height: 100%; }
 /* Everything on the sky reads as white, on tinted glass, in both themes. Dark dims the sky a little. */
 :root[data-theme="dark"] .sky::after { content: ""; position: absolute; inset: 0; background: rgb(5 9 18 / 0.28); }
-body.sky-on .page {
+body.sky-on :is(.page, .map-top, .map-wrap) {
   --fg: 255 255 255; --tint: 1.25; --text: #fff; --muted: rgb(255 255 255 / 0.86); --inv-text: #14243c; --inv-hover: #dfe8f4;
   --card: rgb(9 27 54 / 0.34); --card-line: rgb(255 255 255 / 0.16); --field: rgb(255 255 255 / 0.16); --panel: #1d3557; --dot: #274a78;
   --great: #7fe3a5; --nice: #d7ec74; --fair: #ffcf6e; --poor: #ff9a76; --vs: #ffb86b; --err: #ffd0c8; --this-year: #ff8ad8;

@@ -168,6 +168,7 @@ const years = {}; // "region/layer" -> Float32Array (days a month: "region/layer
 let map = null;
 let pin = null;
 let drawToken = 0;
+const wrap = document.querySelector(".map-wrap");
 
 // What to draw: a month (0 = whole year, 1-12), LIVE for current conditions, or a forecast day's date ("2026-12-25").
 const LIVE = -1;
@@ -480,7 +481,6 @@ async function loadRadarTime() {
 }
 
 async function drawRadar(token) {
-  if (!map.getSource("radar")) showLoading("Loading the radar…");
   dropDetail(detail);
   hideDetail();
   detail = null;
@@ -494,7 +494,17 @@ async function drawRadar(token) {
     map.addSource("radar", { type: "raster", tiles: [radarTiles()], tileSize: RADAR_TILE, maxzoom: 8 });
     map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.8, "raster-fade-duration": 0 } }, beforeId());
   }
-  showLoading(null);
+  // Its pictures may still be on their way: the message goes once they're in, or after a few seconds.
+  const seen = (e) => {
+    if (e && e.sourceId !== "radar") return;
+    if (e && token === drawToken && !map.isSourceLoaded("radar")) return;
+    map.off("sourcedata", seen);
+    clearTimeout(late);
+    if (token === drawToken) showLoading(null);
+  };
+  const late = setTimeout(seen, 4000);
+  map.on("sourcedata", seen);
+  if (map.isSourceLoaded("radar")) seen();
 }
 
 // The radar and the heat map take turns; null hides both.
@@ -686,9 +696,9 @@ function paint(region, vals, l, m) {
 async function draw() {
   const token = ++drawToken;
   const l = layer;
+  waitFor(l);
   if (view === "forecast") {
     try {
-      if (!forecastMeta) showLoading("Loading the forecast…");
       await loadForecast();
       if (token !== drawToken) return;
       settleDay();
@@ -738,7 +748,8 @@ async function draw() {
     if (src) src.updateImage({ url, coordinates });
     else {
       map.addSource(id, { type: "image", url, coordinates });
-      map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": coarseOpacity(), "raster-resampling": "linear", "raster-fade-duration": 0 } }, beforeId(true));
+      map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": 0, "raster-opacity-transition": { duration: HEAT_FADE }, "raster-resampling": "linear", "raster-fade-duration": 0 } }, beforeId(true));
+      map.once("render", setCoarse); // the first colours fade in
     }
     if (region === "conus") showLoading(null);
   }
@@ -772,7 +783,10 @@ const DETAIL = {
 let detail = null; // { id, l, m, colorOf, fields, ready }: the tiles on screen or on their way
 let detailShown = null; // the one on screen
 
-const coarseOpacity = () => (detailShown ? ["step", ["zoom"], HEAT_OPACITY, DETAIL_ZOOM, 0] : HEAT_OPACITY);
+const HEAT_FADE = 400;
+let waiting = false; // the colours on screen are faded back until the ones asked for arrive
+const heatOpacity = () => (waiting ? 0.25 : HEAT_OPACITY);
+const coarseOpacity = () => (detailShown ? ["step", ["zoom"], heatOpacity(), DETAIL_ZOOM, 0] : heatOpacity());
 
 const elevations = {}; // region -> Promise<{ rows, cols, h }>, average height of each square in meters
 function loadElevation(region) {
@@ -926,7 +940,7 @@ function showDetail() {
   if (!d || d === detailShown || map.getZoom() < DETAIL_ZOOM || !map.getSource(d.id) || !map.isSourceLoaded(d.id)) return;
   const old = detailShown;
   detailShown = d;
-  map.setPaintProperty(d.id, "raster-opacity", HEAT_OPACITY);
+  map.setPaintProperty(d.id, "raster-opacity", heatOpacity());
   setCoarse();
   dropDetail(old);
 }
@@ -1097,10 +1111,8 @@ function showPin(lngLat, zoom, jump) {
     return el?.offsetHeight && getComputedStyle(el).visibility !== "hidden" ? el.getBoundingClientRect() : null;
   };
   const phone = innerWidth <= 760;
-  const panel = edge(".map-panel");
   const top = (edge(".regions")?.bottom ?? box.top) - box.top + 10;
-  const bottom = (phone ? panel?.top ?? box.bottom : edge(".months")?.top ?? box.bottom) - box.top - 14;
-  const left = phone || !panel ? 0 : panel.right - box.left;
+  const bottom = box.height - 14;
   const cardW = pin.card.offsetWidth + 24;
   const room = pin.popup.getElement().offsetHeight + PIN_GAP; // what the card needs above the spot
   const highest = Math.min(top + room, Math.max(bottom, room + 6));
@@ -1111,7 +1123,7 @@ function showPin(lngLat, zoom, jump) {
   const far = now.x < 0 || now.y < 0 || now.x > box.width || now.y > box.height || to - map.getZoom() > 2.5;
   const settle = zooms || far; // a new part of the map: put the pin in the middle of it, not at the near edge
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
-  const x = phone ? box.width / 2 : settle ? (left + box.width) / 2 : clamp(now.x, left + cardW / 2, box.width - cardW / 2);
+  const x = phone ? box.width / 2 : settle ? box.width / 2 : clamp(now.x, cardW / 2, box.width - cardW / 2);
   const y = phone || settle ? highest + (lowest - highest) * 0.4 : clamp(now.y, highest, lowest);
   if (!zooms && Math.hypot(x - now.x, y - now.y) < 2) return;
   const move = { center: lngLat, zoom: to, offset: [x - box.width / 2, y - box.height / 2] };
@@ -1365,6 +1377,9 @@ function renderMonths() {
   $("months").innerHTML = labels
     .map((t, i) => `<button type="button" role="radio" data-month="${i}" aria-checked="${i === month}" aria-label="${i === 0 ? "Whole year" : MONTH_NAMES[i - 1]}">${t}</button>`)
     .join("");
+  // Phones show about half the year at once: start on the picked month.
+  const [list, on] = [$("months"), $("months").children[month]];
+  if (on) list.scrollLeft = on.offsetLeft - list.offsetLeft - (list.clientWidth - on.offsetWidth) / 2;
 }
 
 function legendLabel(l, u) {
@@ -1459,7 +1474,6 @@ function setView(next) {
   renderLayers();
   renderMonths();
   setUrl();
-  if (view === "live") showLoading("Loading live weather…");
   drawSafe();
 }
 
@@ -1545,20 +1559,42 @@ function setUnits(u) {
   updateStars();
 }
 
-function showLoading(text) {
-  const el = $("loading");
-  el.hidden = !text;
-  if (text) el.textContent = text;
+// The message over the map: with a spinner while something loads (busy), plain for news and errors.
+function showLoading(text, busy = false) {
+  $("loading").hidden = !text;
+  $("loading").classList.toggle("busy", busy);
+  if (text) $("loadingText").textContent = text;
+  if (busy) return;
+  clearTimeout(waitTimer);
+  setWaiting(false);
+  wrap.classList.add("drawn"); // the first colours are in (or aren't coming): the loading picture fades away
+}
+
+// What's being drawn is usually ready at once. When it isn't, the last colours fade back and the message says what's coming.
+let waitTimer = 0;
+function waitFor(l) {
+  clearTimeout(waitTimer);
+  if (!wrap.classList.contains("drawn")) return; // the page opens with its own message
+  const show = () => {
+    setWaiting(true);
+    showLoading(`Loading ${labelOf(l)}…`, true);
+  };
+  if (waiting) show();
+  else waitTimer = setTimeout(show, 250);
+}
+
+function setWaiting(on) {
+  if (waiting === on) return;
+  waiting = on;
+  wrap.classList.toggle("waiting", on);
+  setCoarse();
+  if (!detailShown || !map.getLayer(detailShown.id)) return;
+  map.setPaintProperty(detailShown.id, "raster-opacity-transition", { duration: HEAT_FADE });
+  map.setPaintProperty(detailShown.id, "raster-opacity", heatOpacity());
 }
 
 // ---------- map ----------
-// Room for the floating controls, so a region fits in the part of the map you can see.
-const viewPadding = () => {
-  if (innerWidth > 760) return { top: 70, bottom: 90, left: 340, right: 30 };
-  const panel = document.querySelector(".map-panel").getBoundingClientRect();
-  return { top: 50, bottom: $("map").getBoundingClientRect().bottom - panel.top + 8, left: 4, right: 4 };
-};
-
+ const panel = document.querySelector(".map-panel").getBoundingClientRect();
 async function baseStyle() {
   // OpenFreeMap's light or dark style (free, no key). If it can't load, a plain background still works.
   try {
@@ -1629,12 +1665,13 @@ async function init() {
   const [m, style] = await Promise.all([fetch("/data/map/meta.json").then((r) => r.json()), baseStyle()]);
   meta = m;
   renderLegend();
+  window.placeGhost();
   const placed = Boolean(location.hash); // the address says where to look (the map writes its own once it's up)
   map = new maplibregl.Map({
     container: "map",
     style,
     bounds: location.hash ? undefined : VIEWS.conus,
-    fitBoundsOptions: { padding: viewPadding() },
+    fitBoundsOptions: { padding: window.mapRoom() },
     minZoom: 1,
     maxZoom: 11,
     hash: "at",
@@ -1646,6 +1683,10 @@ async function init() {
   map.touchZoomRotate.disableRotation();
   // Coming from a place's details: its pin is open from the start. A map position in the address wins over the zoom.
   if (openZip) showZip(openZip, { zoom: placed ? 0 : 6.5, jump: true }).then(() => document.activeElement?.blur()).catch(() => {});
+  // The base map fades in once it's whole, or as far as it has come on a slow connection.
+  const showBase = () => wrap.classList.add("base");
+  map.once("load", showBase);
+  setTimeout(showBase, 2500);
   const phone = innerWidth < 760;
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
   map.addControl(
@@ -1665,6 +1706,13 @@ async function init() {
     await drawSafe();
     renderStars();
   });
+  // The strip of months or days comes and goes under the map: what's on screen stays put, only the bottom edge moves.
+  let tall = map.getContainer().clientHeight;
+  map.on("resize", () => {
+    const grew = map.getContainer().clientHeight - tall;
+    tall += grew;
+    if (grew && !map.isMoving()) map.panBy([0, grew / 2], { duration: 0 });
+  });
   // A tile that arrives may be the last one the zoomed-in map was waiting for.
   map.on("sourcedata", (e) => e.tile && e.sourceId === detail?.id && showDetail());
   map.on("idle", showDetail);
@@ -1679,7 +1727,6 @@ async function init() {
 
 // ---------- events ----------
 // Zooming with a trackpad pinch (or Ctrl and the wheel) is for the map, never the page around it.
-const wrap = document.querySelector(".map-wrap");
 wrap.addEventListener("wheel", (e) => e.ctrlKey && e.preventDefault(), { passive: false });
 // Safari on a Mac reports a trackpad pinch only as gesture events, which MapLibre doesn't handle.
 // Touch screens send them too, next to the touches MapLibre does handle.
@@ -1761,7 +1808,7 @@ $("play").addEventListener("click", () => togglePlay());
 document.querySelector(".regions").addEventListener("click", (e) => {
   const b = e.target.closest("[data-region]");
   if (b) pickLayers(false);
-  if (b && map) map.fitBounds(VIEWS[b.dataset.region], { padding: viewPadding(), duration: 1200 });
+  if (b && map) map.fitBounds(VIEWS[b.dataset.region], { padding: window.mapRoom(), duration: 1200 });
 });
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
 // A search opens that place's pin, as tapping it on the map does.
@@ -1777,7 +1824,7 @@ attachSearch($("search"), $("zip"), {
 // A message over the map that goes away by itself.
 function flash(text) {
   showLoading(text);
-  setTimeout(() => $("loading").textContent === text && showLoading(""), 6000);
+  setTimeout(() => $("loadingText").textContent === text && showLoading(""), 6000);
 }
 // "Use my location" on the map: fly there and drop a pin, whose card names the nearest zip.
 addLocateButton($("search"), async () => {
