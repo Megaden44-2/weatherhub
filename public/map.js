@@ -152,7 +152,10 @@ const LAYERS = [
 const params = new URLSearchParams(location.search);
 let layer = LAYERS.find((l) => l.id === params.get("layer")) || LAYERS[0];
 let month = params.has("month") ? Math.max(0, Math.min(12, Number(params.get("month")) || 0)) : 0; // 0 = whole year, 1-12
-let live = params.get("live") === "1"; // live view: current conditions instead of the typical year
+// The live view: current conditions instead of the typical year. In addresses it's view=live, as on the place page;
+// older links say live=1.
+let live = params.get("view") === "live" || params.get("live") === "1";
+const openZip = /^\d{5}$/.test(params.get("zip") || "") ? params.get("zip") : null; // the pin to open with (setUrl keeps it)
 let meta = null;
 const grids = {}; // "region/grid" -> Promise<Float32Array[12]> (NaN = no data)
 const years = {}; // "region/layer" -> Float32Array (days a month: "region/layer/month")
@@ -907,16 +910,12 @@ async function nearestZip(lng, lat) {
   const zip = z.zips.slice(best * 5, best * 5 + 5);
   const dist = km(lat, lng, z.lat[best] / 1000, z.lon[best] / 1000);
   if (dist > PIN_MAX_KM) return null;
-  let name = "";
-  try {
-    const places = await fetch(`/data/zips/${zip.slice(0, 3)}.json`).then((r) => r.json());
-    const p = places[zip];
-    if (p) name = `${p[2]}, ${p[3]}`;
-  } catch {
-    // the zip page still works without the name
-  }
-  return { zip, name, km: dist, score: z.score?.[best] ?? null };
+  // the zip page still works without the name
+  const p = await zipRow(zip).catch(() => null);
+  return { zip, name: p ? `${p[2]}, ${p[3]}` : "", km: dist, score: z.score?.[best] ?? null };
 }
+// [lat, lon, city, state] of a zip, undefined when there's no such zip.
+const zipRow = async (zip) => (await fetch(`/data/zips/${zip.slice(0, 3)}.json`).then((r) => (r.ok ? r.json() : r.status === 404 ? {} : Promise.reject(new Error(r.status)))))[zip];
 
 // ---------- pin ----------
 const PIN_GAP = 38; // from the spot up to its card, clearing the pin
@@ -924,7 +923,8 @@ const PIN_ZOOM = 4.6; // phones start zoomed far out: tapping comes in at least 
 const ESTIMATE_AFTER = 1500; // ms to wait for a zip's own live weather before showing the map's estimate
 
 // Drops the pin and opens its card. zoom: come in at least this close (search, saved places, my location).
-async function dropPin(lngLat, { zoom = 0 } = {}) {
+// place: the zip it's for, when that's known; otherwise the nearest one. jump: be there at once, without the move.
+async function dropPin(lngLat, { zoom = 0, place: known, jump = false } = {}) {
   const { lng, lat } = lngLat;
   if (!pin) {
     const el = document.createElement("div");
@@ -941,7 +941,9 @@ async function dropPin(lngLat, { zoom = 0 } = {}) {
       if (pin && !pin.moving) {
         pin.marker.remove();
         pin.lngLat = null;
+        pin.place = null;
         document.body.classList.remove("pin-open");
+        setUrl();
       }
     });
   }
@@ -952,17 +954,29 @@ async function dropPin(lngLat, { zoom = 0 } = {}) {
   pin.moving = true;
   pin.marker.setLngLat(lngLat).addTo(map);
   pin.popup.setLngLat(lngLat).addTo(map);
+  holdCard(pin.popup.getElement());
   pin.moving = false;
   document.body.classList.add("pin-open");
-  showPin(lngLat, zoom);
-  const place = await nearestZip(lng, lat).catch(() => null);
+  showPin(lngLat, zoom, jump);
+  const place = known ?? (await nearestZip(lng, lat).catch(() => null));
   if (!pin || pin.lngLat !== ask) return;
   pin.place = place;
+  setUrl();
   updatePin();
 }
 
+// MapLibre keeps a popup outside the part of the map that takes gestures, so pinching on the card zoomed the
+// whole page, card and all. Inside it, the map zooms and the card keeps its size.
+function holdCard(el) {
+  const focused = el.contains(document.activeElement) ? document.activeElement : null;
+  map.getCanvasContainer().append(el);
+  focused?.focus({ preventScroll: true }); // moving it dropped the focus MapLibre gave it
+  // Presses on the card are for its buttons, not for the map under it.
+  for (const type of ["mousedown", "click", "dblclick"]) el.addEventListener(type, (e) => e.stopPropagation());
+}
+
 // One smooth move that puts the pin and its whole card in the part of the map the controls leave free.
-function showPin(lngLat, zoom) {
+function showPin(lngLat, zoom, jump) {
   const box = $("map").getBoundingClientRect();
   const edge = (sel) => {
     const el = document.querySelector(sel);
@@ -980,13 +994,15 @@ function showPin(lngLat, zoom) {
   const to = Math.max(map.getZoom(), zoom, phone ? PIN_ZOOM : 0);
   const zooms = to > map.getZoom() + 0.01;
   const now = map.project(lngLat);
+  const far = now.x < 0 || now.y < 0 || now.x > box.width || now.y > box.height || to - map.getZoom() > 2.5;
+  const settle = zooms || far; // a new part of the map: put the pin in the middle of it, not at the near edge
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
-  const x = phone ? box.width / 2 : zooms ? (left + box.width) / 2 : clamp(now.x, left + cardW / 2, box.width - cardW / 2);
-  const y = phone || zooms ? highest + (lowest - highest) * 0.4 : clamp(now.y, highest, lowest);
+  const x = phone ? box.width / 2 : settle ? (left + box.width) / 2 : clamp(now.x, left + cardW / 2, box.width - cardW / 2);
+  const y = phone || settle ? highest + (lowest - highest) * 0.4 : clamp(now.y, highest, lowest);
   if (!zooms && Math.hypot(x - now.x, y - now.y) < 2) return;
   const move = { center: lngLat, zoom: to, offset: [x - box.width / 2, y - box.height / 2] };
-  const far = now.x < 0 || now.y < 0 || now.x > box.width || now.y > box.height || to - map.getZoom() > 2.5;
-  if (far) map.flyTo({ ...move, duration: 1300 });
+  if (jump) map.easeTo({ ...move, duration: 0 });
+  else if (far) map.flyTo({ ...move, duration: 1300 });
   else map.easeTo({ ...move, duration: zooms ? 700 : 450, easing: (t) => 1 - (1 - t) ** 3 });
 }
 
@@ -1168,16 +1184,22 @@ function shortValue(l, v, year) {
   if (l.id === "uv") return v.toFixed(v < 10 ? 1 : 0);
   return String(Math.round(v));
 }
-async function showZip(zip) {
-  const at = await zipPoint(zip).catch(() => null);
-  if (!at) return;
-  dropPin(at, { zoom: 6.5 });
+// Opens a zip's pin: a saved place, a search or the place the details were open on. False when there's no such zip.
+async function showZip(zip, { zoom = 6.5, jump } = {}) {
+  const [z, row] = await Promise.all([loadZips().catch(() => null), zipRow(zip)]);
+  if (!row) return false;
+  let i = 0;
+  while (z && i < z.lat.length && !z.zips.startsWith(zip, i * 5)) i++;
+  const [lat, lng, city, state] = row;
+  dropPin({ lng, lat }, { zoom, jump, place: { zip, name: `${city}, ${state}`, km: 0, score: z?.score?.[i] ?? null } });
+  return true;
 }
 
 // ---------- hover readout ----------
 let tipFrame = 0;
 function hover(e) {
   if (!meta || matchMedia("(hover: none)").matches) return;
+  if (e.originalEvent.target.closest?.(".pin-popup")) return void ($("tip").hidden = true);
   const tip = $("tip");
   const ask = ++tipFrame;
   const m = cur();
@@ -1269,8 +1291,18 @@ function setUrl() {
   const q = new URLSearchParams();
   if (layer !== LAYERS[0]) q.set("layer", layer.id);
   if (month && !live) q.set("month", month);
-  if (live) q.set("live", "1");
+  if (live) q.set("view", "live");
+  if (pin?.place) q.set("zip", pin.place.zip);
+  linkDetails();
   history.replaceState(null, "", `${location.pathname}${q.toString() ? `?${q}` : ""}${location.hash}`);
+}
+
+// The header's "Detailed view" opens the pin's place, or without a pin the last one looked at, in the view the map is in.
+const lastPlace = new URL($("detailBtn").href).searchParams.get("zip"); // from shell.js
+function linkDetails() {
+  const zip = pin?.place?.zip || lastPlace;
+  const q = new URLSearchParams({ ...(zip && { zip }), ...(live && { view: "live" }) });
+  $("detailBtn").href = `/${q.size ? `?${q}` : ""}`;
 }
 
 // How many cities have a value for a layer.
@@ -1415,12 +1447,14 @@ window.addEventListener("themechange", async () => {
 });
 
 async function init() {
+  linkDetails();
   setUnits(units);
   renderLayers();
   renderMonths();
   const [m, style] = await Promise.all([fetch("/data/map/meta.json").then((r) => r.json()), baseStyle()]);
   meta = m;
   renderLegend();
+  const placed = Boolean(location.hash); // the address says where to look (the map writes its own once it's up)
   map = new maplibregl.Map({
     container: "map",
     style,
@@ -1435,6 +1469,8 @@ async function init() {
     touchPitch: false,
   });
   map.touchZoomRotate.disableRotation();
+  // Coming from a place's details: its pin is open from the start. A map position in the address wins over the zoom.
+  if (openZip) showZip(openZip, { zoom: placed ? 0 : 6.5, jump: true }).then(() => document.activeElement?.blur()).catch(() => {});
   const phone = innerWidth < 760;
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
   map.addControl(
@@ -1467,6 +1503,24 @@ async function init() {
 }
 
 // ---------- events ----------
+// Zooming with a trackpad pinch (or Ctrl and the wheel) is for the map, never the page around it.
+const wrap = document.querySelector(".map-wrap");
+wrap.addEventListener("wheel", (e) => e.ctrlKey && e.preventDefault(), { passive: false });
+// Safari on a Mac reports a trackpad pinch only as gesture events, which MapLibre doesn't handle.
+// Touch screens send them too, next to the touches MapLibre does handle.
+let pinchFrom = null;
+for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+  wrap.addEventListener(type, (e) => {
+    e.preventDefault();
+    if (!map || navigator.maxTouchPoints > 0) return;
+    if (type === "gesturestart") {
+      const box = $("map").getBoundingClientRect();
+      pinchFrom = map.getCanvasContainer().contains(e.target)
+        ? { zoom: map.getZoom(), around: map.unproject([e.clientX - box.left, e.clientY - box.top]) }
+        : null;
+    } else if (pinchFrom) map.easeTo({ zoom: pinchFrom.zoom + Math.log2(e.scale), around: pinchFrom.around, duration: 0 });
+  });
+}
 document.querySelectorAll(".map-view button").forEach((b) => b.addEventListener("click", () => setLive(b.dataset.view === "live")));
 // Live conditions refresh every 15 minutes on the server; check every 5 minutes while the page is open.
 setInterval(async () => {
@@ -1529,7 +1583,21 @@ document.querySelector(".regions").addEventListener("click", (e) => {
   if (b && map) map.fitBounds(VIEWS[b.dataset.region], { padding: viewPadding(), duration: 1200 });
 });
 document.querySelectorAll(".units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.units)));
-attachSearch($("search"), $("zip"), { onPick: ({ zip }) => { location.href = `/?zip=${zip}`; } });
+// A search opens that place's pin, as tapping it on the map does.
+attachSearch($("search"), $("zip"), {
+  onPick: async ({ zip }) => {
+    if (!map) return void (location.href = `/?zip=${zip}`); // the map couldn't load
+    $("zip").blur(); // puts a phone's keyboard away
+    pickLayers(false);
+    const found = await showZip(zip).catch(() => null);
+    if (!found) flash(found === false ? `We couldn't find zip code ${zip}.` : "Couldn't look that up. Please try again.");
+  },
+});
+// A message over the map that goes away by itself.
+function flash(text) {
+  showLoading(text);
+  setTimeout(() => $("loading").textContent === text && showLoading(""), 6000);
+}
 // "Use my location" on the map: fly there and drop a pin, whose card names the nearest zip.
 addLocateButton($("search"), async () => {
   try {
@@ -1538,12 +1606,11 @@ addLocateButton($("search"), async () => {
     const at = { lng: lon, lat };
     dropPin(at, { zoom: 8 });
   } catch (err) {
-    showLoading(err.message);
-    setTimeout(() => $("loading").textContent === err.message && showLoading(""), 6000);
+    flash(err.message);
   }
 });
 
-setupPlaces({ onShow: (zip) => map && showZip(zip), onSavedChange: () => map && renderStars() });
+setupPlaces({ onShow: (zip) => map && showZip(zip).catch(() => {}), onSavedChange: () => map && renderStars() });
 
 init().catch((err) => {
   console.error(err);
