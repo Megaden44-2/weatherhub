@@ -2,9 +2,9 @@
 // typical for the date, and a row for every day that opens to its hours. Data comes from /api/now
 // (National Weather Service, metric units), the same answer the Live view uses (public/live.js).
 import { band, canScore, forecastInputs, niceScore, scoreRing } from "./score.js?v=10";
-import { dateParts, hourStrip, icon, MONTH_SHORT, percentBelow, timeText, weather, WEEKDAYS } from "./live.js?v=15";
+import { dateParts, hourStrip, icon, MONTH_SHORT, percentBelow, timeText, weather, WEEKDAYS } from "./live.js?v=16";
 import { liveSourcesHtml } from "./sources.js?v=4";
-import { tideFacts } from "./tides.js?v=1";
+import { tideFacts } from "./tides.js?v=2";
 
 const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const HOURLY = ["time", "temp", "feels", "dew", "pop", "wind", "gust", "cloud", "precip", "code", "isDay"];

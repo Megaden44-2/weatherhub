@@ -4,7 +4,7 @@
 import { band, canScore, forecastInputs, niceScore, scoreRing } from "./score.js?v=10";
 import { moonPath, moonPhase } from "./sky.js?v=4";
 import { liveSourcesHtml } from "./sources.js?v=4";
-import { tideCard } from "./tides.js?v=1";
+import { tideCard } from "./tides.js?v=2";
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -66,6 +66,11 @@ export function timeText(iso) {
   const h = hourOf(iso);
   const m = iso.slice(14, 16);
   return `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`;
+}
+// The time it is in a zone, like "2026-12-24T11:43". The answer's own `time` is when the airport last reported, up to
+// an hour or so ago.
+export function localNow(tz, at = Date.now()) {
+  return new Date(at).toLocaleString("sv", { timeZone: tz }).slice(0, 16).replace(" ", "T");
 }
 export function dateParts(iso) {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
@@ -169,6 +174,7 @@ export function renderLive(el, live, ctx) {
   const { fmt, days, esc } = ctx;
   const deg = (c) => `${fmt.temp(c)}°`;
   const cur = live.current, D = live.days, H = live.hours;
+  const clock = live.tz ? localNow(live.tz) : live.time;
   const wx = weather(cur.code);
   const k0 = ctx.dayIndexOf(D.date[0]);
   const date = dateParts(D.date[0]);
@@ -203,7 +209,7 @@ export function renderLive(el, live, ctx) {
   // ----- sun and moon -----
   const minuteOf = (iso) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
   const up = minuteOf(D.sunrise[0]), down0 = minuteOf(D.sunset[0]), down = down0 < up ? down0 + 1440 : down0; // Alaska's June sunsets come after midnight
-  const at = minuteOf(live.time), noon = (up + down) / 2;
+  const at = minuteOf(clock), noon = (up + down) / 2;
   const X = (m) => 10 + (m / 1440) * 300;
   // A sun path that crosses the horizon at the real sunrise and sunset.
   const c0 = Math.cos((((down - up) / 2) / 1440) * 2 * Math.PI);
@@ -212,7 +218,7 @@ export function renderLive(el, live, ctx) {
   const Y = (m) => { const v = rise(m); return 74 - (v > 0 ? v : (v / deep) * 22); }; // below the horizon it flattens to stay in the picture
   const path = (a, b) => { let p = ""; for (let m = a; ; m = Math.min(b, m + 20)) { p += `${p ? "L" : "M"}${X(m).toFixed(1)} ${Y(m).toFixed(1)}`; if (m >= b) return p; } };
   const lit = down - up, oneWay = lit >= 1439; // worker/nws.js sends 12:00 AM to 11:59 PM when the sun doesn't rise or doesn't set
-  const isDay = Boolean(cur.isDay), left = (((isDay ? down : up) - at) % 1440 + 1440) % 1440;
+  const isDay = oneWay ? Boolean(cur.isDay) : (at - up + 1440) % 1440 < lit, left = (((isDay ? down : up) - at) % 1440 + 1440) % 1440;
   const hm = (m) => `${Math.floor(m / 60)}h ${m % 60}m`;
   const phase = moonPhase(live.time), full = Math.round(((1 - Math.cos(phase * 2 * Math.PI)) / 2) * 100);
   const phaseName = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"][Math.round(phase * 8) % 8];
@@ -278,7 +284,7 @@ export function renderLive(el, live, ctx) {
     ${aqi == null ? tile("Air quality", "", "—", "No reading here", "col") : tile("Air quality", dial(aqi, 250, ctx.aqiBands, Math.round(aqi)), "", ctx.aqiInfo(aqi).label, "col mid")}
   </section>`;
 
-  el.innerHTML = `<div class="live-grid">${nowCard}${hourCard}${tideCard(live.tides, { time: live.time, us: fmt.windUnit() === "mph", esc })}${sunCard}${windCard}${tiles}</div>
+  el.innerHTML = `<div class="live-grid">${nowCard}${hourCard}${tideCard(live.tides, { time: clock, us: fmt.windUnit() === "mph", esc })}${sunCard}${windCard}${tiles}</div>
     <p class="live-foot">${live.time ? `Updated ${timeText(live.time)} local time` : ""}</p>
     ${liveSourcesHtml(live, { us: ctx.us, esc, clock: timeText, normals: ctx.sources })}`;
 }

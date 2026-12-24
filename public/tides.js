@@ -2,7 +2,7 @@
 // and each day's highs and lows on the Forecast view. t is /api/now's `tides` (worker/tides.js), null away from the coast:
 //   { station: { id, name, km }, times: [{ time: "2026-12-24T03:12" (local), m: 3.2 (above the low tide mark), high: true }],
 //     curve: { from: "2026-12-23T00:00", step: 30 (minutes), m: [...] } or null: NOAA's own curve, which not every station has }
-import { timeText } from "./live.js?v=15";
+import { timeText } from "./live.js?v=16";
 
 const HOUR = 3600000;
 const ms = (iso) => Date.parse(`${iso}:00Z`); // local times, compared with each other only
