@@ -7,8 +7,8 @@
   const saved = () => { try { return localStorage.getItem("theme"); } catch { return null; } };
   const apply = (theme) => {
     root.dataset.theme = theme;
-    // The place page colors the browser's bar to match its sky instead (renderSky in app.js).
-    if (!document.querySelector(".sky")) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0f1013" : "#f4f5f7");
+    // The browser's bar matches the top of the page: the sky's color, which the place page changes with the weather.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.body).backgroundColor);
     for (const b of document.querySelectorAll("[data-theme-set]")) b.setAttribute("aria-pressed", String(b.dataset.themeSet === theme));
   };
   apply(root.dataset.theme === "dark" ? "dark" : root.dataset.theme === "light" ? "light" : media.matches ? "dark" : "light");
