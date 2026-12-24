@@ -2,18 +2,19 @@
 // Alaska, Hawaii and Puerto Rico, from the grids scripts/build-map.py builds into /data/map/.
 // Click or tap anywhere to drop a pin, see that spot's numbers and open the nearest zip's page.
 
-import "./shell.js?v=8"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
+import "./shell.js?v=9"; // the shared header buttons and Favorites sidebar: first, before anything looks for them
 import { band, canScore, climateUrl, forecastInputs, niceScore, scoreRing, yearPercentile } from "./score.js?v=10";
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
 import { loadSaved, setupPlaces } from "./map-places.js?v=11";
 import { TERRAIN_PX, detailField, heightIn, terrainTile, tileAt, tileLat, tileLng, valueAtHeight } from "./map-detail.js?v=1";
-import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=4";
+import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=5";
 
 const maplibregl = window.maplibregl;
 const $ = (id) => document.getElementById(id);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 // OpenFreeMap base maps, one for each site theme (public/theme.js).
 const STYLE_URLS = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
@@ -80,10 +81,15 @@ const LAYERS = [
   },
   {
     // Live view only: NOAA's weather radar, drawn from its own picture tiles. Values are radar echo strength (dBZ).
-    id: "radar", label: "Rain & snow", radar: true, liveOnly: true,
+    id: "radar", label: "Rain & snow", radar: true, only: "live",
     stops: RADAR_STOPS.slice(1),
     ticks: [[20, "Very light"], [32, "Light"], [47, "Moderate"], [57, "Heavy"]],
     toUS: (v) => v, text: (v) => (v === DRY ? "No rain or snow" : `${pick(RADAR_BANDS, v)} rain or snow`),
+  },
+  {
+    id: "pop", label: "Chance of rain or snow", only: "forecast",
+    stops: [[0, "#f2e3c2"], [15, "#dbe6bf"], [30, "#9fd3b4"], [50, "#55aec0"], [75, "#2f6fb0"], [100, "#2a2a78"]],
+    toUS: (v) => v, text: (v) => `${Math.round(v)}% chance of rain or snow`, unit: () => "%",
   },
   {
     id: "precip", label: "Rain", grid: "precip", year: "sum",
@@ -117,7 +123,7 @@ const LAYERS = [
   {
     id: "wind", label: "Wind", grid: "wind", year: "mean",
     stops: [[2, "#7fe3a5"], [5, "#c6ec74"], [8, "#ffcf6e"], [11, "#ff9a76"], [15, "#ff6b6b"], [19, "#b8336a"]],
-    liveStops: [[3, "#7fe3a5"], [10, "#c6ec74"], [18, "#ffcf6e"], [28, "#ff6b6b"], [40, "#b8336a"]], // right now it can blow far harder than a month's average
+    liveStops: [[3, "#7fe3a5"], [10, "#c6ec74"], [18, "#ffcf6e"], [28, "#ff6b6b"], [40, "#b8336a"]], // one day or hour can blow far harder than a month's average
     toUS: (k) => k / 1.609344,
     text: (k) => `${Math.round(us() ? k / 1.609344 : k)} ${us() ? "mph" : "km/h"} · ${pick(WIND_BANDS, k / 1.609344)}`,
     unit: () => (us() ? " mph" : " km/h"), fromUS: (m) => m * 1.609344, note: "Average wind speed",
@@ -152,9 +158,9 @@ const LAYERS = [
 const params = new URLSearchParams(location.search);
 let layer = LAYERS.find((l) => l.id === params.get("layer")) || LAYERS[0];
 let month = params.has("month") ? Math.max(0, Math.min(12, Number(params.get("month")) || 0)) : 0; // 0 = whole year, 1-12
-// The live view, which the map opens on: current conditions instead of the typical year (view=year, or an address
-// that names a month or a layer only the typical year has). Older links say live=1. The place page's forecast opens on live.
-let live = params.has("view") ? params.get("view") !== "year" : params.get("live") === "1" || !params.has("month");
+// "live" (current conditions), "forecast" (one of the next 7 days) or "year" (Historical). The map opens on live, or on
+// the year for an address that names a month or a layer only the typical year has. Older links say live=1.
+let view = ["live", "forecast", "year"].includes(params.get("view")) ? params.get("view") : params.get("live") === "1" || !params.has("month") ? "live" : "year";
 const openZip = /^\d{5}$/.test(params.get("zip") || "") ? params.get("zip") : null; // the pin to open with (setUrl keeps it)
 let meta = null;
 const grids = {}; // "region/grid" -> Promise<Float32Array[12]> (NaN = no data)
@@ -163,9 +169,10 @@ let map = null;
 let pin = null;
 let drawToken = 0;
 
-// The month to draw: 0 = whole year, 1-12, or LIVE for current conditions.
+// What to draw: a month (0 = whole year, 1-12), LIVE for current conditions, or a forecast day's date ("2026-12-25").
 const LIVE = -1;
-const cur = () => (live ? LIVE : month);
+const cur = () => (view === "live" ? LIVE : view === "forecast" ? day : month);
+const isDay = (m) => typeof m === "string";
 
 // ---------- live conditions ----------
 // Layers that have a live version, with what to read from each city's current conditions.
@@ -180,19 +187,29 @@ const LIVE_LAYERS = {
   aqi: { label: "Air quality", key: "aqi" },
   radar: { label: "Rain & snow" },
 };
-const shownLayers = () => LAYERS.filter((l) => (live ? LIVE_LAYERS[l.id] : !l.liveOnly));
-// Rain is a different layer in each view (a month's total, or the radar): switching views switches between them.
-const layerFor = (l) => {
-  const twin = live ? { precip: "radar" } : { radar: "precip" };
-  return twin[l.id] ? LAYERS.find((x) => x.id === twin[l.id]) : l;
+// And those with a forecast: the key is the day's own in a zip's forecast. A picture for each day comes from /api/forecast-grid.
+const FORECAST_LAYERS = {
+  score: { label: "Fairweather score" },
+  hi: { label: "Daytime highs", key: "hi" },
+  lo: { label: "Overnight lows", key: "lo" },
+  pop: { label: "Chance of rain or snow", key: "pop" },
+  wind: { label: "Wind", key: "wind" },
+  cloud: { label: "Clouds", key: "cloud" },
 };
-// Live layers beyond temperature and the score take Plus once it can be bought (public/plus.js).
-const layerLocked = (l) => live && limited() && !FREE_LIVE_LAYERS.has(l.id);
-const liveOk = (l) => LIVE_LAYERS[l.id] && !layerLocked(l);
-if (!params.has("view") && !params.has("live") && !LIVE_LAYERS[layer.id]) live = false;
+const viewLayers = () => ({ live: LIVE_LAYERS, forecast: FORECAST_LAYERS })[view];
+const inView = (l) => (view === "year" ? !l.only : viewLayers()[l.id]);
+const shownLayers = () => LAYERS.filter(inView);
+// Rain is a different layer in each view (a month's total, the radar, or a day's chance): switching views switches
+// between them.
+const RAIN = { year: "precip", live: "radar", forecast: "pop" };
+const layerFor = (l) => (Object.values(RAIN).includes(l.id) ? LAYERS.find((x) => x.id === RAIN[view]) : l);
+// Live and forecast layers beyond temperature and the score take Plus once it can be bought (public/plus.js).
+const layerLocked = (l) => view !== "year" && limited() && !FREE_LIVE_LAYERS.has(l.id);
+const layerOk = (l) => inView(l) && !layerLocked(l);
+if (!params.has("view") && !params.has("live") && !LIVE_LAYERS[layer.id]) view = layer.only || "year";
 layer = layerFor(layer);
-if (live && !liveOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
-const labelOf = (l) => (live ? LIVE_LAYERS[l.id]?.label || l.label : l.label);
+if (!layerOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
+const labelOf = (l) => viewLayers()?.[l.id]?.label || l.label;
 
 let liveData = null; // { time, points: [{ zip, city, state, lat, lon, temp, feels, dew, wind, cloud, precip, code, isDay, uv, score, aqi }] }
 let liveLoading = null;
@@ -229,6 +246,7 @@ function liveAtZip(zip) {
       ...d.current,
       aqi: d.aqi ?? null,
       score: canScore(d.days, 0) ? niceScore(forecastInputs(d.days, 0)) : null,
+      days: d.days,
       tomorrow: !!d.today && d.days.date[0] > d.today, // late at night the live view has moved on to tomorrow
     }));
   p.catch(() => zipLive.delete(zip));
@@ -241,6 +259,66 @@ async function liveValueAtZip(l, zip) {
   return p ? pointValue(p, l) : null;
 }
 
+// ---------- forecast ----------
+// The zip's own forecast for a day, as its Forecast page shows it, or null when it has none.
+async function dayValueAtZip(l, zip, date) {
+  if (!zip || !FORECAST_LAYERS[l.id]) return null;
+  const days = (await liveAtZip(zip).catch(() => null))?.days;
+  const i = days ? days.date.indexOf(date) : -1;
+  if (i < 0) return null;
+  if (l.id === "score") return canScore(days, i) ? niceScore(forecastInputs(days, i)) : null;
+  return days[FORECAST_LAYERS[l.id].key][i] ?? null;
+}
+const ownValue = (l, zip, m) => (isDay(m) ? dayValueAtZip(l, zip, m) : liveValueAtZip(l, zip));
+
+// The days on offer: today in the Eastern time zone (the forecast maps' first day) and the 6 after it, less any the
+// newest maps don't reach yet. Dates are plain "2026-12-25" strings, read as UTC so no time zone can move them.
+const easternDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format();
+const addDays = (date, n) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
+function forecastDays() {
+  const week = Array.from({ length: 7 }, (_, i) => addDays(easternDay(), i));
+  const have = forecastMeta ? week.filter((d) => forecastMeta.days.includes(d)) : week;
+  return have.length ? have : week;
+}
+let forecastMeta = null; // { time, days: [dates], regions, layers: { id: { min, step, files: [one per day] } } }
+let forecastAsked = 0;
+let forecastLoading = null;
+function loadForecast() {
+  if (forecastMeta && Date.now() - forecastAsked < GRID_EVERY) return Promise.resolve(forecastMeta);
+  forecastLoading ||= fetch("/api/forecast-grid", { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`forecast ${r.status}`))))
+    .then((d) => (forecastMeta = d))
+    .catch((err) => forecastMeta || Promise.reject(err)) // keep showing the last one
+    .finally(() => {
+      forecastAsked = Date.now();
+      forecastLoading = null;
+    });
+  return forecastLoading;
+}
+// A day's pictures, by region. Kept for the last 14, two layers' weeks.
+const forecastPictures = new Map(); // file -> Promise<{ region: Float32Array }>
+function forecastPicture(l, date) {
+  const { min, step, files } = forecastMeta.layers[l.id];
+  const file = files[forecastMeta.days.indexOf(date)];
+  if (!file) return Promise.reject(new Error(`no forecast for ${date}`));
+  if (!forecastPictures.has(file)) {
+    const regions = forecastMeta.regions;
+    const p = loadPicture(file).then((pic) => Object.fromEntries(Object.entries(regions).map(([name, at]) => [name, readPicture(pic, at, min, step)])));
+    p.catch(() => forecastPictures.delete(file));
+    forecastPictures.set(file, p);
+    if (forecastPictures.size > 14) forecastPictures.delete(forecastPictures.keys().next().value);
+  }
+  return forecastPictures.get(file);
+}
+async function forecastValues(region, l, date) {
+  await loadForecast();
+  const all = await forecastPicture(l, date);
+  if (!all[region]) throw new Error(`no forecast map for ${region}`);
+  return all[region];
+}
+let day = forecastDays().includes(params.get("day")) ? params.get("day") : forecastDays()[0]; // the forecast day on screen
+
+// ---------- detailed live grids ----------
 // The detailed grids (worker/livegrid.js), about every 3 miles: NOAA's map of current conditions, the day's score
 // from the Weather Service's forecast maps, and air quality from EPA's monitors. A layer whose source is down is
 // blended from the cities instead.
@@ -249,6 +327,11 @@ const GRID_NOTES = {
   uv: "NOAA's map of current conditions, about every 3 miles; UV estimated from sun and clouds",
   score: "How nice today is, from 0 to 100, by the National Weather Service forecast",
   aqi: "EPA's air quality monitors, with NOAA's air quality forecast filling in between them",
+};
+const FORECAST_NOTES = {
+  score: "How nice the day looks, from 0 to 100, by the National Weather Service forecast",
+  wind: "The day's average wind, by the National Weather Service forecast",
+  cloud: "Daytime clouds, by the National Weather Service forecast",
 };
 const GRID_EVERY = 4 * 60 * 1000; // ask for a newer one at most this often
 let gridMeta = null; // { time, regions: { name: { time, rows, cols, y } }, layers: { id: { file, min, step } } }; a layer may have its own time and regions
@@ -279,16 +362,27 @@ const gridWhen = (l) => gridLayer(l).time ?? gridMeta.time;
 const gridPictures = {}; // file -> Promise<{ px, width }>
 const gridBroken = new Set(); // pictures that wouldn't load: those layers use the cities
 function gridPicture(file) {
-  gridPictures[file] ||= (async () => {
-    const img = new Image();
-    img.src = `/api/live-grid/${file}`;
-    await img.decode();
-    const canvas = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0);
-    return { px: ctx.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width };
-  })();
-  return gridPictures[file];
+  return (gridPictures[file] ||= loadPicture(file));
+}
+async function loadPicture(file) {
+  const img = new Image();
+  img.src = `/api/live-grid/${file}`;
+  await img.decode();
+  const canvas = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  return { px: ctx.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width };
+}
+// One region's values out of a picture (at: its rows, cols and first line there), with their rows and cols.
+function readPicture({ px, width }, at, min, step) {
+  const out = new Float32Array(at.rows * at.cols);
+  for (let row = 0; row < at.rows; row++) {
+    for (let col = 0; col < at.cols; col++) {
+      const c = px[((at.y + row) * width + col) * 4];
+      out[row * at.cols + col] = c ? min + (c - 1) * step : NaN;
+    }
+  }
+  return Object.assign(out, { rows: at.rows, cols: at.cols });
 }
 
 // A region's values from the grid, or null to blend the cities. The array carries its own rows and cols
@@ -309,19 +403,11 @@ async function gridValues(region, l) {
     setTimeout(() => {
       gridBroken.delete(file);
       Object.keys(liveGrids).forEach((k) => delete liveGrids[k]);
-      if (live && GRID_LAYERS[layer.id]) draw();
+      if (view === "live" && GRID_LAYERS[layer.id]) draw();
     }, 20000);
     return null;
   }
-  const { px, width } = picture;
-  const out = new Float32Array(at.rows * at.cols);
-  for (let row = 0; row < at.rows; row++) {
-    for (let col = 0; col < at.cols; col++) {
-      const c = px[((at.y + row) * width + col) * 4];
-      out[row * at.cols + col] = c ? min + (c - 1) * step : NaN;
-    }
-  }
-  return Object.assign(out, { rows: at.rows, cols: at.cols });
+  return readPicture(picture, at, min, step);
 }
 
 // Smooths the cities' values over a region (inverse distance weighting), on the land cells of the
@@ -411,7 +497,7 @@ async function drawRadar(token) {
   showLoading(null);
 }
 
-// The radar and the heat map take turns.
+// The radar and the heat map take turns; null hides both.
 function showOnly(radar) {
   for (const { id } of map.getStyle().layers) {
     if (id === "radar" || id.startsWith("heat-")) map.setLayoutProperty(id, "visibility", (id === "radar") === radar ? "visible" : "none");
@@ -517,6 +603,7 @@ function pageScore(place) {
 // A layer's values for one region in the chosen month (1-12) or the whole year (0), in grid units.
 async function values(region, l, m) {
   if (m === LIVE) return liveValues(region, l);
+  if (isDay(m)) return forecastValues(region, l, m);
   const months = await loadGrid(region, l.grid);
   const daysOf = (k, v) => (l.year === "days" ? (v * MONTH_DAYS[k]) / 100 : v);
   if (m > 0) {
@@ -539,7 +626,7 @@ async function values(region, l, m) {
 
 // ---------- colour ----------
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const stopsFor = (l, m) => (m === 0 && l.yearStops) || (m === LIVE && l.liveStops) || l.stops; // most live layers use the monthly scale
+const stopsFor = (l, m) => (m === 0 && l.yearStops) || ((m === LIVE || isDay(m)) && l.liveStops) || l.stops; // most live and forecast layers use the monthly scale
 function colorAt(stops, v) {
   if (v <= stops[0][0]) return hex(stops[0][1]);
   for (let i = 1; i < stops.length; i++) {
@@ -599,6 +686,27 @@ function paint(region, vals, l, m) {
 async function draw() {
   const token = ++drawToken;
   const l = layer;
+  if (view === "forecast") {
+    try {
+      if (!forecastMeta) showLoading("Loading the forecast…");
+      await loadForecast();
+      if (token !== drawToken) return;
+      settleDay();
+      await forecastPicture(l, day);
+    } catch (err) {
+      if (token !== drawToken) return;
+      // No maps to show. The pin and saved places still have their own forecasts.
+      showOnly(null);
+      dropDetail(detail);
+      hideDetail();
+      detail = null;
+      renderLegend();
+      if (pin) updatePin();
+      updateStars();
+      throw err;
+    }
+    if (token !== drawToken) return;
+  }
   const m = cur();
   renderLegend();
   if (l.radar) {
@@ -618,6 +726,7 @@ async function draw() {
       url = paint(region, await values(region, l, m), l, m);
     } catch (err) {
       console.error("map layer failed", region, err);
+      if (token === drawToken && map.getLayer(`heat-${region}`)) map.setLayoutProperty(`heat-${region}`, "visibility", "none"); // not the last layer's colours
       if (region === "conus") showLoading("Couldn't load the map data. Please reload the page.");
       continue;
     }
@@ -639,8 +748,8 @@ async function draw() {
   updateStars();
 }
 
-// Draws, and says so when live weather can't be had.
-const drawLive = () => draw().catch(() => live && showLoading(`Couldn't load the ${layer.radar ? "radar" : "live weather"}. Please try again in a minute.`));
+// Draws, and says so when live weather or the forecast can't be had.
+const drawSafe = () => draw().catch(() => view !== "year" && showLoading(`Couldn't load the ${view === "forecast" ? "forecast map" : layer.radar ? "radar" : "live weather"}. Please try again in a minute.`));
 
 // The heat map goes under the water, so shores stay crisp, and over the rest of the land. The radar goes over
 // the water too, under the outlines and the place names.
@@ -657,7 +766,7 @@ const DETAIL_ZOOM = 6;
 const HEAT_OPACITY = 0.86;
 // How the layers that heights sharpen differ: steady as in map-detail.js slopes(), and the values' limits.
 const DETAIL = {
-  score: { min: 0, max: 100 }, hi: {}, lo: { steady: 300 }, feels: {}, dew: {}, wind: { min: 0 }, uv: { min: 0 },
+  score: { min: 0, max: 100 }, hi: {}, lo: { steady: 300 }, feels: {}, dew: {}, wind: { min: 0 }, pop: { steady: 300, min: 0, max: 100 }, uv: { min: 0 },
   precip: { steady: 300, min: 0 }, wet: { steady: 300, min: 0 }, snow: { min: 0 },
 };
 let detail = null; // { id, l, m, colorOf, fields, ready }: the tiles on screen or on their way
@@ -704,7 +813,7 @@ async function fieldFor(region, l, m) {
     const elev = how && (await elevationFor(region, rows, cols));
     if (how && !elev) fields.delete(key); // the heights wouldn't load: smooth for now, and try again next time
     const rings = Math.max(1, Math.round(0.08 / ((box.north - box.south) / rows))); // about 5 miles
-    return detailField({ vals, rows, cols, box, elev, sqrt: m !== LIVE && meta.layers[l.grid].sqrt, ...how, rings });
+    return detailField({ vals, rows, cols, box, elev, sqrt: m >= 0 && meta.layers[l.grid].sqrt, ...how, rings });
   })();
   fields.set(key, { from: vals, field });
   if (fields.size > 30) fields.delete(fields.keys().next().value);
@@ -877,7 +986,11 @@ async function valueAt(l, m, lng, lat) {
 const spotValue = async (l, m, lng, lat) =>
   (l.radar ? null : await detailAt(l, m, lng, lat).catch(() => null)) ?? (await valueAt(l, m, lng, lat).catch(() => null));
 
-const whenText = (m) => (m === 0 ? "Historical average" : `Typical ${MONTH_NAMES[m - 1]}`);
+const localDay = () => new Intl.DateTimeFormat("en-CA").format(); // the visitor's own today
+const weekday = (date) => (date === localDay() ? "Today" : WEEKDAYS[new Date(date).getUTCDay()]);
+const dateText = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`;
+const shortDay = (date) => (weekday(date) === "Today" ? "Today" : weekday(date).slice(0, 3));
+const whenText = (m) => (isDay(m) ? `${shortDay(m)}, ${dateText(m)}` : m === 0 ? "Historical average" : `Typical ${MONTH_NAMES[m - 1]}`);
 
 // ---------- nearest zip ----------
 let zipPoints = null;
@@ -1027,10 +1140,10 @@ function popupHtml(main = null) {
        <div class="pop-text"><span>${esc(main.label)}</span><strong>${esc(main.value)}</strong><span>${esc(main.note)}</span></div>`
     : `<b class="pop-badge pop-wait"></b>
        <div class="pop-text"><span><i class="pop-wait" style="width:8em"></i></span><strong><i class="pop-wait" style="width:5em"></i></strong><span><i class="pop-wait" style="width:9em"></i></span></div>`;
-  const go = live ? "See live weather" : "See the whole year";
+  const go = { live: "See live weather", forecast: "See the 7-day forecast", year: "See the whole year" }[view];
   return (
     `<div class="pop-head">${head}</div><div class="pop-main"${main ? "" : ' aria-busy="true"'}>${body}</div>` +
-    (p ? `<a class="pop-go" href="/?zip=${p.zip}&view=${live ? "live" : "year"}">${go}${ARROW}</a>` : p === undefined ? `<span class="pop-go" aria-hidden="true">${go}${ARROW}</span>` : "")
+    (p ? `<a class="pop-go" href="/?zip=${p.zip}&${viewQuery()}">${go}${ARROW}</a>` : p === undefined ? `<span class="pop-go" aria-hidden="true">${go}${ARROW}</span>` : "")
   );
 }
 
@@ -1042,8 +1155,9 @@ function pinMain(l, m, v, yearScore, { estimated, tomorrow }) {
   }
   const label = m === LIVE
     ? l.id === "score" ? (tomorrow ? "Fairweather score tomorrow" : "Fairweather score today") : `${labelOf(l)} now`
+    : isDay(m) ? `${labelOf(l)} · ${weekday(m)}`
     : `${l.label} · ${m === 0 ? "historical average" : MONTH_NAMES[m - 1]}`;
-  const note = estimated ? (onGrid(l) ? `${l.id === "score" ? "Forecast" : l.id === "aqi" ? "EPA and NOAA estimate" : "NOAA's estimate"} for this spot` : "Estimated from nearby cities") : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
+  const note = estimated ? (isDay(m) ? "Forecast for this spot" : onGrid(l) ? `${l.id === "score" ? "Forecast" : l.id === "aqi" ? "EPA and NOAA estimate" : "NOAA's estimate"} for this spot` : "Estimated from nearby cities") : yearScore == null ? "" : `Year-round score ${Math.round(yearScore)}`;
   if (v == null) return { badge: "–", color: "#c9d3e0", label, value: "No data here", note };
   if (l.radar) return { badge: "drop", color: stopColor(l, v), label: "Rain or snow now", value: v === DRY ? "None" : pick(RADAR_BANDS, v), note };
   const words = l.temp && l.id !== "dew" && m === LIVE ? tempText(v) : l.id === "gust" ? `Up to ${shortValue(l, v, false).replace(/(\d)([a-z])/, "$1 $2")}` : l.text(v, m === 0).split(" · ").pop();
@@ -1079,10 +1193,10 @@ async function updatePin() {
     else pin.card.innerHTML = popupHtml(pinMain(l, m, v, yearScore, extra));
   };
   const jobs = [];
-  if (m === LIVE && place && !l.radar) {
-    // Live: the nearest zip's own conditions (what its live page shows). If they're slow or can't
-    // load, the map's estimate from nearby cities.
-    const own = liveValueAtZip(l, place.zip);
+  if ((m === LIVE || isDay(m)) && place && !l.radar) {
+    // Live and forecast: the nearest zip's own numbers (what its page shows). If they're slow or can't
+    // load, the map's value for the spot.
+    const own = ownValue(l, place.zip, m);
     const slow = Symbol("slow");
     const first = await Promise.race([own, new Promise((r) => setTimeout(r, ESTIMATE_AFTER, slow))]);
     if (old()) return;
@@ -1094,11 +1208,11 @@ async function updatePin() {
     };
     if (first !== slow) await use(first);
     if (v == null) {
-      v = await spotValue(l, m, lng, lat);
+      v = await spotValue(l, m, lng, lat).catch(() => null);
       extra = { estimated: v != null };
     }
     if (first === slow) jobs.push(own.then(use).then(show));
-  } else v = await spotValue(l, m, lng, lat);
+  } else v = await spotValue(l, m, lng, lat).catch((err) => (isDay(m) ? null : Promise.reject(err)));
   show();
   if (place) {
     jobs.push(pageScore(place).then((exact) => {
@@ -1147,7 +1261,7 @@ async function updateStars() {
   const l = layer, m = cur();
   // All at once: one slow place mustn't leave the others blank.
   await Promise.all(stars.map(async (st) => {
-    const v = (m === LIVE ? await liveValueAtZip(l, st.zip) : null) ?? (await valueNear(l, m, st.at.lng, st.at.lat).catch(() => null));
+    const v = (m === LIVE || isDay(m) ? await ownValue(l, st.zip, m) : null) ?? (await valueNear(l, m, st.at.lng, st.at.lat).catch(() => null));
     if (l !== layer || m !== cur()) return;
     const badge = st.el.querySelector(".star-v");
     const ring = l.id === "score" && v != null;
@@ -1184,7 +1298,7 @@ function shortValue(l, v, year) {
   if (l.id === "snow") return v < 0.25 ? "0" : us() ? `${inches(v / 2.54)}″` : `${Math.round(v)}cm`;
   if (l.id === "wet") return `${Math.round(v)}d`;
   if (l.id === "wind" || l.id === "gust") return `${Math.round(us() ? v / 1.609344 : v)}${us() ? "mph" : "km/h"}`;
-  if (l.id === "cloud") return `${Math.round(v)}%`;
+  if (l.id === "cloud" || l.id === "pop") return `${Math.round(v)}%`;
   if (l.radar) return v === DRY ? "None" : pick(RADAR_BANDS, v);
   if (l.id === "uv") return v.toFixed(v < 10 ? 1 : 0);
   return String(Math.round(v));
@@ -1229,12 +1343,24 @@ function renderLayers() {
       ? `<button type="button" role="radio" data-layer="${l.id}" aria-checked="false" class="locked" aria-label="${esc(labelOf(l))}, Plus">${LOCK_ICON}${esc(labelOf(l))}</button>`
       : `<button type="button" role="radio" data-layer="${l.id}" aria-checked="${l === layer}">${esc(labelOf(l))}</button>`
   ).join("");
-  document.querySelectorAll(".map-view button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.view === "live") === live)));
-  document.querySelector(".months").hidden = live;
-  document.body.classList.toggle("map-live", live);
+  document.querySelectorAll(".map-view button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+  document.querySelector(".months").hidden = view === "live";
+  document.body.classList.toggle("map-live", view === "live");
 }
 
+// The bar at the bottom: the months of the typical year, or the forecast's days.
 function renderMonths() {
+  const week = view === "forecast";
+  document.querySelector(".months").classList.toggle("days", week);
+  document.querySelector(".months").setAttribute("aria-label", week ? "Day" : "Month");
+  $("months").setAttribute("aria-label", week ? "Day" : "Month");
+  if (!playing) $("play").setAttribute("aria-label", playLabel());
+  if (week) {
+    $("months").innerHTML = forecastDays()
+      .map((d) => `<button type="button" role="radio" data-month="${d}" aria-checked="${d === day}" aria-label="${weekday(d)}, ${dateText(d)}">${shortDay(d)}</button>`)
+      .join("");
+    return;
+  }
   const labels = ["Year", ...MONTHS];
   $("months").innerHTML = labels
     .map((t, i) => `<button type="button" role="radio" data-month="${i}" aria-checked="${i === month}" aria-label="${i === 0 ? "Whole year" : MONTH_NAMES[i - 1]}">${t}</button>`)
@@ -1289,14 +1415,18 @@ function renderLegend() {
       ? `<div class="map-legend-note">${GRID_NOTES[l.id] || "NOAA's map of current conditions, about every 3 miles"}</div>`
       : m === LIVE
       ? `<div class="map-legend-note">${l.id === "score" ? "Today's score" : "Live weather"} blended from ${liveCities(l)} big cities</div>`
+      : isDay(m)
+      ? `<div class="map-legend-note">${FORECAST_NOTES[l.id] || "National Weather Service forecast, about every 3 miles"}</div>`
       : l.note ? `<div class="map-legend-note">${esc(l.note)}</div>` : "");
 }
 
+// The view as an address says it, for this page and for the place page's links. The forecast's first day goes unsaid.
+const viewQuery = () => new URLSearchParams({ view, ...(view === "forecast" && day !== forecastDays()[0] && { day }) });
 function setUrl() {
   const q = new URLSearchParams();
   if (layer !== LAYERS[0]) q.set("layer", layer.id);
-  if (month && !live) q.set("month", month);
-  q.set("view", live ? "live" : "year");
+  if (month && view === "year") q.set("month", month);
+  for (const [k, v] of viewQuery()) q.set(k, v);
   if (pin?.place) q.set("zip", pin.place.zip);
   linkDetails();
   history.replaceState(null, "", `${location.pathname}${q.toString() ? `?${q}` : ""}${location.hash}`);
@@ -1306,8 +1436,7 @@ function setUrl() {
 const lastPlace = new URL($("detailBtn").href).searchParams.get("zip"); // from shell.js
 function linkDetails() {
   const zip = pin?.place?.zip || lastPlace;
-  const q = new URLSearchParams({ ...(zip && { zip }), view: live ? "live" : "year" });
-  $("detailBtn").href = `/${q.size ? `?${q}` : ""}`;
+  $("detailBtn").href = `/?${zip ? `zip=${zip}&` : ""}${viewQuery()}`;
 }
 
 // How many cities have a value for a layer.
@@ -1321,16 +1450,17 @@ function liveWhen() {
   return `Live · ${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
 }
 
-function setLive(on) {
-  if (on === live) return;
-  live = on;
+function setView(next) {
+  if (next === view) return;
   togglePlay(false);
+  view = next;
   layer = layerFor(layer);
-  if (live && !liveOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
+  if (!layerOk(layer)) layer = LAYERS.find((l) => l.id === "hi");
   renderLayers();
+  renderMonths();
   setUrl();
-  if (live) showLoading("Loading live weather…");
-  drawLive();
+  if (view === "live") showLoading("Loading live weather…");
+  drawSafe();
 }
 
 function setLayer(id) {
@@ -1339,7 +1469,7 @@ function setLayer(id) {
   layer = next || layer;
   renderLayers();
   setUrl();
-  drawLive();
+  drawSafe();
 }
 
 function setMonth(m) {
@@ -1349,6 +1479,29 @@ function setMonth(m) {
   draw();
 }
 
+function setDay(d) {
+  day = d;
+  renderMonths();
+  setUrl();
+  drawSafe();
+}
+// Midnight passed, or the maps don't reach that far: back to the first day there is. The bar follows.
+function settleDay() {
+  const days = forecastDays();
+  const shown = [...$("months").children].map((b) => b.dataset.month);
+  if (days.includes(day) && days.join() === shown.join()) return;
+  if (!days.includes(day)) day = days[0];
+  renderMonths();
+  setUrl();
+}
+// A tap on the bar: a month or a day.
+const pickWhen = (value) => {
+  togglePlay(false);
+  if (view === "forecast") setDay(value);
+  else setMonth(Number(value));
+};
+
+const playLabel = () => (view === "forecast" ? "Play through the week" : "Play through the year");
 let playing = null;
 function togglePlay(on = !playing) {
   const btn = $("play");
@@ -1356,14 +1509,31 @@ function togglePlay(on = !playing) {
     clearInterval(playing);
     playing = null;
     btn.setAttribute("aria-pressed", "false");
-    btn.setAttribute("aria-label", "Play through the year");
+    btn.setAttribute("aria-label", playLabel());
     return;
   }
   btn.setAttribute("aria-pressed", "true");
   btn.setAttribute("aria-label", "Pause");
-  const step = () => setMonth(month >= 12 ? 1 : month + 1);
-  step();
+  const nextDay = () => {
+    const days = forecastDays();
+    return days[(days.indexOf(day) + 1) % days.length];
+  };
+  // The next day's picture may still be on its way: wait for it rather than skip a day.
+  let waiting = false;
+  const step = async () => {
+    if (view === "year") return setMonth(month >= 12 ? 1 : month + 1);
+    if (waiting) return;
+    waiting = true;
+    const l = layer;
+    const next = nextDay();
+    await loadForecast().then(() => forecastPicture(l, next)).catch(() => {});
+    waiting = false;
+    if (!playing || view !== "forecast") return;
+    setDay(next);
+    if (forecastMeta) forecastPicture(layer, nextDay()).catch(() => {}); // have the one after it ready
+  };
   playing = setInterval(step, 1200);
+  step();
 }
 
 function setUnits(u) {
@@ -1481,7 +1651,7 @@ async function init() {
   map.addControl(
     new maplibregl.AttributionControl({
       compact: true,
-      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Clouds and UV: <a href="https://nsrdb.nrel.gov/" target="_blank" rel="noopener">NSRDB</a> · Air: EPA AirData · Live: <a href="https://aviationweather.gov" target="_blank" rel="noopener">NOAA airport reports</a>, <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS radar</a> · Heights: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen terrain tiles</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
+      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Clouds and UV: <a href="https://nsrdb.nrel.gov/" target="_blank" rel="noopener">NSRDB</a> · Air: EPA AirData · Live: <a href="https://aviationweather.gov" target="_blank" rel="noopener">NOAA airport reports</a>, <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS radar and forecasts</a> · Heights: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen terrain tiles</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
     }),
     phone ? "top-right" : "bottom-right"
   );
@@ -1492,7 +1662,7 @@ async function init() {
       { id: "state-lines", type: "line", source: "states", ...(map.getLayer("borders") && { maxzoom: DETAIL_ZOOM }), paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.6], "line-opacity": 0.9 } },
       map.getStyle().layers.find((x) => x.type === "symbol")?.id
     );
-    await drawLive();
+    await drawSafe();
     renderStars();
   });
   // A tile that arrives may be the last one the zoomed-in map was waiting for.
@@ -1526,10 +1696,17 @@ for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
     } else if (pinchFrom) map.easeTo({ zoom: pinchFrom.zoom + Math.log2(e.scale), around: pinchFrom.around, duration: 0 });
   });
 }
-document.querySelectorAll(".map-view button").forEach((b) => b.addEventListener("click", () => setLive(b.dataset.view === "live")));
+document.querySelectorAll(".map-view button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 // Live conditions refresh every 15 minutes on the server; check every 5 minutes while the page is open.
 setInterval(async () => {
-  if (!live || document.hidden) return;
+  if (view === "year" || document.hidden) return;
+  if (view === "forecast") {
+    if (playing) return;
+    const had = forecastMeta?.time;
+    await loadForecast().catch(() => null);
+    if (view === "forecast" && (forecastMeta?.time !== had || !forecastDays().includes(day))) drawSafe();
+    return;
+  }
   if (layer.radar) return draw().catch(() => {}); // keep the last picture if a new one can't be had
   const shown = () => (onGrid(layer) ? gridWhen(layer) : liveData?.time);
   const before = shown();
@@ -1554,22 +1731,21 @@ document.querySelector(".map-panel").addEventListener("keydown", (e) => {
 $("months").addEventListener("click", (e) => {
   const b = e.target.closest("[data-month]");
   if (!b) return;
-  togglePlay(false);
-  setMonth(Number(b.dataset.month));
+  pickWhen(b.dataset.month);
 });
-// Arrow keys move through a radio group, as screen reader users expect.
 // Plus status arrived or changed: lock or unlock live layers, and leave a layer that just got locked.
 addEventListener("pluschange", () => {
-  if (!live) return;
-  const moved = !liveOk(layer);
+  if (view === "year") return;
+  const moved = !layerOk(layer);
   if (moved) layer = LAYERS.find((l) => l.id === "hi");
   renderLayers();
   if (moved) {
     setUrl();
-    draw();
+    drawSafe();
   }
 });
-for (const [group, attr, set] of [["layers", "layer", (b) => setLayer(b.dataset.layer)], ["months", "month", (b) => { togglePlay(false); setMonth(Number(b.dataset.month)); }]]) {
+// Arrow keys move through a radio group, as screen reader users expect.
+for (const [group, attr, set] of [["layers", "layer", (b) => setLayer(b.dataset.layer)], ["months", "month", (b) => pickWhen(b.dataset.month)]]) {
   $(group).addEventListener("keydown", (e) => {
     const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!dir) return;
@@ -1591,7 +1767,7 @@ document.querySelectorAll(".units button").forEach((b) => b.addEventListener("cl
 // A search opens that place's pin, as tapping it on the map does.
 attachSearch($("search"), $("zip"), {
   onPick: async ({ zip }) => {
-    if (!map) return void (location.href = `/?zip=${zip}&view=${live ? "live" : "year"}`); // the map couldn't load
+    if (!map) return void (location.href = `/?zip=${zip}&${viewQuery()}`); // the map couldn't load
     $("zip").blur(); // puts a phone's keyboard away
     pickLayers(false);
     const found = await showZip(zip).catch(() => null);

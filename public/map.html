@@ -28,7 +28,7 @@
 <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre-gl-5.24.2/maplibre-gl.css">
 <link rel="stylesheet" href="styles.css?v=39">
-<link rel="stylesheet" href="map.css?v=18">
+<link rel="stylesheet" href="map.css?v=19">
 </head>
 <body class="map-page">
 <header class="top map-top" id="siteHeader">
@@ -64,6 +64,7 @@
     <div class="view-toggle map-view" role="group" aria-label="View">
       <button type="button" data-view="year" aria-pressed="false">Historical</button>
       <button type="button" data-view="live" aria-pressed="true"><span class="live-dot" aria-hidden="true"></span>Live</button>
+      <button type="button" data-view="forecast" aria-pressed="false">Forecast</button>
     </div>
     <button type="button" id="layerBtn" class="layer-btn" aria-expanded="false" aria-controls="layers">
       <strong id="layerName"></strong><span id="layerWhen"></span>
@@ -93,11 +94,11 @@
 
 
 <script src="vendor/maplibre-gl-5.24.2/maplibre-gl.js"></script>
-<script type="module" src="map.js?v=38"></script>
+<script type="module" src="map.js?v=39"></script>
 <script src="theme.js?v=6" defer></script>
 <script src="viewport.js?v=1" defer></script>
 <script src="feedback.js?v=2" defer></script>
 <script src="alerts.js?v=5" defer></script>
-<script src="tour.js?v=11" defer></script>
+<script src="tour.js?v=12" defer></script>
 </body>
 </html>

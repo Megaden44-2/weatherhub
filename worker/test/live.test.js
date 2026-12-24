@@ -247,6 +247,23 @@ test("/api/live-grid adds the day's score and air quality, each with its own tim
   kv.clear();
 });
 
+test("/api/forecast-grid passes on the week's maps, and drops them when they're too old", async () => {
+  let week = { time: Date.now() - 2 * 3600 * 1000, days: ["2026-12-24"], regions: {}, layers: { hi: { min: -40, step: 0.3, files: ["fcst-hi-0-202612241516"] } } };
+  globalThis.fetch = async (u) => (String(u).endsWith("/forecast-grid.json") ? json200(week) : new Response("png"));
+  kv.clear();
+  cached = new Map();
+  assert.deepEqual(await (await get("/api/forecast-grid")).json(), week);
+  assert.equal((await get("/api/live-grid/fcst-hi-0-202612241516")).status, 200);
+  assert.equal((await get("/api/live-grid/fcst-uv-0-202612241516")).status, 404);
+  assert.equal((await get("/api/live-grid/fcst-hi-7-202612241516")).status, 404);
+  await Promise.all(waits);
+  week = { ...week, time: Date.now() - 13 * 3600 * 1000 };
+  kv.clear();
+  cached = new Map();
+  assert.equal((await get("/api/forecast-grid")).status, 503);
+  kv.clear();
+});
+
 test("/api/live-map says so when there is no live weather to show", async () => {
   globalThis.fetch = async () => new Response("busy", { status: 429 });
   const res = await get("/api/live-map", { ...env, CLIMATE: undefined });

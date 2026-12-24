@@ -610,7 +610,7 @@ ${body}
     <p class="foot-links"><a href="/about">About</a> · <a href="/about-data">About the data</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </footer>
 </div>
-<script type="module" src="/guide.js?v=16"></script>
+<script type="module" src="/guide.js?v=17"></script>
 <script src="/theme.js?v=6" defer></script>
 <script src="/viewport.js?v=1" defer></script>
 <script src="/feedback.js?v=2" defer></script>
