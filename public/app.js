@@ -3,9 +3,9 @@ import { initNudges, nudgeSave, placeShown, afterAuth, googleLink } from "./nudg
 import { band, yearBand, yearPercentile, climateUrl, SAVED_VERSION, cToF, kmhToMph } from "./score.js?v=8";
 import { POLLEN_LEVELS, POLLEN_TYPES, pollenLevel } from "./pollen.js?v=1";
 import { bestMonths, cityPath, visitSummary } from "./visit.js?v=1";
-import { renderLive, weather } from "./live.js?v=8";
-import { renderLiveCompare } from "./live-compare.js?v=5";
-import { describe, plainSky, Sky, skyColors } from "./sky.js?v=3";
+import { renderLive, weather } from "./live.js?v=9";
+import { renderLiveCompare } from "./live-compare.js?v=6";
+import { describe, plainSky, Sky, skyColors } from "./sky.js?v=4";
 import { attachSearch, resolve } from "./search.js?v=2";
 import { addLocateButton, hereZip, locateZip, locationAllowed } from "./locate.js?v=3";
 import { FREE_PLACES, LOCK_ICON, limited, liveFree, upsell } from "./plus.js?v=3";
@@ -1240,12 +1240,18 @@ function renderSky() {
   else scene = { kind: "plain", sky: document.documentElement.classList.contains("night") ? "calmNight" : "calmDay" };
   body.classList.toggle("sky-calm", !showing);
   sky ??= new Sky($("sky"), { spot: skySpot, onSlow: () => body.classList.add("sky-lite") });
-  const [top, middle] = skyColors(scene);
-  body.style.backgroundColor = middle; // under the canvas, and past the ends of the page when it bounces
+  // The browser's bar and the strip behind the phone's clock take the page's background: match the sky's top edge,
+  // dimmed like the sky is in the dark theme (.sky::after in styles.css).
+  let top = skyColors(scene)[0];
+  if (document.documentElement.dataset.theme === "dark") {
+    top = `rgb(${[5, 9, 18].map((dim, i) => Math.round(parseInt(top.slice(1 + i * 2, 3 + i * 2), 16) * 0.72 + dim * 0.28)).join(" ")})`;
+  }
+  body.style.backgroundColor = top;
   document.querySelector('meta[name="theme-color"]').content = top;
   sky.show(scene);
 }
 renderSky();
+addEventListener("themechange", renderSky);
 
 function renderLiveView() {
   renderSky();

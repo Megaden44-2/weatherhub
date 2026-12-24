@@ -90,6 +90,8 @@ export class Sky {
     this.on = false; this.slow = 0;
     this.still = matchMedia("(prefers-reduced-motion: reduce)");
     new ResizeObserver(() => { if (this.on) { this.size(); this.paint(this.clock()); } }).observe(canvas);
+    // A phone can drop the canvas while the page is in the background; a still sky has to be painted again.
+    canvas.addEventListener("contextrestored", () => { if (this.on) this.paint(this.clock()); });
     this.step = (ms) => this.frame(ms);
   }
   clock() { return performance.now() / 1000 + 4; }
@@ -97,7 +99,6 @@ export class Sky {
     const r = Math.min(devicePixelRatio || 1, 1.5);
     this.w = this.c.clientWidth; this.h = this.c.clientHeight;
     this.c.width = Math.max(1, Math.round(this.w * r)); this.c.height = Math.max(1, Math.round(this.h * r));
-    this.g.setTransform(r, 0, 0, r, 0, 0);
   }
   // The same scene again only moves on; a different one fades in over the last frame.
   show(scene) {
@@ -141,6 +142,8 @@ export class Sky {
   draw(t) {
     const { g, w, h, s } = this;
     if (!s || !w || !h) return;
+    // Set every time: a canvas that iOS dropped and gave back has forgotten its scale, and would draw small.
+    g.setTransform(this.c.width / w, 0, 0, this.c.height / h, 0, 0); g.globalAlpha = 1;
     const sky = g.createLinearGradient(0, 0, 0, h);
     SKY[s.sky].forEach((c, i) => sky.addColorStop(i / 2, c));
     g.fillStyle = sky; g.fillRect(0, 0, w, h);
