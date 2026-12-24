@@ -7,6 +7,7 @@ import { band, canScore, climateUrl, forecastInputs, niceScore, yearPercentile }
 import { attachSearch } from "./search.js?v=2";
 import { addLocateButton, devicePosition } from "./locate.js?v=3";
 import { loadSaved, setupPlaces } from "./map-places.js?v=10";
+import { TERRAIN_PX, detailField, heightIn, terrainTile, tileAt, tileLat, tileLng, valueAtHeight } from "./map-detail.js?v=1";
 import { FREE_LIVE_LAYERS, LOCK_ICON, limited, upsell } from "./plus.js?v=3";
 
 const maplibregl = window.maplibregl;
@@ -154,7 +155,7 @@ let month = params.has("month") ? Math.max(0, Math.min(12, Number(params.get("mo
 let live = params.get("live") === "1"; // live view: current conditions instead of the typical year
 let meta = null;
 const grids = {}; // "region/grid" -> Promise<Float32Array[12]> (NaN = no data)
-const years = {}; // "region/layer" -> Float32Array
+const years = {}; // "region/layer" -> Float32Array (days a month: "region/layer/month")
 let map = null;
 let pin = null;
 let drawToken = 0;
@@ -390,6 +391,9 @@ async function loadRadarTime() {
 
 async function drawRadar(token) {
   if (!map.getSource("radar")) showLoading("Loading the radar…");
+  dropDetail(detail);
+  hideDetail();
+  detail = null;
   showOnly(true); // the last layer's colours mustn't sit under the radar's legend, even if the radar can't load
   await loadRadarTime();
   if (token !== drawToken) return;
@@ -513,7 +517,7 @@ async function values(region, l, m) {
   const daysOf = (k, v) => (l.year === "days" ? (v * MONTH_DAYS[k]) / 100 : v);
   if (m > 0) {
     if (l.year !== "days") return months[m - 1];
-    return months[m - 1].map((v) => daysOf(m - 1, v));
+    return (years[`${region}/${l.id}/${m}`] ||= months[m - 1].map((v) => daysOf(m - 1, v)));
   }
   const key = `${region}/${l.id}`;
   if (!years[key]) {
@@ -545,6 +549,15 @@ function colorAt(stops, v) {
   return hex(stops[stops.length - 1][1]);
 }
 
+// Colours for a layer's values, from a 512-step table over the stops' range rather than interpolating per pixel.
+function colorTable(l, m) {
+  const stops = stopsFor(l, m);
+  const lo = stops[0][0];
+  const hi = stops[stops.length - 1][0];
+  const table = Array.from({ length: 512 }, (_, i) => colorAt(stops, lo + ((hi - lo) * i) / 511));
+  return (v) => table[Math.max(0, Math.min(511, Math.round(((l.toUS(v) - lo) / (hi - lo)) * 511)))];
+}
+
 // Draws a region's values into an image laid out in web Mercator rows, so it sits right on the map.
 function paint(region, vals, l, m) {
   const r = meta.regions[region];
@@ -558,12 +571,7 @@ function paint(region, vals, l, m) {
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(cols, height);
-  const stops = stopsFor(l, m);
-  // 512-step colour table over the stops' range, rather than interpolating per pixel.
-  const lo = stops[0][0];
-  const hi = stops[stops.length - 1][0];
-  const table = [];
-  for (let i = 0; i < 512; i++) table.push(colorAt(stops, lo + ((hi - lo) * i) / 511));
+  const colorOf = colorTable(l, m);
   const step = (r.north - r.south) / rows;
   for (let y = 0; y < height; y++) {
     const my = yN + ((yS - yN) * (y + 0.5)) / height;
@@ -573,8 +581,7 @@ function paint(region, vals, l, m) {
       const v = vals[row * cols + x];
       const o = (y * cols + x) * 4;
       if (Number.isNaN(v)) continue;
-      const u = l.toUS(v);
-      const c = table[Math.max(0, Math.min(511, Math.round(((u - lo) / (hi - lo)) * 511)))];
+      const c = colorOf(v);
       img.data[o] = c[0];
       img.data[o + 1] = c[1];
       img.data[o + 2] = c[2];
@@ -618,10 +625,11 @@ async function draw() {
     if (src) src.updateImage({ url, coordinates });
     else {
       map.addSource(id, { type: "image", url, coordinates });
-      map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": 0.86, "raster-resampling": "linear", "raster-fade-duration": 0 } }, beforeId());
+      map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": coarseOpacity(), "raster-resampling": "linear", "raster-fade-duration": 0 } }, beforeId(true));
     }
     if (region === "conus") showLoading(null);
   }
+  drawDetail(l, m);
   if (pin) updatePin();
   if (m === LIVE) renderLegend();
   updateStars();
@@ -630,10 +638,213 @@ async function draw() {
 // Draws, and says so when live weather can't be had.
 const drawLive = () => draw().catch(() => live && showLoading(`Couldn't load the ${layer.radar ? "radar" : "live weather"}. Please try again in a minute.`));
 
-// Heat goes under the outlines and the place names, over everything else.
-function beforeId() {
+// The heat map goes under the water, so shores stay crisp, and over the rest of the land. The radar goes over
+// the water too, under the outlines and the place names.
+function beforeId(heat = false) {
+  if (heat && map.getLayer("water")) return "water";
   if (map.getLayer("state-lines")) return "state-lines";
   return map.getStyle().layers.find((x) => x.type === "symbol")?.id;
+}
+
+// ---------- zoomed in ----------
+// From this zoom on, the map is drawn in tiles that carry each square's value to the hills and valleys inside it
+// (map-detail.js). The whole-region pictures stay underneath until the tiles are in, and whenever they can't be had.
+const DETAIL_ZOOM = 6;
+const HEAT_OPACITY = 0.86;
+// How the layers that heights sharpen differ: steady as in map-detail.js slopes(), and the values' limits.
+const DETAIL = {
+  score: { min: 0, max: 100 }, hi: {}, lo: { steady: 300 }, feels: {}, dew: {}, wind: { min: 0 }, uv: { min: 0 },
+  precip: { steady: 300, min: 0 }, wet: { steady: 300, min: 0 }, snow: { min: 0 },
+};
+let detail = null; // { id, l, m, colorOf, fields, ready }: the tiles on screen or on their way
+let detailShown = null; // the one on screen
+
+const coarseOpacity = () => (detailShown ? ["step", ["zoom"], HEAT_OPACITY, DETAIL_ZOOM, 0] : HEAT_OPACITY);
+
+const elevations = {}; // region -> Promise<{ rows, cols, h }>, average height of each square in meters
+function loadElevation(region) {
+  elevations[region] ||= (async () => {
+    const img = new Image();
+    img.src = `/data/map/${region}/elev.png?v=1`;
+    await img.decode();
+    const [cols, rows] = [img.naturalWidth, img.naturalHeight];
+    const ctx = new OffscreenCanvas(cols, rows).getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const px = ctx.getImageData(0, 0, cols, rows).data;
+    return { rows, cols, h: Float32Array.from({ length: rows * cols }, (_, i) => px[i * 4] * 20) };
+  })();
+  elevations[region].catch(() => delete elevations[region]);
+  return elevations[region];
+}
+// The same on a grid of the given size (the live grids have twice the detail of the typical year's), or null.
+async function elevationFor(region, rows, cols) {
+  const e = await loadElevation(region).catch(() => null);
+  if (!e || (e.rows === rows && e.cols === cols)) return e?.h ?? null;
+  const k = e.rows / rows;
+  if (!Number.isInteger(k) || e.cols !== cols * k) return null;
+  const out = new Float32Array(rows * cols);
+  for (let i = 0; i < e.h.length; i++) out[Math.floor(Math.floor(i / e.cols) / k) * cols + Math.floor((i % e.cols) / k)] += e.h[i] / (k * k);
+  return out;
+}
+
+const fields = new Map(); // "region/layer/month" -> { from, field }: the values, and the promise of their detail field
+async function fieldFor(region, l, m) {
+  const vals = await values(region, l, m);
+  const key = `${region}/${l.id}/${m}`;
+  const hit = fields.get(key);
+  if (hit?.from === vals) return hit.field;
+  const field = (async () => {
+    const box = meta.regions[region];
+    const { rows, cols } = vals.rows ? vals : box;
+    const how = m === LIVE && !vals.rows ? null : DETAIL[l.id]; // blended from cities: no heights to go by
+    const elev = how && (await elevationFor(region, rows, cols));
+    if (how && !elev) fields.delete(key); // the heights wouldn't load: smooth for now, and try again next time
+    const rings = Math.max(1, Math.round(0.08 / ((box.north - box.south) / rows))); // about 5 miles
+    return detailField({ vals, rows, cols, box, elev, sqrt: m !== LIVE && meta.layers[l.grid].sqrt, ...how, rings });
+  })();
+  fields.set(key, { from: vals, field });
+  if (fields.size > 30) fields.delete(fields.keys().next().value);
+  return field;
+}
+
+// US land in a tile, with a couple of miles to spare for the outlines' own error at the shore: keeps the squares added
+// along the edge of the data out of Canada and Mexico.
+let outlines = null;
+const loadOutlines = () => (outlines ||= fetch("/data/map/states.json").then((r) => r.json()).then((g) => g.geometry.coordinates.map((ring) => ({
+  ring,
+  west: Math.min(...ring.map((p) => p[0])), east: Math.max(...ring.map((p) => p[0])),
+  south: Math.min(...ring.map((p) => p[1])), north: Math.max(...ring.map((p) => p[1])),
+}))).catch(() => { outlines = null; return []; }));
+async function landMask(z, x, y, size) {
+  const ctx = new OffscreenCanvas(size, size).getContext("2d", { willReadFrequently: true });
+  const [w, e, n, s] = [tileLng(z, x), tileLng(z, x + 1), tileLat(z, y), tileLat(z, y + 1)];
+  ctx.lineWidth = 0.05 * (size / (e - w));
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (const o of await loadOutlines()) {
+    if (o.west > e + 0.1 || o.east < w - 0.1 || o.south > n + 0.1 || o.north < s - 0.1) continue;
+    o.ring.forEach(([lng, lat], i) => {
+      const [tx, ty] = tileAt(z, lng, lat);
+      ctx[i ? "lineTo" : "moveTo"]((tx - x) * size, (ty - y) * size);
+    });
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.stroke();
+  return ctx.getImageData(0, 0, size, size).data;
+}
+
+// Along the land borders the grid's own squares stick out in steps too, so there they're cut at the outline as well.
+// Not everywhere: the outlines leave out small islands.
+const LAND_BORDERS = [[-117.2, -97, 25.8, 32.8], [-122.75, -95.1, 48.9, 49.5], [-75.2, -67.7, 44.9, 47.6]]; // west, east, south, north
+const byBorder = (lng, lat) => LAND_BORDERS.some(([w, e, s, n]) => lng > w && lng < e && lat > s && lat < n);
+
+const DETAIL_PX = 512;
+async function detailTile(d, z, x, y) {
+  const [w, e, n, s] = [tileLng(z, x), tileLng(z, x + 1), tileLat(z, y), tileLat(z, y + 1)];
+  const canvas = new OffscreenCanvas(DETAIL_PX, DETAIL_PX);
+  const names = Object.entries(meta.regions).filter(([, r]) => r.west < e && r.east > w && r.south < n && r.north > s).map(([id]) => id);
+  if (!names.length) return createImageBitmap(canvas);
+  const [heights, mask, ...parts] = await Promise.all([
+    DETAIL[d.l.id] ? terrainTile(z, x, y) : null,
+    landMask(z, x, y, DETAIL_PX),
+    ...names.map((id) => fieldFor(id, d.l, d.m).catch(() => null)),
+  ]);
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(DETAIL_PX, DETAIL_PX);
+  const scale = TERRAIN_PX / DETAIL_PX;
+  let o = 0;
+  const inside = () => mask[o + 3] > 127;
+  for (let py = 0; py < DETAIL_PX; py++) {
+    const lat = tileLat(z, y + (py + 0.5) / DETAIL_PX);
+    for (let px = 0; px < DETAIL_PX; px++, o += 4) {
+      const lng = w + ((e - w) * (px + 0.5)) / DETAIL_PX;
+      const h = heights && heightIn(heights, (px + 0.5) * scale, (py + 0.5) * scale);
+      let v = NaN;
+      for (const f of parts) if (f && Number.isNaN(v)) v = valueAtHeight(f, lng, lat, h, inside);
+      if (Number.isNaN(v) || (mask[o + 3] < 128 && byBorder(lng, lat))) continue;
+      const c = d.colorOf(v);
+      img.data[o] = c[0];
+      img.data[o + 1] = c[1];
+      img.data[o + 2] = c[2];
+      img.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return createImageBitmap(canvas);
+}
+
+const detailJobs = new Map(); // id -> detail, for the tiles' addresses (heat://<id>/<z>/<x>/<y>)
+maplibregl.addProtocol("heat", async ({ url }) => {
+  const [id, z, x, y] = url.slice("heat://".length).split("/");
+  const d = detailJobs.get(id);
+  if (!d) throw new Error("replaced");
+  return { data: await detailTile(d, Number(z), Number(x), Number(y)) };
+});
+
+function dropDetail(d) {
+  if (!d) return;
+  detailJobs.delete(d.id);
+  if (map.getLayer(d.id)) map.removeLayer(d.id);
+  if (map.getSource(d.id)) map.removeSource(d.id);
+}
+
+// Loads the tiles for what's being drawn beside the ones on screen, which stay until the new ones are in.
+let detailCount = 0;
+function drawDetail(l, m) {
+  if (detail !== detailShown) dropDetail(detail);
+  detail = { id: `heat-detail-${++detailCount}`, l, m, colorOf: colorTable(l, m) };
+  detailJobs.set(detail.id, detail);
+  // Zoomed out nothing loads yet, and what was on screen for the last layer must go now.
+  if (map.getZoom() < DETAIL_ZOOM) hideDetail();
+  map.addSource(detail.id, { type: "raster", tiles: [`heat://${detail.id}/{z}/{x}/{y}`], tileSize: 512, minzoom: DETAIL_ZOOM, maxzoom: 11 });
+  map.addLayer({
+    id: detail.id, type: "raster", source: detail.id, minzoom: DETAIL_ZOOM,
+    paint: { "raster-opacity": 0, "raster-opacity-transition": { duration: 0 }, "raster-fade-duration": 0 },
+  }, beforeId(true));
+  // Slow to arrive: the last layer's colours mustn't sit under this one's legend, so the whole-region picture takes over.
+  const mine = detail;
+  setTimeout(() => detail === mine && detailShown !== mine && hideDetail(), 1500);
+}
+
+// The new tiles are all in: swap them in for the old ones, or for the whole-region pictures.
+function showDetail() {
+  const d = detail;
+  if (!d || d === detailShown || map.getZoom() < DETAIL_ZOOM || !map.getSource(d.id) || !map.isSourceLoaded(d.id)) return;
+  const old = detailShown;
+  detailShown = d;
+  map.setPaintProperty(d.id, "raster-opacity", HEAT_OPACITY);
+  setCoarse();
+  dropDetail(old);
+}
+
+function hideDetail() {
+  dropDetail(detailShown);
+  if (detail === detailShown) detail = null;
+  detailShown = null;
+  setCoarse();
+}
+
+function setCoarse() {
+  for (const region of Object.keys(meta.regions)) {
+    if (map.getLayer(`heat-${region}`)) map.setPaintProperty(`heat-${region}`, "raster-opacity", coarseOpacity());
+  }
+}
+
+// A spot's value as the zoomed-in map colours it.
+const POINT_ZOOM = 10; // heights about every 100 m
+let pointMask = null; // the last tile's land, as the mouse mostly stays in one
+async function detailAt(l, m, lng, lat, zoom = POINT_ZOOM) {
+  const region = regionAt(lng, lat);
+  if (!region) return null;
+  const [tx, ty] = tileAt(zoom, lng, lat);
+  const [x, y] = [Math.floor(tx), Math.floor(ty)];
+  const key = `${zoom}/${x}/${y}`;
+  if (pointMask?.key !== key) pointMask = { key, land: landMask(zoom, x, y, 64) };
+  const [f, heights, mask] = await Promise.all([fieldFor(region, l, m), DETAIL[l.id] ? terrainTile(zoom, x, y) : null, pointMask.land]);
+  const inside = () => mask[(Math.floor((ty - y) * 64) * 64 + Math.floor((tx - x) * 64)) * 4 + 3] > 127;
+  const v = valueAtHeight(f, lng, lat, heights && heightIn(heights, (tx - x) * TERRAIN_PX, (ty - y) * TERRAIN_PX), inside);
+  return Number.isNaN(v) || (!inside() && byBorder(lng, lat)) ? null : v;
 }
 
 // ---------- reading a point ----------
@@ -657,6 +868,10 @@ async function valueAt(l, m, lng, lat) {
   const v = vals[row * cols + col];
   return Number.isNaN(v) ? null : v;
 }
+
+// The value at the pin itself: sharpened to its height, or its grid square's.
+const spotValue = async (l, m, lng, lat) =>
+  (l.radar ? null : await detailAt(l, m, lng, lat).catch(() => null)) ?? (await valueAt(l, m, lng, lat).catch(() => null));
 
 const whenText = (m) => (m === 0 ? "Typical year" : `Typical ${MONTH_NAMES[m - 1]}`);
 
@@ -862,11 +1077,11 @@ async function updatePin() {
     };
     if (first !== slow) await use(first);
     if (v == null) {
-      v = await valueAt(l, m, lng, lat).catch(() => null);
+      v = await spotValue(l, m, lng, lat);
       extra = { estimated: v != null };
     }
     if (first === slow) jobs.push(own.then(use).then(show));
-  } else v = await valueAt(l, m, lng, lat).catch(() => null);
+  } else v = await spotValue(l, m, lng, lat);
   show();
   if (place) {
     jobs.push(pageScore(place).then((exact) => {
@@ -966,7 +1181,9 @@ function hover(e) {
   const tip = $("tip");
   const ask = ++tipFrame;
   const m = cur();
-  valueAt(layer, m, e.lngLat.lng, e.lngLat.lat).then((v) => {
+  const { lng, lat } = e.lngLat;
+  const zoomedIn = detailShown && map.getZoom() >= DETAIL_ZOOM;
+  (zoomedIn ? detailAt(layer, m, lng, lat, Math.min(11, Math.round(map.getZoom()))) : valueAt(layer, m, lng, lat)).then((v) => {
     if (ask !== tipFrame) return;
     if (v == null) {
       tip.hidden = true;
@@ -1156,6 +1373,17 @@ async function baseStyle() {
         style.layers.push({ ...l, layout, paint: { ...l.paint, "text-color": "#e6e8ec", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.2 } });
       }
     }
+    // Water goes over the heat map (see beforeId), so it comes last, just under the names.
+    const water = style.layers.filter((x) => x.id === "water" || x.id === "waterway");
+    style.layers = style.layers.filter((x) => !water.includes(x));
+    // Zoomed in, the base map's exact state and country borders take over from our outlines, whose shores are rough.
+    const borders = {
+      id: "borders", type: "line", source: "openmaptiles", "source-layer": "boundary", minzoom: DETAIL_ZOOM,
+      filter: ["all", ["==", ["typeof", ["get", "admin_level"]], "number"], ["<=", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
+      paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.2, 8, 1.6], "line-opacity": 0.9 },
+    };
+    const names = style.layers.findIndex((x) => x.type === "symbol");
+    style.layers.splice(names < 0 ? style.layers.length : names, 0, ...water, ...(style.sources.openmaptiles ? [borders] : []));
     return style;
   } catch {
     return { version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": theme() === "dark" ? "#1a1c21" : "#dfe7ef" } }] };
@@ -1177,8 +1405,10 @@ window.addEventListener("themechange", async () => {
       for (const [id, src] of Object.entries(prev.sources)) if (ours(id)) sources[id] = src;
       const mine = prev.layers.filter((l) => ours(l.id));
       const layers = [...style.layers];
-      const at = layers.findIndex((l) => l.type === "symbol");
-      layers.splice(at < 0 ? layers.length : at, 0, ...mine);
+      const put = (list, at) => layers.splice(at < 0 ? layers.length : at, 0, ...list);
+      const heat = (l) => l.id.startsWith("heat-");
+      put(mine.filter((l) => !heat(l)), layers.findIndex((l) => l.type === "symbol"));
+      put(mine.filter(heat), layers.findIndex((l) => l.id === "water" || l.id === "state-lines")); // as beforeId()
       return { ...style, sources, layers };
     },
   });
@@ -1210,7 +1440,7 @@ async function init() {
   map.addControl(
     new maplibregl.AttributionControl({
       compact: true,
-      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Air: EPA AirData · Live: <a href="https://aviationweather.gov" target="_blank" rel="noopener">NOAA airport reports</a>, <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS radar</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
+      customAttribution: 'Climate: NOAA nClimGrid &amp; 1991-2020 normals, 30-year averages · Air: EPA AirData · Live: <a href="https://aviationweather.gov" target="_blank" rel="noopener">NOAA airport reports</a>, <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS radar</a> · Heights: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen terrain tiles</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>',
     }),
     phone ? "top-right" : "bottom-right"
   );
@@ -1218,12 +1448,15 @@ async function init() {
     if (phone) document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
     map.addSource("states", { type: "geojson", data: "/data/map/states.json" });
     map.addLayer(
-      { id: "state-lines", type: "line", source: "states", paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.6], "line-opacity": 0.9 } },
+      { id: "state-lines", type: "line", source: "states", ...(map.getLayer("borders") && { maxzoom: DETAIL_ZOOM }), paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.6], "line-opacity": 0.9 } },
       map.getStyle().layers.find((x) => x.type === "symbol")?.id
     );
     await drawLive();
     renderStars();
   });
+  // A tile that arrives may be the last one the zoomed-in map was waiting for.
+  map.on("sourcedata", (e) => e.tile && e.sourceId === detail?.id && showDetail());
+  map.on("idle", showDetail);
   map.on("mousemove", hover);
   map.on("mouseout", () => ($("tip").hidden = true));
   map.on("click", (e) => {
